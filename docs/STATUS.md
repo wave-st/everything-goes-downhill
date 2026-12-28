@@ -12,8 +12,7 @@ Snapshot of 28 December 2026. [TODO.md](TODO.md) has the live task list, and
 | Multiplayer prototype | `m1-multiplayer` | Committed, waiting for its hand-over report and review. Not merged |
 | Track lengths | `a4-lengths` | Finished, first checks passed. Not merged |
 
-The last two branches exist only in the build session's container. They are not
-on GitHub until they are merged into the working branch.
+All of these branches are on GitHub. Only pushes to `main` publish the game.
 
 ## Built, not yet published
 
