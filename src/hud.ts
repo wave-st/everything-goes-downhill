@@ -11,6 +11,9 @@ export class Hud {
   private readonly toast = get('toast');
   private readonly hint = get('hint');
   private readonly item = get('item');
+  private readonly boost = get('boost');
+  private readonly boostFill = this.boost.querySelector('i')!;
+  private shownBoost = -1;
   private shownItem: ItemId | null = null;
   private shownSpeed = -1;
   private shownAir = '';
@@ -43,9 +46,19 @@ export class Hud {
     this.item.textContent = item;
   }
 
-  /** Pops a short message; long ones stay until the next call. */
-  say(text: string, stay = false) {
+  /** How much boost is left, 0..1. */
+  showBoost(left: number) {
+    const shown = Math.ceil(left * 50) / 50;
+    if (shown === this.shownBoost) return;
+    this.shownBoost = shown;
+    this.boost.classList.toggle('on', shown > 0);
+    this.boostFill.style.transform = `scaleX(${shown})`;
+  }
+
+  /** Pops a short message, with a smaller line below; long ones stay until the next call. */
+  say(text: string, stay = false, note = '') {
     this.toast.textContent = text;
+    if (note) this.toast.appendChild(document.createElement('small')).textContent = note;
     this.hush();
     void this.toast.offsetWidth; // restart the animation
     this.toast.classList.add(stay ? 'stay' : 'pop');

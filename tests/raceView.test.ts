@@ -23,7 +23,7 @@ it('view parts see smoothed poses and live state, and are started again on resta
     )),
   };
   const track = createTrack(1);
-  const newRace = () => new Race(setup, { track, localDriver: makeBot(), makeBot });
+  const newRace = () => new Race(setup, { track, localDriver: makeBot(1, 1), makeBot });
   const calls: string[] = [];
   let seen!: RaceContext;
   let stage!: Stage;

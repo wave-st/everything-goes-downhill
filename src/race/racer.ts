@@ -18,12 +18,15 @@ export class Racer implements RacerView {
 
   crashed = false;
   crashFor = 0;
+  /** Something moved this racer during the crash, so they get up where they ended. */
+  tumbled = false;
   protectedFor = 0;
   boostFor = 0;
   boostMeter = 0;
   item: ItemId | null = null;
   finishTime: number | null = null;
   offTrackFor = 0;
+  stuckFor = 0;
 
   // The latest state from the owner of a remote racer.
   private readonly nextPose: SkierPose;

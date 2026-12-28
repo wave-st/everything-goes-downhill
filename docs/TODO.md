@@ -13,11 +13,11 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 | S2 Playtest on real phones | todo | S1 published | a person |
 | F1 Shared foundation | done | S1 merged | `claude/inspiring-turing-085ojm` |
 | V1 Art pass: models, textures, light | done | S1 merged | merged |
-| A1 Tricks and boost | doing | F1 | local `a1-tricks` |
-| A2 Crashes and ragdolls | doing | F1 | local `a2-crashes` |
+| A1 Tricks and boost | review | F1 | merged |
+| A2 Crashes and ragdolls | review | F1 | merged |
 | A3 Racers bumping into each other | todo | F1 | |
 | A4 Track generator | doing | F1 | local `a4-tracks` |
-| A5 Bots | doing | F1 | local `a5-bots` |
+| A5 Bots | review | F1 | merged |
 | A6 Items | todo | F1 | |
 | A7 Race flow and results | doing | F1 | first small version in M1 |
 | B1 Menus and HUD | doing | F1 | first small version in M1 |
@@ -152,27 +152,51 @@ phone: frame rate, and how well snow, haze and the piste edge read in sunlight.
 ### A1 Tricks and boost
 **Owns:** `src/sim/tricks.ts`, `src/render/boostEffects.ts`, `tests/tricks.test.ts`
 
-- [ ] Count spins and flips per jump, allowing slight under-rotation
-- [ ] Score, combine and bank them by landing quality; emit `trick`
+- [x] Count spins and flips per jump, allowing slight under-rotation
+- [x] Score, combine and bank them by landing quality; emit `trick`
 - [ ] Near misses, once per obstacle per run
-- [ ] Fill the boost meter and trigger boost when full
-- [ ] Boost trail and speed effect
-- [ ] Tests: 0, 1 and 2 rotations, just under a full turn, combo, each landing quality
+- [x] Boost at once, longer for more points; the meter shows what is left
+- [x] Boost trail and speed effect
+- [x] Tests: 0, 1 and 2 rotations, just under a full turn, combo, each landing quality
 
 **Notes:**
+- The owner chose a boost in proportion to each trick over filling a meter to 300
+  points, and a small version first. Near misses are left out for that reason.
+- A turn may be 1.2 rad (69°) short, as anything shorter lands badly anyway. What the
+  sim adds to finish a trick upright counts, because the player sees a full turn.
+- Points are banked one tick after `land`, so a crash caused by the landing loses them
+  in any order of systems. `trick` and `style` are emitted only when points are banked.
+- Contract change: the new event `style` has the points of one landing, for the results.
+- `Tricks.atStake(id)` tells a `land` or `crash` listener that a trick was lost.
+- Boost pulls only on the snow and is rather weak: a single trick (1.5 s) gives about
+  8 km/h. Proposal for `BOOST_PULL` in `src/sim/skier.ts`: 0.7, which gives about 17.
+- All trails share one draw call and about 500 triangles, and none while nobody boosts.
+- B1: the meter is `#boost`, fed from `boostMeter` (a share of the longest boost, 6 s).
+- Not checked: touch feel and frame rate on a real phone.
 
 ### A2 Crashes and ragdolls
 **Owns:** `src/sim/ragdoll.ts`, `src/render/ragdollView.ts`, `tests/ragdoll.test.ts`; replaces F1's placeholder crash
 
-- [ ] Verlet body that starts with the racer's pose and speed, slides and tumbles
+- [x] Verlet body that starts with the racer's pose and speed, slides and tumbles
       on the track, and never goes below the ground or explodes
-- [ ] Skis or board and hat fly off, and are back on respawn
-- [ ] Respawn on the track within 1.5 s, facing downhill, with 1.5 s of protection
-- [ ] The camera follows without spinning
-- [ ] A crash from a jump looks different from one into a tree
-- [ ] Tests: top-speed crash, crash on a steep edge, crash while already crashed
+- [x] Skis or board and hat fly off, and are back on respawn
+- [x] Respawn on the track within 1.5 s, facing downhill, with 1.5 s of protection
+- [x] The camera follows without spinning
+- [x] A crash from a jump looks different from one into a tree
+- [x] Tests: top-speed crash, crash on a steep edge, crash while already crashed
 
-**Notes:**
+**Notes:** Every landing the sim calls `bad` crashes, and so does going into a tree or
+rock at 9 m/s or more (`CRASH_BUMP`). Protected and finished racers don't crash that way.
+- `Crashes` in `src/sim/ragdoll.ts` decides and tumbles; `RagdollView` moves the bones.
+  Debug: `?debug`, then `game.race.actions.crash(0, 'landing')` in the console.
+- A crash lasts 1.4 s. The racer gets up beside where the body ended, at 20 to 26 m/s.
+  Sliding over the finish line counts as finishing.
+- Remote racers tumble locally as soon as their state says `crashed`, kept close to the
+  position that is sent. A `crash` event before that only adds the cause.
+- Hat and skis have their own bones, so they fly off without extra draw calls. A
+  snowboard (B2) needs its own bone and one more `Gear`.
+- Left out: loose poles, snow falling from trees, squash and stretch.
+- Not checked on a real phone, nor with a real remote player.
 
 ### A3 Racers bumping into each other
 **Owns:** `src/sim/collisions.ts`, `tests/collisions.test.ts`
@@ -205,14 +229,29 @@ phone: frame rate, and how well snow, haze and the piste edge read in sunlight.
 ### A5 Bots
 **Owns:** `src/sim/bots.ts`, `tests/bots.test.ts`
 
-- [ ] A `Driver` that uses the same inputs as a player, with no speed cheats
-- [ ] Follows the track, avoids obstacles, jumps on kickers, sometimes does tricks
-- [ ] Three skill levels and visibly different personalities, including mistakes
-- [ ] Uses items at sensible moments, when it has any
-- [ ] Mild catch-up through skill, not extra speed
-- [ ] Tests: each level finishes on several tracks, and better levels are faster
+- [x] A `Driver` that uses the same inputs as a player, with no speed cheats
+- [x] Follows the track, avoids obstacles, jumps on kickers, sometimes does tricks
+- [x] Three skill levels and visibly different personalities, including mistakes
+- [x] Uses items at sensible moments, when it has any
+- [x] Mild catch-up through skill, not extra speed
+- [x] Tests: each level finishes on several tracks, and better levels are faster
 
 **Notes:**
+- `makeBot(seed, slot, level = 'normal')` and `botName(seed, slot)` in `src/sim/bots.ts`.
+  Five personalities, each a row of numbers in one table; every race of five has each once.
+- To try them: `?racers=6`, with `&level=easy`, `normal` or `hard`. The default stays one racer.
+- Average on the first slope, counting bad landings and hard bumps as crashes: easy 91 s,
+  normal 77 s, hard 68 s. A tidy scripted run takes 78 s, a timid one 92 s.
+- Catch-up changes only skill, by at most 0.15 of 1, and is strongest 160 m from the nearest human.
+- Items: used after 1 to 5 s, at the next quiet moment. Tested with a fake; A6 may want
+  something smarter per item.
+- Outside the owned files: `RaceOptions.makeBot` gets the seed and slot, and with several
+  racers the race puts back anyone who is held up below 4 m/s for 3 s. Without that, a racer
+  could stay wedged between two trees for good. Riding alone is unchanged.
+- Bots know the track only through `centerX` and `halfWidth`, so they take a shortcut only
+  if it lies within the track width.
+- Not checked: real tricks, boost, crashes and generated tracks, which were made at the same
+  time, and how hard the levels feel to a person.
 
 ### A6 Items
 **Owns:** `src/sim/items.ts`, `src/render/itemView.ts`, `tests/items.test.ts`

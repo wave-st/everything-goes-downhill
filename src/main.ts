@@ -7,12 +7,16 @@ import { Input } from './input';
 import { Race } from './race/race';
 import { makeBot, systems, viewParts } from './race/registry';
 import { RaceView } from './render/raceView';
+import { botName, type BotLevel } from './sim/bots';
 import { clamp } from './sim/math';
 import { TICK } from './sim/skier';
 import { createTrack } from './sim/track';
+import { COMBO, Tricks, trickPoints } from './sim/tricks';
 
 const MAX_PIXEL_RATIO = 2;
 const MIN_PIXEL_RATIO = 1;
+const CRASH_WORDS = ['YARD SALE!', 'Nailed it!', 'Snow angel!', 'Meant to do that!'];
+const TREE_WORDS = ['TIMBER!', 'Hug a tree!', 'SPLAT!'];
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const params = new URLSearchParams(location.search);
@@ -24,6 +28,9 @@ renderer.toneMapping = THREE.NeutralToneMapping; // see docs/ART.md
 const hud = new Hud(restart);
 const input = new Input(canvas, restart, document.querySelector<HTMLElement>('#item')!);
 setUpFullscreen(document.querySelector<HTMLElement>('#fullscreen')!);
+
+/** `?level=easy`, `normal` or `hard`. */
+const botLevel = (['easy', 'normal', 'hard'] as BotLevel[]).find((l) => l === params.get('level')) ?? 'normal';
 
 let setup: RaceSetup;
 let view: RaceView | null = null;
@@ -51,7 +58,9 @@ function startRace(next: RaceSetup) {
 function restart() {
   if (!view) return;
   race?.dispose();
-  race = new Race(setup, { track: view.track, localDriver: () => input.state, makeBot, systems });
+  race = new Race(setup, {
+    track: view.track, localDriver: () => input.state, makeBot: (seed, id) => makeBot(seed, id, botLevel), systems,
+  });
   race.events.on(announce);
   view.start(race);
   restartIn = null;
@@ -72,17 +81,33 @@ function resize() {
 function announce(e: GameEvent) {
   if (!('racer' in e) || e.racer !== setup.localId) return;
   if (e.type === 'land') {
-    if (e.quality === 'bad') hud.say('OOF!');
-    else if (e.quality === 'sketchy') hud.say('Whoa!');
+    // A bad landing is a crash, which has its own message.
+    if (e.quality === 'sketchy') hud.say('Whoa!');
     else if (e.airtime > 1) hud.say(`${e.airtime.toFixed(1)}s air!`);
+  } else if (e.type === 'trick') {
+    // Comes right after the landing, and takes the place of its message.
+    const half = e.points < trickPoints(e.spins, e.flips);
+    hud.say(trickName(e.spins, e.flips), false, half ? 'Half boost' : e.spins && e.flips ? `Combo x${COMBO}` : '');
   } else if (e.type === 'bump') {
     hud.say('BONK!');
+  } else if (e.type === 'crash') {
+    const words = e.cause === 'obstacle' ? TREE_WORDS : CRASH_WORDS;
+    const word = words[Math.floor(Math.random() * words.length)];
+    hud.say(word, false, race?.system(Tricks)?.atStake(e.racer) ? 'No boost' : '');
   } else if (e.type === 'finish' && restartIn === null) {
     hud.say(`Down in ${e.time.toFixed(1)}s!`, true);
     restartIn = 2.5;
   } else if (e.type === 'respawn') {
     hud.hush();
   }
+}
+
+const TIMES = ['', '', 'Double ', 'Triple '];
+function trickName(spins: number, flips: number) {
+  const spin = spins ? `${spins * 360}` : '';
+  const flip = flips ? `${TIMES[flips] ?? `${flips}x `}${spins ? 'flip' : 'backflip'}` : '';
+  const name = [flip, spin].filter(Boolean).join(' + ');
+  return `${name[0].toUpperCase()}${name.slice(1)}!`;
 }
 
 /** Alone, leaving the track restarts the run. With others, the race puts the racer back. */
@@ -129,6 +154,7 @@ function frame(now: number) {
   view.frame(owed / TICK, dt);
   hud.update(race.local.sim, elapsed);
   hud.showItem(race.local.item);
+  hud.showBoost(race.local.boostMeter);
   renderer.render(view.scene, view.camera);
   if (elapsed < 0.25) adaptResolution(elapsed);
 }
@@ -136,11 +162,12 @@ function frame(now: number) {
 /** One local skier. `?racers=6` adds bots, for testing. */
 function defaultSetup(): RaceSetup {
   const count = clamp(Math.floor(Number(params.get('racers'))) || 1, 1, 6);
+  const seed = 1;
   return {
-    seed: 1,
+    seed,
     localId: 0,
     racers: Array.from({ length: count }, (_, i) => ({
-      name: i === 0 ? 'You' : `Bot ${i}`, kind: 'ski', hat: 'none', control: i === 0 ? 'local' : 'bot',
+      name: i === 0 ? 'You' : botName(seed, i), kind: 'ski', hat: 'none', control: i === 0 ? 'local' : 'bot',
     })),
   };
 }

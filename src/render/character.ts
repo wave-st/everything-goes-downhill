@@ -23,8 +23,8 @@ const basis = new THREE.Matrix4();
 export class Character {
   readonly root = new THREE.Group();
 
-  private readonly flipper = new THREE.Group();
-  private readonly bones: Record<BoneName, THREE.Bone>;
+  readonly flipper = new THREE.Group();
+  readonly bones: Record<BoneName, THREE.Bone>;
   private readonly limbs: { arm: THREE.Bone[]; leg: THREE.Bone[]; pole: THREE.Bone; foot: THREE.Bone }[];
   private readonly scarf: THREE.Bone[];
 
