@@ -13,7 +13,7 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 | S2 Playtest on real phones | todo | S1 published | a person |
 | F1 Shared foundation | done | S1 merged | `claude/inspiring-turing-085ojm` |
 | V1 Art pass: models, textures, light | done | S1 merged | merged |
-| A1 Tricks and boost | doing | F1 | local `a1-tricks` |
+| A1 Tricks and boost | review | F1 | local `a1-tricks` |
 | A2 Crashes and ragdolls | doing | F1 | local `a2-crashes` |
 | A3 Racers bumping into each other | todo | F1 | |
 | A4 Track generator | doing | F1 | local `a4-tracks` |
@@ -148,14 +148,27 @@ phone: frame rate, and how well snow, haze and the piste edge read in sunlight.
 ### A1 Tricks and boost
 **Owns:** `src/sim/tricks.ts`, `src/render/boostEffects.ts`, `tests/tricks.test.ts`
 
-- [ ] Count spins and flips per jump, allowing slight under-rotation
-- [ ] Score, combine and bank them by landing quality; emit `trick`
+- [x] Count spins and flips per jump, allowing slight under-rotation
+- [x] Score, combine and bank them by landing quality; emit `trick`
 - [ ] Near misses, once per obstacle per run
-- [ ] Fill the boost meter and trigger boost when full
-- [ ] Boost trail and speed effect
-- [ ] Tests: 0, 1 and 2 rotations, just under a full turn, combo, each landing quality
+- [x] Boost at once, longer for more points; the meter shows what is left
+- [x] Boost trail and speed effect
+- [x] Tests: 0, 1 and 2 rotations, just under a full turn, combo, each landing quality
 
 **Notes:**
+- The owner chose a boost in proportion to each trick over filling a meter to 300
+  points, and a small version first. Near misses are left out for that reason.
+- A turn may be 1.2 rad (69°) short, as anything shorter lands badly anyway. What the
+  sim adds to finish a trick upright counts, because the player sees a full turn.
+- Points are banked one tick after `land`, so a crash caused by the landing loses them
+  in any order of systems. `trick` and `style` are emitted only when points are banked.
+- Contract change: the new event `style` has the points of one landing, for the results.
+- `Tricks.atStake(id)` tells a `land` or `crash` listener that a trick was lost.
+- Boost pulls only on the snow and is rather weak: a single trick (1.5 s) gives about
+  8 km/h. Proposal for `BOOST_PULL` in `src/sim/skier.ts`: 0.7, which gives about 17.
+- All trails share one draw call and about 500 triangles, and none while nobody boosts.
+- B1: the meter is `#boost`, fed from `boostMeter` (a share of the longest boost, 6 s).
+- Not checked: touch feel and frame rate on a real phone.
 
 ### A2 Crashes and ragdolls
 **Owns:** `src/sim/ragdoll.ts`, `src/render/ragdollView.ts`, `tests/ragdoll.test.ts`; replaces F1's placeholder crash
