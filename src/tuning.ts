@@ -49,6 +49,7 @@ export const TUNING = {
   pressGrace: 0.05, // a lone finger waits this long before carving, in case a second is landing
   releaseGrace: 0.12, // after a tuck, a leftover finger waits this long before carving
   jumpWindow: 0.22, // both fingers must lift within this time to jump
+  carveJumpTap: 0.6, // while carving, the other side held at most this long is a jump, not a tuck
 
   // Camera
   camDistance: 7.2,

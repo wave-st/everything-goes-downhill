@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { RawInput } from '../src/sim/controls';
 import { makeRandom, wrapAngle } from '../src/sim/math';
 import { SkierSim, TICK } from '../src/sim/skier';
-import { KICKERS, centerX, courseYaw, height } from '../src/sim/terrain';
+import { KICKERS, centerX, courseYaw, height, normalAt } from '../src/sim/terrain';
 import { TUNING } from '../src/tuning';
 
 const defaults = { ...TUNING };
@@ -146,6 +146,40 @@ describe('carving', () => {
   });
 });
 
+describe('kickers', () => {
+  /** Longest gap to the snow after riding over a kicker, starting `back` metres before the lip. */
+  function launch(k: (typeof KICKERS)[number], speed: number, back: number, fingers: Fingers) {
+    const sim = new SkierSim();
+    const p = sim.pose;
+    p.yaw = courseYaw(k.d);
+    p.x = k.x - k.dirX * back;
+    p.z = k.z - k.dirZ * back;
+    p.y = height(p.x, p.z);
+    const n = normalAt(p.x, p.z, { x: 0, y: 0, z: 0 });
+    sim.vel.x = k.dirX * speed;
+    sim.vel.z = k.dirZ * speed;
+    sim.vel.y = -(n.x * sim.vel.x + n.z * sim.vel.z) / n.y;
+    let longest = 0;
+    for (let t = 0; t < 1.5; t += TICK) {
+      sim.step({ left: fingers[0], right: fingers[1], cancel: false });
+      if (!sim.grounded) longest = Math.max(longest, sim.airtime);
+    }
+    return longest;
+  }
+
+  for (const [name, fingers] of [['straight', [false, false]], ['carving', [true, false]]] as [string, Fingers][]) {
+    it(`always launch, wherever a tick falls at the lip: ${name}`, () => {
+      for (const k of [KICKERS[0], KICKERS[3], KICKERS[7]]) {
+        for (const speed of [20, 30, 38]) {
+          for (let shift = 0; shift < 0.35; shift += 0.0125) {
+            expect(launch(k, speed, k.length + shift, fingers)).toBeGreaterThan(0.6);
+          }
+        }
+      }
+    });
+  }
+});
+
 describe('getting stuck', () => {
   it('does not happen: every ride reaches the finish or leaves the track', () => {
     const random = makeRandom(7);
@@ -200,6 +234,31 @@ describe('jumping', () => {
       }
     });
   }
+
+  it('tapping the other side while carving jumps, and the turn goes on', () => {
+    const sim = new SkierSim();
+    hold(sim, [true, false], 0.4);
+    hold(sim, [true, true], 0.3);
+    hold(sim, [true, false], 0.1);
+    expect(sim.jumps).toBe(1);
+    expect(sim.grounded).toBe(false);
+    expect(sim.controls.steer).toBe(-1);
+    hold(sim, [false, false], 0.1);
+    expect(sim.jumps).toBe(1);
+  });
+
+  it('changing sides, or carving again after a long tuck, does not jump', () => {
+    const sides = new SkierSim();
+    hold(sides, [true, false], 0.4);
+    hold(sides, [true, true], 0.1);
+    hold(sides, [false, true], 0.4);
+    expect(sides.jumps).toBe(0);
+    const tuck = new SkierSim();
+    hold(tuck, [true, false], 0.4);
+    hold(tuck, [true, true], 1);
+    hold(tuck, [true, false], 0.4);
+    expect(tuck.jumps).toBe(0);
+  });
 
   it('a finger left down turns into a carve, not a jump', () => {
     const { sim } = release(0.5);

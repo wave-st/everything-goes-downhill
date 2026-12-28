@@ -27,6 +27,7 @@ To play on a phone on the same Wi-Fi, open the "Network" address that `npm run d
 | Carve | hold the left or right half of the screen | left / right arrows, or A / D |
 | Tuck (faster) | hold both halves | down arrow, S, Space, or both directions |
 | Jump | let go of a tuck; a longer tuck jumps higher | same |
+| Jump while carving | keep holding, and tap the other side | same |
 | Spin | hold one half in the air | same |
 | Backflip | press both halves in the air | same |
 | Restart | round arrow button | R |

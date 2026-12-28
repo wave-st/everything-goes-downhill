@@ -29,6 +29,8 @@ export class Controls {
   private aloneFor = 0;
   private tuckFor = 0;
   private looseFor = 0;
+  /** The side that was already carving when the tuck began, or 0. */
+  private carvedBefore = 0;
   /** The current hold began in the air with time to spare. */
   private flipping = false;
 
@@ -36,7 +38,7 @@ export class Controls {
     this.steer = 0;
     this.tuck = this.flip = this.flipping = this.jumpWasFlip = false;
     this.jump = null;
-    this.aloneFor = this.tuckFor = this.looseFor = 0;
+    this.aloneFor = this.tuckFor = this.looseFor = this.carvedBefore = 0;
   }
 
   /** `landingIn` is the expected time to touchdown; 0 on the ground. */
@@ -48,11 +50,13 @@ export class Controls {
     }
     const both = input.left && input.right;
     const side = both ? 0 : input.left ? -1 : input.right ? 1 : 0;
+    const carving = this.steer;
     this.steer = 0;
 
     if (both) {
       if (!this.tuck) {
         this.tuck = true;
+        this.carvedBefore = carving;
         this.tuckFor = 0;
         this.flipping = landingIn > T.trickLockout;
       }
@@ -67,6 +71,13 @@ export class Controls {
         }
         this.tuck = false;
         this.aloneFor = 0;
+      } else if (side === this.carvedBefore && this.tuckFor <= T.carveJumpTap) {
+        // Carving, and the other side was only tapped: jump and keep the turn.
+        this.jump = clamp(this.tuckFor / T.jumpCharge, 0, 1);
+        this.jumpWasFlip = this.flipping && this.tuckFor > 0.2;
+        this.tuck = false;
+        this.steer = side;
+        this.aloneFor = T.pressGrace;
       } else {
         if (this.looseFor > T.releaseGrace) this.steer = side;
         if (this.looseFor > T.jumpWindow) this.tuck = false;

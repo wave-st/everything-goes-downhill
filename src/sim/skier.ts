@@ -7,6 +7,8 @@ import { COURSE_LENGTH, OUT_OF_BOUNDS, centerX, courseYaw, height, normalAt, typ
 export const TICK = 1 / 120;
 const SKIER_RADIUS = 0.45;
 const TAU = Math.PI * 2;
+/** Loss of climb speed within one tick (m/s) that means an edge, not a smooth crest. */
+const LIP_BREAK = 1;
 
 export type Landing = 'clean' | 'sketchy' | 'bad';
 
@@ -145,6 +147,15 @@ export class SkierSim {
     const p = this.pose;
     const v = this.vel;
     const n = normalAt(p.x, p.z, this.normal);
+
+    // Right at a kicker's lip the normal is a blend of the ramp and the drop
+    // behind it. Following it would swallow the jump, so take off instead.
+    const followed = -(n.x * v.x + n.z * v.z) / n.y;
+    if (v.y - followed > LIP_BREAK) {
+      this.leaveGround();
+      this.stepAir(dt);
+      return;
+    }
 
     // --- Heading ---
     const course = courseYaw(-p.z);
