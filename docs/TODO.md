@@ -11,8 +11,8 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 |---|---|---|---|
 | S1 Feel prototype and connection test | done | – | `claude/inspiring-turing-085ojm` |
 | S2 Playtest on real phones | todo | S1 published | a person |
-| F1 Shared foundation | review | S1 merged | `claude/inspiring-turing-085ojm` |
-| V1 Art pass: models, textures, light | review | S1 merged | local branch, merged after F1 |
+| F1 Shared foundation | done | S1 merged | `claude/inspiring-turing-085ojm` |
+| V1 Art pass: models, textures, light | done | S1 merged | merged |
 | A1 Tricks and boost | todo | F1 | |
 | A2 Crashes and ragdolls | todo | F1 | |
 | A3 Racers bumping into each other | todo | F1 | |
