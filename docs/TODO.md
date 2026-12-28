@@ -9,7 +9,7 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 
 | Task | Status | Needs | Owner / branch |
 |---|---|---|---|
-| S1 Feel prototype and connection test | review | – | `claude/inspiring-turing-085ojm` |
+| S1 Feel prototype and connection test | done | – | `claude/inspiring-turing-085ojm` |
 | S2 Playtest on real phones | todo | S1 published | a person |
 | F1 Shared foundation | todo | S1 merged | |
 | A1 Tricks and boost | todo | F1 | |
@@ -55,7 +55,7 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 - [x] One slope and one skier: carving, tuck, jump, spin, flip, chase camera
 - [x] `?debug` tuning panel
 - [x] Connection test page with room link and QR code
-- [ ] GitHub Pages workflow, merged and deployed
+- [x] GitHub Pages workflow, merged and deployed
 
 **Notes:**
 - Checked with headless tests and in Chromium with phone emulation, not on a phone.
