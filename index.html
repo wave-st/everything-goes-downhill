@@ -8,6 +8,7 @@
     <title>Everything Goes Downhill</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⛷️</text></svg>" />
     <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/ui/ui.css" />
   </head>
   <body>
     <canvas id="view"></canvas>
@@ -44,7 +45,11 @@
       </svg>
     </button>
     <button id="item" class="round" aria-label="Use item" hidden></button>
-    <a id="nettest" href="net-test.html">connection test</a>
+    <button id="pause" class="round" aria-label="Pause">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><path d="M8 5v14M16 5v14" /></svg>
+    </button>
+    <div id="place" class="hud"></div>
+    <div id="ui" hidden></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

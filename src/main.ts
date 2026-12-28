@@ -6,12 +6,14 @@ import { Hud } from './hud';
 import { Input } from './input';
 import { Race } from './race/race';
 import { makeBot, systems, viewParts } from './race/registry';
+import { RaceFlow } from './race/flow';
 import { RaceView } from './render/raceView';
 import { botName, type BotLevel } from './sim/bots';
 import { clamp } from './sim/math';
-import { TICK } from './sim/skier';
 import { createTrack } from './sim/track';
 import { COMBO, Tricks, trickPoints } from './sim/tricks';
+import { openApp } from './ui/app';
+import type { Game, RaceRules } from './ui/game';
 
 const MAX_PIXEL_RATIO = 2;
 const MIN_PIXEL_RATIO = 1;
@@ -25,8 +27,8 @@ if (debug) openDebugPanel();
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.NeutralToneMapping; // see docs/ART.md
-const hud = new Hud(restart);
-const input = new Input(canvas, restart, document.querySelector<HTMLElement>('#item')!);
+const hud = new Hud(tryRestart);
+const input = new Input(canvas, tryRestart, document.querySelector<HTMLElement>('#item')!);
 setUpFullscreen(document.querySelector<HTMLElement>('#fullscreen')!);
 
 /** `?level=easy`, `normal` or `hard`. */
@@ -35,6 +37,11 @@ const botLevel = (['easy', 'normal', 'hard'] as BotLevel[]).find((l) => l === pa
 let setup: RaceSetup;
 let view: RaceView | null = null;
 let race: Race | null = null;
+let flow: RaceFlow | null = null;
+let rules: RaceRules = {};
+let paused = false;
+/** Called once after the next frame is drawn. */
+let onDrawn: (() => void) | null = null;
 
 let pixelRatio = Math.min(devicePixelRatio, MAX_PIXEL_RATIO);
 /** Set when the canvas needs a new size. Resizing clears it, so that waits until just before drawing. */
@@ -44,14 +51,24 @@ let restartIn: number | null = null;
 let offTrack = false;
 
 /** Builds the track and everything to draw it with, and starts racing. */
-function startRace(next: RaceSetup) {
+function startRace(next: RaceSetup, nextRules: RaceRules = {}) {
   race?.dispose();
   race = null;
-  view?.dispose();
   setup = next;
-  view = new RaceView(createTrack(setup.seed), setup.racers.length, viewParts);
-  resize();
+  rules = nextRules;
+  document.body.classList.toggle('managed', !!rules.managed);
+  document.body.classList.toggle('no-restart', !!rules.noRestart);
+  if (!view || view.track.seed !== setup.seed || view.characters.length !== setup.racers.length) {
+    view?.dispose();
+    view = new RaceView(createTrack(setup.seed), setup.racers.length, viewParts);
+    resize();
+  }
   restart();
+}
+
+/** The restart button and key. */
+function tryRestart() {
+  if (!rules.noRestart) restart();
 }
 
 /** Starts the same race again, at once. */
@@ -60,11 +77,13 @@ function restart() {
   race?.dispose();
   race = new Race(setup, {
     track: view.track, localDriver: () => input.state, makeBot: (seed, id) => makeBot(seed, id, botLevel), systems,
+    countdown: rules.countdown, putBack: rules.remotes ? true : undefined,
   });
+  flow = new RaceFlow(race, { ...rules, remotes: rules.remotes?.(race) });
   race.events.on(announce);
   view.start(race);
   restartIn = null;
-  offTrack = false;
+  offTrack = paused = false;
   hud.hush();
 }
 
@@ -79,6 +98,7 @@ function resize() {
 }
 
 function announce(e: GameEvent) {
+  if (e.type === 'countdown') hud.say(e.left > 0 ? String(e.left) : 'GO!');
   if (!('racer' in e) || e.racer !== setup.localId) return;
   if (e.type === 'land') {
     // A bad landing is a crash, which has its own message.
@@ -96,7 +116,7 @@ function announce(e: GameEvent) {
     hud.say(word, false, race?.system(Tricks)?.atStake(e.racer) ? 'No boost' : '');
   } else if (e.type === 'finish' && restartIn === null) {
     hud.say(`Down in ${e.time.toFixed(1)}s!`, true);
-    restartIn = 2.5;
+    if (!rules.managed) restartIn = 2.5;
   } else if (e.type === 'respawn') {
     hud.hush();
   }
@@ -114,7 +134,7 @@ function trickName(spins: number, flips: number) {
 function watchTheEdge(isOff: boolean) {
   if (isOff && !offTrack && restartIn === null) {
     hud.say('Wrong way!', true);
-    if (setup.racers.length === 1) restartIn = 0.6;
+    if (setup.racers.length === 1 && !rules.managed) restartIn = 0.6;
   }
   offTrack = isOff;
 }
@@ -130,19 +150,16 @@ function adaptResolution(frame: number) {
 }
 
 let last = performance.now();
-let owed = 0;
 function frame(now: number) {
   requestAnimationFrame(frame);
   // After a pause or a long hitch, continue instead of catching up.
   const elapsed = Math.max(0, (now - last) / 1000);
   const dt = Math.min(elapsed, 0.1);
   last = now;
-  if (!race || !view) return;
+  if (!race || !flow || !view) return;
 
-  owed += dt;
-  while (owed >= TICK) {
-    owed -= TICK;
-    race.tick();
+  for (let due = paused ? 0 : flow.advance(dt); due > 0; due--) {
+    flow.tick();
     input.consumed();
   }
 
@@ -151,18 +168,21 @@ function frame(now: number) {
   if (restartIn !== null && (restartIn -= dt) <= 0) restart();
   if (input.used) hud.hideHint();
 
-  view.frame(owed / TICK, dt);
+  view.frame(flow.blend, dt);
   hud.update(race.local.sim, elapsed);
   hud.showItem(race.local.item);
   hud.showBoost(race.local.boostMeter);
   renderer.render(view.scene, view.camera);
   if (elapsed < 0.25) adaptResolution(elapsed);
+  const drawn = onDrawn;
+  onDrawn = null;
+  drawn?.();
 }
 
 /** One local skier. `?racers=6` adds bots, for testing. */
 function defaultSetup(): RaceSetup {
   const count = clamp(Math.floor(Number(params.get('racers'))) || 1, 1, 6);
-  const seed = 1;
+  const seed = Math.floor(Number(params.get('seed'))) || 1;
   return {
     seed,
     localId: 0,
@@ -174,10 +194,22 @@ function defaultSetup(): RaceSetup {
 
 // Follows the canvas itself: entering fullscreen and rotating change the window in several steps.
 new ResizeObserver(() => (resizeNeeded = true)).observe(canvas);
-startRace(defaultSetup());
+const game: Game = {
+  startRace,
+  restart,
+  say: (text) => hud.say(text),
+  get flow() { return flow; },
+  get paused() { return paused; },
+  set paused(on) { paused = on; },
+  onceDrawn: (then) => void (onDrawn = then),
+};
+// These addresses are for testing and start riding at once.
+if (debug || params.has('racers') || params.has('seed')) startRace(defaultSetup());
+else openApp(game);
 // For tuning and automated checks from the console.
 if (debug) {
-  const game = { renderer, restart, startRace, get race() { return race; }, get sim() { return race?.local.sim; } };
-  Object.assign(window, { game });
+  Object.assign(window, {
+    game: { renderer, restart, startRace, get race() { return race; }, get flow() { return flow; }, get sim() { return race?.local.sim; } },
+  });
 }
 requestAnimationFrame(frame);

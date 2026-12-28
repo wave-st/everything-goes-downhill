@@ -14,6 +14,32 @@ export interface ConnectionEvents {
   onPacket: (data: ArrayBuffer) => void;
 }
 
+/** Joins a room by name. Everyone with the same name ends up in the same one. */
+export function enterRoom(name: string): Room {
+  return joinRoom(
+    {
+      appId: APP_ID,
+      // A throwaway identity for each visit: nothing is stored or linkable.
+      identity: 'none',
+      relayConfig: { redundancy: RELAY_COUNT, warnOnRelayFailure: false, ...localTestRelay() },
+    },
+    name,
+  );
+}
+
+/**
+ * Trystero's own channel resends lost data in order, which stalls live
+ * positions and hides losses. This one just drops them, as a game wants.
+ */
+export function openFastChannel(peer: RTCPeerConnection, onPacket: (data: ArrayBuffer) => void) {
+  const channel = peer.createDataChannel('fast', {
+    negotiated: true, id: FAST_CHANNEL_ID, ordered: false, maxRetransmits: 0,
+  });
+  channel.binaryType = 'arraybuffer';
+  channel.onmessage = (e: MessageEvent<ArrayBuffer>) => onPacket(e.data);
+  return channel;
+}
+
 /** One room with one friend. Trystero does the introductions; packets go browser to browser. */
 export class Connection {
   private readonly room: Room;
@@ -23,15 +49,7 @@ export class Connection {
   private fast: RTCDataChannel | null = null;
 
   constructor(code: string, private readonly events: ConnectionEvents) {
-    this.room = joinRoom(
-      {
-        appId: APP_ID,
-        // A throwaway identity for each visit: nothing is stored or linkable.
-        identity: 'none',
-        relayConfig: { redundancy: RELAY_COUNT, warnOnRelayFailure: false, ...localTestRelay() },
-      },
-      code,
-    );
+    this.room = enterRoom(code);
     this.fallback = this.room.makeAction<ArrayBuffer>('pos');
     this.fallback.onMessage((data) => events.onPacket(data));
     this.room.onPeerJoin(({ peerId }) => {
@@ -55,13 +73,7 @@ export class Connection {
     this.friend = peerId;
     this.peer = peerId ? (this.room.getPeers()[peerId]?.connection ?? null) : null;
     if (!this.peer) return;
-    // Trystero's own channel resends lost data in order, which stalls live
-    // positions and hides losses. This one just drops them, as a game wants.
-    this.fast = this.peer.createDataChannel('fast', {
-      negotiated: true, id: FAST_CHANNEL_ID, ordered: false, maxRetransmits: 0,
-    });
-    this.fast.binaryType = 'arraybuffer';
-    this.fast.onmessage = (e: MessageEvent<ArrayBuffer>) => this.events.onPacket(e.data);
+    this.fast = openFastChannel(this.peer, this.events.onPacket);
   }
 
   send(data: ArrayBuffer) {

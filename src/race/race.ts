@@ -28,6 +28,8 @@ export interface RaceOptions {
   systems?: readonly (new () => RaceSystem)[];
   /** Seconds before go. Until then nobody moves, but drivers and systems do run. */
   countdown?: number;
+  /** Puts a racer who leaves the track back on it even when riding alone. */
+  putBack?: boolean;
 }
 
 /**
@@ -46,6 +48,7 @@ export class Race implements RaceContext {
 
   private ticks = 0;
   private readonly countdown: number;
+  private readonly putBack: boolean;
   private readonly drivers: readonly Driver[];
   private readonly systems: readonly RaceSystem[];
 
@@ -53,6 +56,7 @@ export class Race implements RaceContext {
     this.track = options.track;
     this.localId = setup.localId;
     this.countdown = options.countdown ?? 0;
+    this.putBack = options.putBack ?? setup.racers.length > 1;
     this.time = 0 - this.countdown;
     this.racers = setup.racers.map((r, id) => {
       const racer = new Racer(id, r, this.track, this.events);
@@ -132,6 +136,12 @@ export class Race implements RaceContext {
     for (const system of this.systems) system.tick(this, TICK);
   }
 
+  /** Lets time pass while nobody moves, to catch up after this browser stood still. */
+  skip(seconds: number) {
+    this.ticks += Math.max(0, Math.round(seconds / TICK));
+    this.time = this.ticks * TICK - this.countdown;
+  }
+
   dispose() {
     this.events.clear();
   }
@@ -158,7 +168,7 @@ export class Race implements RaceContext {
     this.checkFinish(racer);
     racer.stuckFor = racer.finishTime === null && racer.sim.speed < STUCK_SPEED ? racer.stuckFor + TICK : 0;
     // Riding alone, leaving the track ends the run: main.ts restarts it.
-    if ((racer.offTrackFor > OFF_TRACK_TIME || racer.stuckFor > STUCK_TIME) && this.racers.length > 1) this.respawn(racer);
+    if ((racer.offTrackFor > OFF_TRACK_TIME || racer.stuckFor > STUCK_TIME) && this.putBack) this.respawn(racer);
   }
 
   private checkFinish(racer: Racer) {
