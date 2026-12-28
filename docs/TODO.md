@@ -117,7 +117,7 @@ with no new gameplay. Blocks the A, B, C and D1 tasks, so keep it small.
 - B2: rider differences need a small change in `src/sim/skier.ts`. Name tags and
   colours go through `Character`; equal characters share geometry and materials.
 - Only the local racer has a shadow, tracks and spray so far.
-- Six racers: at most 90 draw calls and 90,000 triangles in Chromium with phone
+- Six racers: up to 91 draw calls and 90,000 triangles seen in Chromium with phone
   emulation. A character is 9 of those calls, which leaves little room below 100.
 - Not checked on a real phone.
 
