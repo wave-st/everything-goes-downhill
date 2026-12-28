@@ -7,8 +7,8 @@ Progress is tracked in [TODO.md](TODO.md).
 
 A lightweight 3D downhill race for skiers and snowboarders, played in Chrome on
 Android. Six racers, runs of about 90 seconds, a silly low-poly mountain.
-Going fast is easy; staying upright is not. Crashes are funny and cost about
-1.5 seconds.
+Going fast is easy; staying upright is not. Crashes are funny and cost more
+than 5 seconds.
 
 **Core loop:** jump → tricks → clean landing → boost → more speed → bigger jumps.
 
