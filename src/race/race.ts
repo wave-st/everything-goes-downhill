@@ -8,7 +8,7 @@ import { Bus } from './eventBus';
 import { Racer, type RemoteState } from './racer';
 
 /** A crashed racer tumbles until they lie still, and then stays down for this long. */
-const REST_TIME = 2;
+const REST_TIME = 1;
 const CRASH_TIME = TUMBLE_TIME + REST_TIME;
 /** Racers side by side at the start. */
 const START_ROW = 6;

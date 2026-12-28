@@ -8,7 +8,7 @@ Progress is tracked in [TODO.md](TODO.md).
 A lightweight 3D downhill race for skiers and snowboarders, played in Chrome on
 Android. Six racers, runs of about 90 seconds, a silly low-poly mountain.
 Going fast is easy; staying upright is not. Crashes are funny and cost more
-than 5 seconds.
+than 4 seconds.
 
 **Core loop:** jump → tricks → clean landing → boost → more speed → bigger jumps.
 
@@ -47,7 +47,7 @@ These are first guesses to tune by playing, not fixed requirements.
 
 **Crashes**
 - Bad landings, hard obstacle hits and item hits turn the racer into a ragdoll.
-- After a tumble of 3.4 s and 2 s of lying still, back in control at starting speed, on the track, with 1.5 s of protection.
+- After a tumble of 3.4 s and 1 s of lying still, back in control at starting speed, on the track, with 1.5 s of protection.
 
 **Racer types**
 - Skier: about 4% higher top speed.

@@ -167,7 +167,7 @@ describe('systems', () => {
 });
 
 describe('actions', () => {
-  it('crash: a short stop, back on the track within 5.5 s, then 1.5 s of protection', () => {
+  it('crash: a short stop, back on the track within 4.5 s, then 1.5 s of protection', () => {
     const { race, events } = makeRace(setupOf('local'), { localDriver: fidget(4) });
     seconds(race, 8);
     let speedInEvent = 0;
@@ -183,7 +183,7 @@ describe('actions', () => {
       race.tick();
       down += TICK;
     }
-    expect(down).toBeLessThan(5.5);
+    expect(down).toBeLessThan(4.5);
     expect([count(events, 'crash'), count(events, 'respawn')]).toEqual([1, 1]);
     expect(Math.abs(race.local.pose.x - track.centerX(race.local.distance))).toBeLessThan(1);
     race.actions.crash(0, 'obstacle');
@@ -228,7 +228,7 @@ describe('actions', () => {
     expect(race.local.pose).toEqual(there);
     expect(race.local.vel).toEqual(vel);
     expect(race.local.grounded).toBe(false);
-    seconds(race, 5.5);
+    seconds(race, 4.5);
     expect(race.local.distance).toBeGreaterThan(50);
   });
 

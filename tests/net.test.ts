@@ -379,7 +379,10 @@ describe('a race over a bad connection', () => {
         expect(count(other, 'boost', id) > 0).toBe(count(owner, 'boost', id) > 0);
         for (const real of flights(owner, id)) {
           const same = (l: { at: number }) => l.at >= real.at && l.at < real.at + 1000;
-          expect(other.landings.some((l) => l.racer === id && same(l) && Math.abs(l.airtime - real.airtime) < 0.2)).toBe(true);
+          // A touch between two packets goes unseen: then the hop after it belongs to the same flight.
+          const hop = owner.landings.find((l) => l.racer === id && l.at > real.at && l.at - real.at < l.airtime * 1000 + 70);
+          const seen = [real.airtime, real.airtime + (hop?.airtime ?? 0)];
+          expect(other.landings.some((l) => l.racer === id && same(l) && seen.some((airtime) => Math.abs(l.airtime - airtime) < 0.2))).toBe(true);
           jumps++;
         }
       }
