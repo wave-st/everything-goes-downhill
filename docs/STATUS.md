@@ -39,6 +39,16 @@ before they reach the piste. Where a ball is follows from the track and the race
 so nothing is sent between browsers. See `src/sim/avalanche.ts`. Bots are hit in about
 1 of 5 zones.
 
+## Items
+
+On the branch `claude/blissful-darwin-2is86e`, not live yet. Boxes on the piste give a banana,
+a snowball or a shield. The snowball rolls ahead at 68 m/s for 700 m, keeps its place beside the
+middle of the piste and grows from 0.8 to 3.5 m. Everybody it comes up to is warned up to 3 s before.
+A main switch and one for each item are in the menu and in the host's lobby (all on at first).
+With items on, tracks have all of their quiet stretches, because that is where the boxes are:
+a row about every 12 s. Rules and numbers are in `src/sim/items.ts`. With six bots, items cause
+about 0.3 to 0.4 more crashes for each racer, and hardly change finish times and DNFs.
+
 ## How a race ends
 
 The first racer down starts a countdown on every screen: 30 s on quick tracks, 60 s on
@@ -56,7 +66,9 @@ so logs of several phones can be matched. Code: `src/diagnostics/`.
 
 ## Checked
 
-- 162 tests and the build pass.
+- 178 tests and the build pass.
+- Items in Chromium with phone emulation, in portrait and landscape, and between two pages
+  through a local relay: switches, a shield seen by the other page, a banana hit.
 - Three Chromium pages through a local relay: join by link and by code, race,
   countdown, DNF, the same results everywhere, logs, second race on a new mountain.
 - Single player with touch in portrait and landscape, up to the results.
@@ -68,11 +80,12 @@ so logs of several phones can be matched. Code: `src/diagnostics/`.
   data, so some mobile and company networks will refuse to connect.
 - Frame rate, battery use and feel of this version on a phone, and the share sheet.
 - More than four browsers at once.
+- Whether items are fun and fair between people; so far only bots have used them in whole races.
 
 ## Next
 
 1. **Test on real phones,** then fix what the logs show.
 2. **Balance** the bots on the longer tracks: their speeds differ a lot.
-3. **Later:** items, racers bumping into each other, outfits and snowboards, sound,
+3. **Later:** the other four items, racers bumping into each other, outfits and snowboards, sound,
    records, automatic quality, offline play. The ponytail review waits for the owner's
    go-ahead.

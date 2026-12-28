@@ -32,6 +32,11 @@ const MAX_AHEAD = 3;
 const MARGIN = 150;
 /** Nobody gets down faster than this, in m/s on average. */
 const TOO_FAST = 90;
+/** One player's items don't follow each other faster than this. The boxes are 12 s apart. */
+const ITEM_EVERY_MS = 1000;
+/** Metres beside the piste, and seconds in the past, where items still count. */
+const ITEM_MARGIN = 30;
+const ITEM_OLD = 12;
 const AXES = ['x', 'y', 'z'] as const;
 const LANDINGS: readonly Landing[] = ['clean', 'sketchy', 'bad'];
 
@@ -88,6 +93,12 @@ export class RaceSync implements Remotes {
       if (this.last) return;
       this.style += e.points;
       this.options.tell({ t: 'style', race, total: this.style });
+    } else if (e.type === 'banana') {
+      this.options.tell({ t: 'banana', race, id: e.id, x: e.x, z: e.z });
+    } else if (e.type === 'snowball') {
+      this.options.tell({ t: 'snowball', race, id: e.id, distance: e.distance, side: e.side, time: e.time });
+    } else if (e.type === 'itemGone') {
+      this.options.tell({ t: 'itemGone', race, owner: e.owner, item: e.item, id: e.id });
     } else if (e.type === 'finish') {
       this.last = { t: 'finish', race, time: e.time, style: this.style };
       this.options.tell(this.last);
@@ -112,7 +123,7 @@ export class RaceSync implements Remotes {
 
   private send() {
     const { mine } = this;
-    const { sim, crashed, protectedFor, boostFor, boostMeter } = this.race.local;
+    const { sim, crashed, protectedFor, shieldFor, boostFor, boostMeter } = this.race.local;
     mine.race = this.options.raceId;
     mine.seq++;
     mine.time = this.race.time;
@@ -125,6 +136,7 @@ export class RaceSync implements Remotes {
     mine.jumps = sim.jumps;
     mine.crashed = crashed;
     mine.protectedFor = protectedFor;
+    mine.shieldFor = shieldFor;
     mine.boostFor = boostFor;
     mine.boostMeter = boostMeter;
     writeSnapshot(this.view, mine);
@@ -156,6 +168,7 @@ export class RaceSync implements Remotes {
       remote.finalDistance = Math.min(m.distance, this.race.track.length);
       return;
     }
+    if (m.t === 'banana' || m.t === 'snowball' || m.t === 'itemGone') return this.receiveItem(remote, m);
     const total = m.t === 'style' ? m.total : m.style;
     if (m.t === 'finish') {
       const time = this.options.raceTime() ?? this.race.time;
@@ -164,6 +177,28 @@ export class RaceSync implements Remotes {
     }
     // Totals only grow, so repeats and mix-ups do no harm.
     remote.style = Math.max(remote.style, total);
+  }
+
+  /** Items of others come into being by the same events as our own. */
+  private receiveItem(remote: Remote, m: Extract<RaceMessage, { t: 'banana' | 'snowball' | 'itemGone' }>) {
+    const { events, items, racers, track } = this.race;
+    const racer = remote.id;
+    if (m.t === 'itemGone') {
+      if (m.owner < racers.length) events.emit({ type: 'itemGone', racer, owner: m.owner, item: m.item, id: m.id });
+      return;
+    }
+    if (!items.includes(m.t) || this.now() - remote.itemAt < ITEM_EVERY_MS) return;
+    const d = m.t === 'banana' ? -m.z : m.distance;
+    const side = m.t === 'banana' ? m.x - track.centerX(d) : m.side;
+    if (d < -ITEM_MARGIN || d > track.length + ITEM_MARGIN || Math.abs(side) > track.halfWidth(d) + ITEM_MARGIN) return;
+    if (m.t === 'snowball') {
+      const age = (this.options.raceTime() ?? this.race.time) - m.time;
+      if (age < -MAX_AHEAD || age > ITEM_OLD) return;
+      events.emit({ type: 'snowball', racer, id: m.id, distance: m.distance, side: m.side, time: m.time });
+    } else {
+      events.emit({ type: 'banana', racer, id: m.id, x: m.x, z: m.z });
+    }
+    remote.itemAt = this.now();
   }
 
   /** After this browser stood still: give everyone else a moment to be heard again. */
@@ -212,6 +247,7 @@ function isPlausible(track: Track, { pose }: Snapshot) {
 /** One remote racer: the last packets, and what is shown of them. */
 class Remote {
   heardAt: number;
+  itemAt = -Infinity;
   cause: CrashCause = 'landing';
   style = 0;
   finishTime: number | null = null;
@@ -425,6 +461,7 @@ class Remote {
     shown.grounded = a.grounded;
     shown.crashed = a.crashed;
     shown.protectedFor = Math.max(0, a.protectedFor - age);
+    shown.shieldFor = Math.max(0, a.shieldFor - age);
     shown.boostFor = Math.max(0, a.boostFor - age);
     shown.boostMeter = a.boostMeter;
   }

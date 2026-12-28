@@ -57,8 +57,18 @@ html, body {
 #fullscreen:not(.on) .exit, #fullscreen.on .enter { display: none; }
 #item {
   top: auto; bottom: max(24%, env(safe-area-inset-bottom)); width: 76px; height: 76px; padding: 0;
-  background: var(--coral); color: #fff; font: inherit; font-size: 13px;
+  background: var(--coral); color: #fff; font: inherit; font-size: 11px; line-height: 1;
 }
+#item svg { display: block; width: 40px; height: 40px; margin: 0 auto 2px; }
+/* Beside the item button, because a shield is one way out. */
+#warning {
+  left: 50%; bottom: max(13%, calc(env(safe-area-inset-bottom) + 14px)); transform: translateX(-50%); display: flex; align-items: center; gap: 9px; padding: 5px 16px;
+  border: 3px solid var(--navy); border-radius: 18px; background: var(--sunny); color: var(--navy); font-size: 21px; font-weight: 900; font-style: italic; white-space: nowrap;
+}
+#warning.hit { background: var(--coral); color: #fff; animation: alarm .25s ease-in-out infinite alternate; }
+#warning svg { width: 28px; height: 28px; fill: currentColor; }
+#warning b { min-width: .7em; font-size: 32px; line-height: 1; font-variant-numeric: tabular-nums; }
+@keyframes alarm { to { transform: translateX(-50%) scale(1.08); } }
 #hint {
   left: 0; right: 0; bottom: max(5%, calc(env(safe-area-inset-bottom) + 8px)); padding: 0 12px;
   display: flex; justify-content: center; gap: 8px; text-align: center;

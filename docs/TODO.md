@@ -19,7 +19,7 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 | A4 Track generator | review | F1 | merged |
 | A4b Track lengths | review | A4 | merged |
 | A5 Bots | review | F1 | merged |
-| A6 Items | todo | F1 | |
+| A6 Items | doing: three of the items | F1 | `claude/blissful-darwin-2is86e` |
 | A7 Race flow and results | doing | F1 | first small version in M1 |
 | B1 Menus and HUD | doing | F1 | first small version in M1 |
 | B2 Skiers, snowboarders and hats | todo | F1 | |
@@ -289,14 +289,20 @@ rock at 9 m/s or more (`CRASH_BUMP`). Protected and finished racers don't crash 
 ### A6 Items
 **Owns:** `src/sim/items.ts`, `src/render/itemView.ts`, `tests/items.test.ts`
 
-- [ ] Boxes that give an item by race position and reappear after a few seconds
-- [ ] All six items from the plan, with visuals
-- [ ] Item state can be exported and applied, so C2 can sync it
-- [ ] Pickup decisions go through one function that C2 can hand to the host
-- [ ] Simple pools: no allocation during a race
-- [ ] Tests: every item, hits on protected racers, last place gets better items
+- [x] Boxes that give an item by race position and reappear after 4 seconds
+- [x] Banana, snowball and shield, with visuals and a switch for each
+- [ ] Rocket, spring, megaball and goat
+- [x] Synced between browsers
+- [x] Simple pools: no allocation during a race
+- [x] Tests: every item, hits on protected racers, last place gets better items
 
 **Notes:**
+- A banana or snowball comes into being by its event only, whether from a local racer, a bot
+  or the network. Where a snowball is follows from its start and the race time.
+- Pickups are not decided by the host: every browser decides for its own racers. In a close
+  call two players can get the same box; nobody has to wait for an answer.
+- The contracts got `shield`, `shieldFor`, `items` and three events.
+- Bots dodge late, so that about one snowball in three hits somebody or a shield.
 
 ### A7 Race flow and results
 **Owns:** `src/race/flow.ts`, `tests/flow.test.ts`
@@ -439,7 +445,7 @@ Can be built entirely against a fake in-memory `Transport` with delay and loss.
 - [x] Clock sync, so that "go" happens together within about 50 ms
 - [x] Compact position packets 15 times a second, with a sequence number
 - [x] Smooth remote racers from about 120 ms in the past; brief prediction in gaps
-- [ ] Reliable events for crashes, items and finishes, with repeats ignored
+- [x] Reliable events for crashes, items and finishes, with repeats ignored
 - [ ] Host decides pickups and results, and simulates bots; a new host takes over
       all three
 - [x] A leaver or a hidden tab doesn't stall the race

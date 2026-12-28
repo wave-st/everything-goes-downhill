@@ -53,13 +53,15 @@ These are first guesses to tune by playing, not fixed requirements.
 - Skier: about 4% higher top speed.
 - Snowboarder: about 15% faster turning and spinning.
 
-**Items.** Hold one at a time. Racers further behind get stronger ones.
+**Items.** Hold one at a time. Racers further behind get stronger ones. In the game so far:
+`snowball`, `banana` and `shield`, each with a switch of its own.
 
 | Id | Effect | Mostly given to |
 |---|---|---|
 | `rocket` | 2 s of strong thrust with weak steering | back |
-| `snowball` | Flies at the racer ahead; a hit causes a crash | middle |
-| `banana` | Dropped behind; touching it spins you out | front |
+| `snowball` | Rolls ahead down the piste without steering at anybody, grows, and knocks over everyone in its way | back |
+| `banana` | Dropped behind; touching it causes a crash, except for its owner | front |
+| `shield` | 5 s in which bananas and item snowballs break on you; nothing else does | front |
 | `spring` | Instant huge jump | anyone |
 | `megaball` | 4 s rolling inside a giant snowball that flattens others | back |
 | `goat` | A goat charges down the course, knocking racers over | back |
@@ -268,13 +270,14 @@ be the only shared file most tasks touch.
 - **Ownership:** each browser simulates only its own racer, so controls never
   lag. The host also simulates the bots.
 - **Host:** whoever created the room. The host decides the seed, slots and start
-  time, and later item pickups. Each browser works out the results from the
+  time. Each browser decides which boxes its own racer takes, and each browser works out the results from the
   finish messages. If the host leaves, the room closes; takeover comes later.
 - **Positions:** sent 15 times a second on an unordered channel that drops lost
   packets. Others are drawn about 120 ms in the past and smoothed.
 - **Events** (item use, crashes, finishes): sent reliably, each with an id so a
   repeat is ignored.
-- **Being hit:** the browser that owns the victim decides.
+- **Being hit:** the browser that owns the victim decides, and tells the others when that
+  uses up a banana or a snowball.
 - **Same track:** only the seed and the track length are sent. Tiny height differences between
   browsers do no harm, because positions come from each racer's owner.
 - **Untrusted data:** other browsers can send anything. Check type, length and

@@ -1,5 +1,6 @@
 import type { Driver, RaceContext, RacerId, RacerView, RawInput, Track } from '../contracts';
 import { ballAt, laneAt, makeBall } from './avalanche';
+import { type GameItem, Items, MOST_BANANAS, MOST_SNOWBALLS, SNOWBALL_SPEED, isGameItem, makeThreat, sideAt, snowballAt } from './items';
 import { TUNING as T } from '../tuning';
 import { clamp, lerp, makeRandom, wrapAngle } from './math';
 import { courseYaw } from './terrain';
@@ -38,6 +39,11 @@ const TRICK_SETUP = 0.6;
 const TURN_TIME = 0.94;
 /** Seconds a bot waits for the right moment before using an item anyway. */
 const ITEM_PATIENCE = 5;
+/** And before giving up on a good moment for one that should hit somebody. */
+const AIM_PATIENCE = 15;
+/** Metres to somebody ahead who is worth a snowball, and to somebody behind who may meet a banana. */
+const SNOWBALL_AIM = 250;
+const BANANA_AIM = 60;
 const TAU = Math.PI * 2;
 
 interface Personality {
@@ -197,6 +203,10 @@ class Bot {
   // --- Item ---
   private itemFor = 0;
   private itemDelay = 0;
+  /** A snowball is coming, and whether this bot will think of its shield in time. */
+  private readonly threat = makeThreat();
+  private threatened = false;
+  private alert = false;
 
   constructor(
     private readonly who: Personality,
@@ -293,7 +303,7 @@ class Bot {
     } else {
       this.fly(ctx, me, dt);
     }
-    if (me.item !== null) this.considerItem(me, dt);
+    if (me.item !== null) this.considerItem(ctx, me, dt);
   }
 
   private updateMood(ctx: RaceContext, me: RacerView, dt: number) {
@@ -364,6 +374,9 @@ class Bot {
       else hi = mid;
     }
 
+    const items = ctx.items.length > 0 ? ctx.system(Items) : null;
+    const box = items && me.item === null && me.finishTime === null ? nextRow(track, d + 2, d + horizon) : -1;
+
     let best = favourite;
     let bestCost = Infinity;
     let bestPressure = 0;
@@ -380,7 +393,9 @@ class Bot {
         if (gap < margin) pressure += (1 - Math.max(0, gap) / margin + (gap < 0.2 ? 1 : 0)) * (1.5 - s / horizon);
       }
       pressure += this.snowballs(ctx, d, u, slope, to, length, speed, horizon);
+      if (items) pressure += this.thrown(ctx, items, me, u, slope, to, length, speed, horizon);
       cost += pressure * 6;
+      if (box >= 0) cost -= this.boxes(ctx, box, d, u, slope, to, length);
       for (const o of ctx.racers) {
         const s = o.distance - d;
         if (o === me || s < -2 || s > 22 || o.finishTime !== null) continue;
@@ -447,6 +462,46 @@ class Bot {
       }
     }
     return pressure;
+  }
+
+  /** The same for bananas on the way, and for snowballs of others that catch up. */
+  private thrown(
+    ctx: RaceContext, items: Items, me: RacerView, u: number, slope: number, to: number, length: number, speed: number, horizon: number,
+  ) {
+    const { ball } = this;
+    const { track } = ctx;
+    const d = me.distance;
+    let pressure = 0;
+    for (let i = 0; i < items.bananas.length; i++) {
+      const b = items.bananas[i];
+      const s = -b.z - d;
+      if (!b.live || s < 0 || s > horizon || Math.floor(i / MOST_BANANAS) === me.id) continue;
+      const gap = Math.abs(this.pathAt(u, slope, to, length, s) - (b.x - track.centerX(-b.z))) - 1.1;
+      if (gap < 0.8) pressure += (1 - Math.max(0, gap) / 0.8) * (1.5 - s / horizon);
+    }
+    // Looking back takes practice.
+    const notice = lerp(0.1, 0.9, this.skill);
+    for (let i = 0; i < items.snowballs.length; i++) {
+      const s = items.snowballs[i];
+      if (!s.live || Math.floor(i / MOST_SNOWBALLS) === me.id || !snowballAt(track, s, ctx.time, ball)) continue;
+      const behind = d + ball.z;
+      const time = behind / Math.max(5, SNOWBALL_SPEED - speed);
+      if (behind < 0 || time > notice) continue;
+      const gap = Math.abs(this.pathAt(u, slope, to, length, time * speed) - sideAt(track, s, d + time * speed)) - ball.radius - 0.45;
+      if (gap < 1.5) pressure += 1.5 * (1 - Math.max(0, gap) / 1.5);
+    }
+    return pressure;
+  }
+
+  /** How much a path is worth for the box on it, in the row that starts with the box `first`. */
+  private boxes(ctx: RaceContext, first: number, d: number, u: number, slope: number, to: number, length: number) {
+    const { itemBoxes, centerX } = ctx.track;
+    const row = -itemBoxes[first].z;
+    const at = this.pathAt(u, slope, to, length, row - d);
+    for (let i = first; i < itemBoxes.length && -itemBoxes[i].z === row; i++) {
+      if (Math.abs(itemBoxes[i].x - centerX(row) - at) < 1.3) return 0.8;
+    }
+    return 0;
   }
 
   /** How far the skis have to turn for the motion to swing onto the planned path. */
@@ -643,12 +698,46 @@ class Bot {
   // ------------------------------------------------------------------- Items
 
   /** Uses the item after a while, once there is a quiet moment for it. */
-  private considerItem(me: RacerView, dt: number) {
+  private considerItem(ctx: RaceContext, me: RacerView, dt: number) {
     if (this.itemFor === 0) this.itemDelay = 1 + this.random() * 4;
     this.itemFor += dt;
     const quiet = me.grounded && this.pressure < 0.3 && this.lipIn > 1;
-    if (this.itemFor < this.itemDelay || (!quiet && this.itemFor < this.itemDelay + ITEM_PATIENCE)) return;
+    if (isGameItem(me.item) && ctx.items.length > 0) {
+      if (!this.isWorthIt(ctx, me, me.item)) return;
+    } else if (this.itemFor < this.itemDelay || (!quiet && this.itemFor < this.itemDelay + ITEM_PATIENCE)) return;
     this.input.item = true;
     this.itemFor = 0;
   }
+
+  private isWorthIt(ctx: RaceContext, me: RacerView, item: GameItem) {
+    if (item === 'shield') {
+      const isComing = !!ctx.system(Items)?.threat(ctx, me, this.threat);
+      if (isComing && !this.threatened) this.alert = this.random() < lerp(0.3, 0.9, this.skill);
+      this.threatened = isComing;
+      return isComing && this.alert && this.threat.side === 0 && this.threat.in < 1.5;
+    }
+    if (this.itemFor < this.itemDelay || !me.grounded) return false;
+    const u = me.pose.x - ctx.track.centerX(me.distance);
+    let isAnyoneAhead = false;
+    for (const o of ctx.racers) {
+      if (o === me || o.finishTime !== null) continue;
+      const ahead = o.distance - me.distance;
+      if (item === 'banana') {
+        if (ahead < -5 && ahead > -BANANA_AIM) return true;
+      } else if (ahead > 8) {
+        isAnyoneAhead = true;
+        if (ahead < SNOWBALL_AIM && Math.abs(o.pose.x - ctx.track.centerX(o.distance) - u) < 4) return true;
+      }
+    }
+    return this.itemFor > AIM_PATIENCE && (item === 'banana' || isAnyoneAhead);
+  }
+}
+
+/** The first box of the first row between two distances, or -1. */
+function nextRow(track: Track, from: number, to: number) {
+  for (let i = 0; i < track.itemBoxes.length; i++) {
+    const d = -track.itemBoxes[i].z;
+    if (d > from) return d < to ? i : -1;
+  }
+  return -1;
 }

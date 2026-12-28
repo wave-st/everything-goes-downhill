@@ -216,7 +216,7 @@ function grooveGeometry(track: Track, zone: AvalancheZone, origin: THREE.Vector3
 }
 
 /** A lumpy snowball of radius 1 with blue hollows and a few stones, so that one can see it roll. */
-function ballGeometry() {
+export function ballGeometry() {
   const lump = new THREE.IcosahedronGeometry(1, 2);
   const p = lump.getAttribute('position');
   for (let i = 0; i < p.count; i++) {
@@ -280,7 +280,7 @@ const signTexture = () => canvasTexture(128, 128, (ctx) => {
   }
 });
 
-const softDisc = () => canvasTexture(64, 64, (ctx) => {
+export const softDisc = () => canvasTexture(64, 64, (ctx) => {
   const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
   g.addColorStop(0, 'rgba(255,255,255,1)');
   g.addColorStop(0.55, 'rgba(255,255,255,0.8)');

@@ -1,5 +1,13 @@
 import type { ItemId } from './contracts';
+import type { Threat } from './sim/items';
 import type { SkierSim } from './sim/skier';
+
+/** Drawn in a square of 32. */
+const ICONS: Partial<Record<ItemId, [name: string, shapes: string]>> = {
+  banana: ['Banana', '<path fill="#ffd21f" d="M8 4c1 12 7 18 20 19-3 6-14 7-20 1C3 19 3 10 5 4z"/><path fill="#5b3a1e" d="M4 2h5v4H4zM26 21l4 1-1 4-4-1z"/>'],
+  snowball: ['Snowball', '<circle fill="#fff" cx="18" cy="17" r="11"/><path stroke="#fff" stroke-width="3" stroke-linecap="round" d="M2 9h6M1 17h3M2 25h6"/><path fill="#86aee6" d="M20 26a11 11 0 0 0 9-11c-2 6-6 9-9 11zM14 12l4-2 2 3-4 2z"/>'],
+  shield: ['Shield', '<path fill="#35d6ff" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" d="M16 3l11 4v8c0 7-4 11-11 14C9 26 5 22 5 15V7z"/><path fill="#fff" d="M16 7l-7 2.6v6c0 4.5 2.5 7.5 7 9.7z"/>'],
+};
 
 const get = (id: string) => document.getElementById(id)!;
 
@@ -15,6 +23,10 @@ export class Hud {
   private readonly boostFill = this.boost.querySelector('i')!;
   private shownBoost = -1;
   private shownItem: ItemId | null = null;
+  private readonly warning = get('warning');
+  private readonly warningTime = this.warning.querySelector('b')!;
+  private readonly warningArrow = this.warning.querySelector('svg')!;
+  private shownThreat = '';
   private shownSpeed = -1;
   private shownAir = '';
   private frames = 0;
@@ -44,7 +56,24 @@ export class Hud {
     if (item === this.shownItem) return;
     this.shownItem = item;
     this.item.hidden = item === null;
-    this.item.textContent = item;
+    const icon = item && ICONS[item];
+    if (icon) this.item.innerHTML = `<svg viewBox="0 0 32 32" aria-hidden="true">${icon[1]}</svg>${icon[0]}`;
+    else this.item.textContent = item;
+    this.item.setAttribute('aria-label', item ? `Use ${item}` : 'Use item');
+  }
+
+  /** A snowball comes up from behind: when, and on which side it will pass. */
+  warn(threat: Readonly<Threat> | null) {
+    const seconds = threat ? Math.max(1, Math.ceil(threat.in)) : 0;
+    const shown = threat ? `${seconds}${threat.side}` : '';
+    if (shown === this.shownThreat) return;
+    this.shownThreat = shown;
+    this.warning.hidden = !threat;
+    if (!threat) return;
+    this.warningTime.textContent = String(seconds);
+    this.warning.classList.toggle('hit', threat.side === 0);
+    // Points to where it is: behind, and to that side.
+    this.warningArrow.style.transform = `rotate(${threat.side * -55}deg)`;
   }
 
   /** How much boost is left, 0..1. */

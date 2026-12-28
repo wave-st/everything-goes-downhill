@@ -194,7 +194,7 @@ export class Avalanches implements RaceSystem {
   }
 }
 
-function touches(ball: Ball, rider: Readonly<Vec3>) {
+export function touches(ball: Ball, rider: Readonly<Vec3>) {
   const reach = ball.radius + RIDER;
   return (ball.x - rider.x) ** 2 + (ball.y - rider.y - MIDDLE) ** 2 + (ball.z - rider.z) ** 2 < reach * reach;
 }
