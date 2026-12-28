@@ -15,7 +15,7 @@ const SNOW_REACH = 90;
 const UP = new THREE.Vector3(0, 1, 0);
 const DOWN = new THREE.Vector3(0, -1, 0);
 const LIMBS = (['L', 'R'] as const).map((s) => ({
-  arm: `upperArm${s}`, hand: `foreArm${s}`, pole: `pole${s}`, thigh: `thigh${s}`, shin: `shin${s}`, foot: `foot${s}`,
+  arm: `upperArm${s}`, hand: `foreArm${s}`, thigh: `thigh${s}`, shin: `shin${s}`, foot: `foot${s}`,
   shoulderAt: P[`shoulder${s}`], elbowAt: P[`elbow${s}`], handAt: P[`hand${s}`],
   hipAt: P[`hip${s}`], kneeAt: P[`knee${s}`], bootAt: P[`boot${s}`],
 } as const));
@@ -35,7 +35,16 @@ const turn = new THREE.Quaternion();
 const basis = new THREE.Matrix4();
 const normal: Vec3 = { x: 0, y: 1, z: 0 };
 
-/** A ski or hat that flies off. It is a bone of the skier, so it costs nothing extra to draw. */
+const FLAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+
+/** What flies off in a crash. Sideways speed (m/s), pull down (m/s²) and how soon it stops on snow (1/s). */
+const KINDS = {
+  ski: { aside: 2, fall: 17, stop: 0.25 },
+  pole: { aside: 2, fall: 14, stop: 2.2 },
+  hat: { aside: 0, fall: 11, stop: 1.6 },
+} as const;
+
+/** A ski, a pole or a hat that flies off. It is a bone of the skier, so it costs nothing extra to draw. */
 class Gear {
   private readonly parent: THREE.Object3D;
   private readonly home: THREE.Vector3;
@@ -46,8 +55,11 @@ class Gear {
   private spin = 0;
   private lying = false;
 
-  /** `side`: -1 left ski, 1 right ski, 0 hat. Loose things hang directly in the `figure`. */
-  constructor(private readonly bone: THREE.Bone, private readonly figure: THREE.Object3D, private readonly side: number) {
+  /** `side`: -1 left, 1 right, 0 neither. Loose things hang directly in the `figure`. */
+  constructor(
+    private readonly kind: keyof typeof KINDS, private readonly bone: THREE.Bone,
+    private readonly figure: THREE.Object3D, private readonly side: number,
+  ) {
     this.parent = bone.parent!;
     this.home = bone.position.clone();
   }
@@ -64,7 +76,7 @@ class Gear {
     const speed = this.vel.length() || 1;
     // Sideways, seen along the way the racer went.
     this.axis.set(-this.vel.z / speed, 0, this.vel.x / speed);
-    this.vel.multiplyScalar(1.05 + Math.random() * 0.25).addScaledVector(this.axis, side * (2 + Math.random() * 3.5));
+    this.vel.multiplyScalar(1.05 + Math.random() * 0.25).addScaledVector(this.axis, side * (KINDS[this.kind].aside + Math.random() * 3.5));
     this.vel.y = Math.max(vel.y, -3) + 4 + Math.random() * 3;
     this.spin = 9 + Math.random() * 7;
     if (side === 0) this.axis.set(0.25, 1, 0.1).normalize();
@@ -78,8 +90,9 @@ class Gear {
   }
 
   update(track: Track, origin: THREE.Vector3, dt: number) {
-    const { at, vel, side, turned } = this;
-    vel.y -= (side === 0 ? 11 : 17) * dt;
+    const { at, vel, turned } = this;
+    const kind = KINDS[this.kind];
+    vel.y -= kind.fall * dt;
     at.addScaledVector(vel, dt);
     const floor = track.height(at.x, at.z) + 0.04;
     if (at.y < floor) {
@@ -88,7 +101,7 @@ class Gear {
       const into = vel.x * normal.x + vel.y * normal.y + vel.z * normal.z;
       if (into < 0) vel.addScaledVector(normal as THREE.Vector3, -into * (into < -4 ? 1.4 : 1));
       // Skis run on by themselves; the hat stays behind.
-      vel.multiplyScalar(Math.exp(-(side === 0 ? 1.6 : 0.25) * dt));
+      vel.multiplyScalar(Math.exp(-kind.stop * dt));
       this.spin *= 0.6;
       if (into > -4) this.lying = true;
       // Flat on the snow, along the way it slides.
@@ -97,6 +110,8 @@ class Gear {
       if (back.lengthSq() < 1e-3) back.set(0, -up.z, up.y);
       back.normalize();
       turn.setFromRotationMatrix(basis.makeBasis(right.crossVectors(up, back), up, back));
+      // Poles are made hanging down, everything else lying.
+      if (this.kind === 'pole') turn.multiply(FLAT);
       if (this.lying) turned.slerp(turn, 1 - Math.exp(-9 * dt));
     }
     if (!this.lying) turned.premultiply(turn.setFromAxisAngle(this.axis, this.spin * dt));
@@ -120,11 +135,14 @@ export class RagdollView implements RaceViewPart {
 
   constructor(private readonly stage: Stage) {
     this.shows = stage.characters.map((character) => {
-      const { torso, skiL, skiR, hat } = character.bones;
+      const { torso, skiL, skiR, poleL, poleR, hat } = character.bones;
       const figure = torso.parent!;
       return {
         character, down: false, hits: 0,
-        gear: [new Gear(skiL, figure, -1), new Gear(skiR, figure, 1), new Gear(hat, figure, 0)],
+        gear: [
+          new Gear('ski', skiL, figure, -1), new Gear('ski', skiR, figure, 1),
+          new Gear('pole', poleL, figure, -1), new Gear('pole', poleR, figure, 1), new Gear('hat', hat, figure, 0),
+        ],
       };
     });
   }
@@ -208,8 +226,6 @@ export class RagdollView implements RaceViewPart {
       stretch(bones, body, limb.arm, limb.shoulderAt, limb.elbowAt, chest, down, upper);
       way.copy(DOWN).applyQuaternion(upper);
       stretch(bones, body, limb.hand, limb.elbowAt, limb.handAt, upper, way, lower);
-      local(body, limb.handAt, bones[limb.pole].position);
-      bones[limb.pole].quaternion.copy(lower);
       stretch(bones, body, limb.thigh, limb.hipAt, limb.kneeAt, chest, down, upper);
       way.copy(DOWN).applyQuaternion(upper);
       stretch(bones, body, limb.shin, limb.kneeAt, limb.bootAt, upper, way, lower);

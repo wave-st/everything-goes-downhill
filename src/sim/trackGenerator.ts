@@ -60,9 +60,9 @@ const BOX_ROW = [-8, -4, 0, 4, 8];
 
 /** Metres before the last stretch, and chapters, for each length. Without one: about 90 seconds. */
 const LENGTHS: Record<TrackLength, { goal: number; chapters: number }> = {
-  quick: { goal: 3550, chapters: 2 }, // 2 minutes
-  normal: { goal: 6800, chapters: 4 }, // 4 minutes
-  hard: { goal: 4700, chapters: 3 }, // 3 minutes, as there is more to steer around
+  quick: { goal: 3400, chapters: 2 }, // 2 minutes
+  normal: { goal: 6700, chapters: 4 }, // 4 minutes
+  hard: { goal: 4600, chapters: 3 }, // 3 minutes, as there is more to steer around
 };
 
 type Mix = Partial<Record<SectionKind, number>>;
@@ -80,23 +80,23 @@ interface Style {
 
 const STYLES: Record<Character, Style> = {
   jumpy: {
-    mix: { bend: 2, sharp: 2, sweep: 3, esses: 0.4, rollers: 0.8, kicker: 4, double: 1.5, pair: 2.5, drop: 1.5, narrows: 0.4, trees: 0.3 },
+    mix: { bend: 2, sharp: 3, sweep: 3, esses: 0.4, rollers: 0.8, kicker: 4, double: 1.5, pair: 2.5, drop: 1.5, narrows: 0.4, trees: 0.3 },
     halfWidth: 14, bend: 0.0075, steep: 0.012, trees: 0.42, margin: 8,
   },
   bendy: {
-    mix: { bend: 3, sharp: 5, sweep: 4, esses: 5, rollers: 0.5, kicker: 1.2, double: 0.3, pair: 0.6, drop: 0.8, narrows: 1, trees: 0.4 },
+    mix: { bend: 3, sharp: 7.5, sweep: 4, esses: 5, rollers: 0.5, kicker: 1.2, double: 0.3, pair: 0.6, drop: 0.8, narrows: 1, trees: 0.4 },
     halfWidth: 12, bend: 0.0115, steep: 0, trees: 0.52, margin: 5,
   },
   forest: {
-    mix: { bend: 1.5, sharp: 2.5, sweep: 2.5, esses: 1, rollers: 0.3, kicker: 1.5, double: 0.3, pair: 0.5, drop: 0.4, narrows: 6, trees: 12 },
+    mix: { bend: 1.5, sharp: 3.75, sweep: 2.5, esses: 1, rollers: 0.3, kicker: 1.5, double: 0.3, pair: 0.5, drop: 0.4, narrows: 6, trees: 12 },
     halfWidth: 12, bend: 0.009, steep: -0.01, trees: 0.54, margin: 3,
   },
   bumpy: {
-    mix: { bend: 1.5, sharp: 2.5, sweep: 3, esses: 0.8, rollers: 5, kicker: 1, double: 0.4, pair: 0.8, drop: 4, narrows: 0.6, trees: 0.4 },
+    mix: { bend: 1.5, sharp: 3.75, sweep: 3, esses: 0.8, rollers: 5, kicker: 1, double: 0.4, pair: 0.8, drop: 4, narrows: 0.6, trees: 0.4 },
     halfWidth: 13.5, bend: 0.0085, steep: 0, trees: 0.5, margin: 6,
   },
   wild: {
-    mix: { bend: 1.5, sharp: 4, sweep: 3, esses: 2, rollers: 1.5, kicker: 2, double: 0.8, pair: 1.5, drop: 2, narrows: 1.5, trees: 1.8 },
+    mix: { bend: 1.5, sharp: 6, sweep: 3, esses: 2, rollers: 1.5, kicker: 2, double: 0.8, pair: 1.5, drop: 2, narrows: 1.5, trees: 1.8 },
     halfWidth: 12.5, bend: 0.0105, steep: 0.02, trees: 0.52, margin: 5,
   },
 };
@@ -231,7 +231,7 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
     const length = lip - 25 - d;
     if (length < 30) return;
     side = heading > 0 ? -1 : 1;
-    swing(heading + side * Math.min(0.3, (length * style.bend * 0.8) / 1.5), 1, length);
+    swing(heading + side * Math.min(0.6, (length * style.bend * (Math.abs(heading) > 0.5 ? 2 : 0.8)) / 1.5), 1, length);
   };
 
   const build: Partial<Record<SectionKind, (hard: number) => void>> = {
@@ -243,15 +243,23 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
     },
     // Right across the slope and back: brake or drift.
     sharp(hard) {
-      side = heading > 0 ? -1 : 1;
-      add('sharp', swing(side * between(0.6, 0.72 + hard * 0.1), 0.019 + hard * 0.006, 60));
+      const start = d;
+      // Later on often there and back again.
+      const turns = random() < hard * 0.7 ? 2 : 1;
+      for (let i = 0; i < turns; i++) {
+        side = heading > 0 ? -1 : 1;
+        d += swing(side * between(0.9, 1 + hard * 0.15), 0.026 + hard * 0.006, 50);
+      }
+      const length = d - start;
+      d = start;
+      add('sharp', length);
       lastTurn = d;
       maybeBoxes();
     },
     // One curve that goes on and on.
     sweep(hard) {
       side = heading > 0 ? -1 : 1;
-      add('sweep', swing(side * between(0.62, 0.74 + hard * 0.08), 0.0085 + hard * 0.0015, 190));
+      add('sweep', swing(side * between(0.75, 0.9 + hard * 0.1), 0.0095 + hard * 0.0015, 190));
       lastTurn = d;
       maybeBoxes();
     },
@@ -345,7 +353,7 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
   }
 
   // Every section is at least 65 m, so this ends long before the limit.
-  for (let i = 0; i < goal / 35 && d < goal - 480; i++) {
+  for (let i = 0; i < goal / 35 && d < goal - 540; i++) {
     const { from, to } = chapters[chapter];
     if (chapter < chapters.length - 1 && d > to - 250) {
       // The end of a chapter: a big jump, and then something different, starting gently again.
@@ -389,7 +397,7 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
   // The last stretch: point downhill, then the biggest jump, which lands just before the line.
   if (d - lastBox > boxSpacing - 160) build.rest!(1);
   // Otherwise the bend below would hardly be one.
-  if (Math.abs(heading) < 0.25) build[d < clearFrom ? 'bend' : 'sharp']!(0.5);
+  if (Math.abs(heading) < 0.25) build[d < clearFrom ? 'bend' : 'sharp']!(0);
   add('bend', swing(0, style.bend * 0.85, 80));
   const height = between(4, 4.6);
   const last = kicker(d + 75, 0, height, height * 3.8, 6.5);
@@ -401,8 +409,9 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
 
 /** Metres between samples, and the columns of every sample. */
 const STEP = 2;
-const COLUMNS = 4;
-const [CENTER, WIDTH, HEIGHT, BANK] = [0, 1, 2, 3];
+const COLUMNS = 5;
+/** `STRETCH`: how much longer the course is here than a straight line down. */
+const [CENTER, WIDTH, HEIGHT, BANK, STRETCH] = [0, 1, 2, 3, 4];
 const BEFORE = RUN_UP + 60;
 const AFTER = RUN_OUT + 160;
 
@@ -455,6 +464,8 @@ function sampleTables(plan: Plan, chapters: readonly Chapter[], wider: number) {
   const smoothSteep = blur(blur(steep, 8), 8);
   // Tables go straight down the mountain. Where the course runs across, it is longer: keep it as steep and wide.
   const longer = (i: number) => Math.hypot(1, heading[i]);
+  // For the hillsides, which are far out and must not change suddenly.
+  const stretch = blur(blur(heading.map((_, i) => longer(i)), 12), 12);
   let x = 0;
   let y = 0.33 * BEFORE;
   for (let i = 0; i < n; i++) {
@@ -466,6 +477,7 @@ function sampleTables(plan: Plan, chapters: readonly Chapter[], wider: number) {
     const row = i * COLUMNS;
     table[row + CENTER] = x;
     table[row + WIDTH] = smoothWidth[i] * longer(i);
+    table[row + STRETCH] = stretch[i];
     let bumps = 0;
     for (const r of plan.rollers) {
       if (d <= r.from || d >= r.to) continue;
@@ -495,7 +507,7 @@ export function generateTrack(seed: number, size?: TrackLength, mix: TrackMix = 
   // Separate streams, so that adding a tree does not change the course.
   const random = makeRandom(Math.imul(seed, 0x9e3779b1) ^ 0x51);
   const spread = random();
-  const goal = size ? LENGTHS[size].goal * (0.97 + spread * 0.06) : 2720 + spread * 240;
+  const goal = size ? LENGTHS[size].goal * (0.97 + spread * 0.06) : 2660 + spread * 240;
   const chapters = planChapters(
     character, size ? LENGTHS[size].chapters : 1, goal, makeRandom(Math.imul(seed, 0x27d4eb2f) ^ 0x3c),
   );
@@ -537,7 +549,7 @@ export function generateTrack(seed: number, size?: TrackLength, mix: TrackMix = 
     find(-z);
     const u = x - read(CENTER);
     const y = read(HEIGHT) - (read(BANK) * u) / Math.sqrt(1 + (u * u) / 400);
-    return y + wall(Math.abs(u) - read(WIDTH));
+    return y + wall((Math.abs(u) - read(WIDTH)) / read(STRETCH));
   };
 
   const kickers = plan.kickers.map((k) => makeKicker(centerX, k.d, k.u, k.height, k.length, k.halfWidth));
