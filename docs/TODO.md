@@ -13,8 +13,8 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 | S2 Playtest on real phones | todo | S1 published | a person |
 | F1 Shared foundation | done | S1 merged | `claude/inspiring-turing-085ojm` |
 | V1 Art pass: models, textures, light | done | S1 merged | merged |
-| A1 Tricks and boost | review | F1 | local `a1-tricks` |
-| A2 Crashes and ragdolls | doing | F1 | local `a2-crashes` |
+| A1 Tricks and boost | review | F1 | merged |
+| A2 Crashes and ragdolls | review | F1 | merged |
 | A3 Racers bumping into each other | todo | F1 | |
 | A4 Track generator | doing | F1 | local `a4-tracks` |
 | A5 Bots | doing | F1 | local `a5-bots` |
@@ -177,15 +177,26 @@ phone: frame rate, and how well snow, haze and the piste edge read in sunlight.
 ### A2 Crashes and ragdolls
 **Owns:** `src/sim/ragdoll.ts`, `src/render/ragdollView.ts`, `tests/ragdoll.test.ts`; replaces F1's placeholder crash
 
-- [ ] Verlet body that starts with the racer's pose and speed, slides and tumbles
+- [x] Verlet body that starts with the racer's pose and speed, slides and tumbles
       on the track, and never goes below the ground or explodes
-- [ ] Skis or board and hat fly off, and are back on respawn
-- [ ] Respawn on the track within 1.5 s, facing downhill, with 1.5 s of protection
-- [ ] The camera follows without spinning
-- [ ] A crash from a jump looks different from one into a tree
-- [ ] Tests: top-speed crash, crash on a steep edge, crash while already crashed
+- [x] Skis or board and hat fly off, and are back on respawn
+- [x] Respawn on the track within 1.5 s, facing downhill, with 1.5 s of protection
+- [x] The camera follows without spinning
+- [x] A crash from a jump looks different from one into a tree
+- [x] Tests: top-speed crash, crash on a steep edge, crash while already crashed
 
-**Notes:**
+**Notes:** Every landing the sim calls `bad` crashes, and so does going into a tree or
+rock at 9 m/s or more (`CRASH_BUMP`). Protected and finished racers don't crash that way.
+- `Crashes` in `src/sim/ragdoll.ts` decides and tumbles; `RagdollView` moves the bones.
+  Debug: `?debug`, then `game.race.actions.crash(0, 'landing')` in the console.
+- A crash lasts 1.4 s. The racer gets up beside where the body ended, at 20 to 26 m/s.
+  Sliding over the finish line counts as finishing.
+- Remote racers tumble locally as soon as their state says `crashed`, kept close to the
+  position that is sent. A `crash` event before that only adds the cause.
+- Hat and skis have their own bones, so they fly off without extra draw calls. A
+  snowboard (B2) needs its own bone and one more `Gear`.
+- Left out: loose poles, snow falling from trees, squash and stretch.
+- Not checked on a real phone, nor with a real remote player.
 
 ### A3 Racers bumping into each other
 **Owns:** `src/sim/collisions.ts`, `tests/collisions.test.ts`

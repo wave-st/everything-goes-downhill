@@ -3,8 +3,14 @@ import { TUNING as T } from '../tuning';
 import { clamp, ease, smoothstep } from '../sim/math';
 import type { SkierPose, SkierSim } from '../sim/skier';
 import type { Track } from '../contracts';
+import { courseYaw } from '../sim/terrain';
 
 const CLEARANCE = 1.3;
+/** While the racer tumbles the camera follows this loosely, and afterwards it glides back this fast (1/s). */
+const TUMBLE_FOLLOW = 7;
+const GLIDE_BACK = 9;
+/** A longer way than this back to the racer (m) is a cut instead. */
+const LONGEST_GLIDE = 25;
 
 /** Follows the direction of travel (not the skis), so spins do not spin the view. */
 export class ChaseCamera {
@@ -24,6 +30,13 @@ export class ChaseCamera {
   private landings = 0;
   /** 0 up to a square screen, 1 on a clearly wide one. */
   private wide = 0;
+  /** The racer was tumbling in the last frame. */
+  crashed = false;
+  /** What the camera really follows: the racer, or something calmer near a tumbling one. */
+  private readonly focus: SkierPose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, steer: 0, tuck: 0, wobble: 0 };
+  private readonly focusVel = new THREE.Vector3();
+  /** From the racer to the focus. */
+  private readonly offset = new THREE.Vector3();
   private readonly target = new THREE.Vector3();
 
   constructor(private readonly track: Track) {}
@@ -34,6 +47,8 @@ export class ChaseCamera {
   }
 
   reset(sim: SkierSim) {
+    this.crashed = false;
+    this.offset.set(0, 0, 0);
     const h = Math.hypot(sim.vel.x, sim.vel.z) || 1;
     this.dirX = sim.vel.x / h;
     this.dirZ = sim.vel.z / h;
@@ -60,12 +75,52 @@ export class ChaseCamera {
     return ground + (pose.y - ground) * 0.85 - (this.slope * T.camDistance) / zoom + T.camHeight / Math.sqrt(zoom);
   }
 
-  update(pose: SkierPose, sim: SkierSim, dt: number) {
-    const h = Math.hypot(sim.vel.x, sim.vel.z);
-    if (h > 1) {
-      const k = ease(T.camTurn, dt);
-      this.dirX += (sim.vel.x / h - this.dirX) * k;
-      this.dirZ += (sim.vel.z / h - this.dirZ) * k;
+  /** The point to follow. Exactly the racer, except during a tumble and shortly after it. */
+  private follow(pose: SkierPose, sim: SkierSim, dt: number, crashed: boolean) {
+    const { focus, focusVel, offset } = this;
+    if (crashed) {
+      if (!this.crashed) {
+        focusVel.set(sim.vel.x, sim.vel.y, sim.vel.z);
+        offset.set(0, 0, 0);
+      }
+      // The speed settles smoothly, and the distance to the body fades: no bounce reaches the view.
+      const k = ease(TUMBLE_FOLLOW, dt);
+      offset.x += (focusVel.x - sim.vel.x) * dt;
+      offset.y += (focusVel.y - sim.vel.y) * dt;
+      offset.z += (focusVel.z - sim.vel.z) * dt;
+      offset.multiplyScalar(1 - ease(TUMBLE_FOLLOW * 0.5, dt));
+      focusVel.x += (sim.vel.x - focusVel.x) * k;
+      focusVel.y += (sim.vel.y - focusVel.y) * k;
+      focusVel.z += (sim.vel.z - focusVel.z) * k;
+    } else {
+      if (this.crashed) {
+        offset.set(focus.x - pose.x, focus.y - pose.y, focus.z - pose.z);
+        if (offset.length() > LONGEST_GLIDE) this.reset(sim);
+      }
+      offset.multiplyScalar(1 - ease(GLIDE_BACK, dt));
+      if (offset.lengthSq() < 1e-6) offset.set(0, 0, 0);
+      focusVel.set(sim.vel.x, sim.vel.y, sim.vel.z);
+    }
+    this.crashed = crashed;
+    Object.assign(focus, pose);
+    focus.x += offset.x;
+    focus.y += offset.y;
+    focus.z += offset.z;
+    return focus;
+  }
+
+  update(racer: SkierPose, sim: SkierSim, dt: number, crashed = false) {
+    const pose = this.follow(racer, sim, dt, crashed);
+    const vel = this.focusVel;
+    // A tumbling body may bounce anywhere: then turn calmly towards where the course goes.
+    const course = courseYaw(this.track, -pose.z);
+    const vx = crashed ? Math.sin(course) : vel.x;
+    const vz = crashed ? -Math.cos(course) : vel.z;
+    const h = Math.hypot(vx, vz);
+    if (crashed || h > 1) {
+      const k = ease(crashed ? 1.5 : T.camTurn, dt);
+      this.dirX += (vx / h - this.dirX) * k;
+      this.dirZ += (vz / h - this.dirZ) * k;
       const n = Math.hypot(this.dirX, this.dirZ) || 1;
       this.dirX /= n;
       this.dirZ /= n;
@@ -81,7 +136,7 @@ export class ChaseCamera {
 
     // A damped spring in y smooths rollers; matching the vertical speed avoids lag.
     const step = Math.min(dt, 1 / 30);
-    this.ySpeed += ((this.wantedY(pose) - this.y) * 90 + (sim.vel.y - this.ySpeed) * 19) * step;
+    this.ySpeed += ((this.wantedY(pose) - this.y) * 90 + (vel.y - this.ySpeed) * 19) * step;
     this.y += this.ySpeed * step;
 
     if (sim.landings !== this.landings) {
@@ -99,7 +154,7 @@ export class ChaseCamera {
     const floor = this.track.height(x, z) + CLEARANCE;
     if (this.y < floor) {
       this.y = floor;
-      this.ySpeed = Math.max(this.ySpeed, sim.vel.y);
+      this.ySpeed = Math.max(this.ySpeed, vel.y);
     }
     camera.position.set(x, Math.max(this.y + this.dip, floor), z);
 

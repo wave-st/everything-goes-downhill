@@ -18,6 +18,8 @@ export class Racer implements RacerView {
 
   crashed = false;
   crashFor = 0;
+  /** Something moved this racer during the crash, so they get up where they ended. */
+  tumbled = false;
   protectedFor = 0;
   boostFor = 0;
   boostMeter = 0;

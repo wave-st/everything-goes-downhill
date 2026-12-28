@@ -14,6 +14,8 @@ import { COMBO, Tricks, trickPoints } from './sim/tricks';
 
 const MAX_PIXEL_RATIO = 2;
 const MIN_PIXEL_RATIO = 1;
+const CRASH_WORDS = ['YARD SALE!', 'Nailed it!', 'Snow angel!', 'Meant to do that!'];
+const TREE_WORDS = ['TIMBER!', 'Hug a tree!', 'SPLAT!'];
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const params = new URLSearchParams(location.search);
@@ -73,17 +75,19 @@ function resize() {
 function announce(e: GameEvent) {
   if (!('racer' in e) || e.racer !== setup.localId) return;
   if (e.type === 'land') {
-    if (e.quality === 'bad') hud.say('OOF!', false, race?.system(Tricks)?.atStake(e.racer) ? 'No boost' : '');
-    else if (e.quality === 'sketchy') hud.say('Whoa!');
+    // A bad landing is a crash, which has its own message.
+    if (e.quality === 'sketchy') hud.say('Whoa!');
     else if (e.airtime > 1) hud.say(`${e.airtime.toFixed(1)}s air!`);
   } else if (e.type === 'trick') {
     // Comes right after the landing, and takes the place of its message.
     const half = e.points < trickPoints(e.spins, e.flips);
     hud.say(trickName(e.spins, e.flips), false, half ? 'Half boost' : e.spins && e.flips ? `Combo x${COMBO}` : '');
-  } else if (e.type === 'crash') {
-    if (race?.system(Tricks)?.atStake(e.racer)) hud.say('Trick lost!');
   } else if (e.type === 'bump') {
     hud.say('BONK!');
+  } else if (e.type === 'crash') {
+    const words = e.cause === 'obstacle' ? TREE_WORDS : CRASH_WORDS;
+    const word = words[Math.floor(Math.random() * words.length)];
+    hud.say(word, false, race?.system(Tricks)?.atStake(e.racer) ? 'No boost' : '');
   } else if (e.type === 'finish' && restartIn === null) {
     hud.say(`Down in ${e.time.toFixed(1)}s!`, true);
     restartIn = 2.5;
