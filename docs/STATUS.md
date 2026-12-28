@@ -41,7 +41,7 @@ so nothing is sent between browsers. See `src/sim/avalanche.ts`. Bots are hit in
 
 ## Items
 
-On the branch `claude/blissful-darwin-2is86e`, not live yet. Boxes on the piste give a banana,
+Boxes on the piste give a banana,
 a snowball or a shield. The snowball rolls ahead at 68 m/s for 700 m, keeps its place beside the
 middle of the piste and grows from 0.8 to 3.5 m. Everybody it comes up to is warned up to 3 s before.
 A main switch and one for each item are in the menu and in the host's lobby (all on at first).

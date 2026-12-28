@@ -19,7 +19,7 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 | A4 Track generator | review | F1 | merged |
 | A4b Track lengths | review | A4 | merged |
 | A5 Bots | review | F1 | merged |
-| A6 Items | doing: three of the items | F1 | `claude/blissful-darwin-2is86e` |
+| A6 Items | doing: three of the items are live | F1 | `claude/blissful-darwin-2is86e` |
 | A7 Race flow and results | doing | F1 | first small version in M1 |
 | B1 Menus and HUD | doing | F1 | first small version in M1 |
 | B2 Skiers, snowboarders and hats | todo | F1 | |
