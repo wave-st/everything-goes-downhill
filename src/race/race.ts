@@ -1,5 +1,5 @@
 import type {
-  Driver, RaceContext, RaceSetup, RaceSystem, RacerActions, RacerId, Track,
+  Driver, ItemId, RaceContext, RaceSetup, RaceSystem, RacerActions, RacerId, Track,
 } from '../contracts';
 import { smoothstep } from '../sim/math';
 import { TUMBLE_TIME } from '../sim/ragdoll';
@@ -48,6 +48,7 @@ export class Race implements RaceContext {
   readonly track: Track;
   readonly racers: readonly Racer[];
   readonly localId: RacerId;
+  readonly items: readonly ItemId[];
   readonly events = new Bus();
   time: number;
 
@@ -62,6 +63,7 @@ export class Race implements RaceContext {
   constructor(setup: RaceSetup, options: RaceOptions) {
     this.isElastic = !!setup.elastic && setup.racers.length > 1;
     this.track = options.track;
+    this.items = setup.items ?? [];
     this.localId = setup.localId;
     this.countdown = options.countdown ?? 0;
     this.putBack = options.putBack ?? setup.racers.length > 1;
@@ -90,10 +92,11 @@ export class Race implements RaceContext {
     crash: (id, cause) => {
       const racer = this.owned(id);
       if (!racer || racer.crashed || racer.protectedFor > 0) return;
+      if (racer.shieldFor > 0 && (cause === 'banana' || cause === 'snowball')) return;
       racer.crashed = true;
       racer.crashFor = CRASH_TIME;
       racer.tumbled = false;
-      racer.boostFor = 0;
+      racer.boostFor = racer.shieldFor = 0;
       // Listeners still see the speed of the crash. After that the racer stands still, unless placed.
       this.events.emit({ type: 'crash', racer: id, cause });
       racer.sim.stop();
@@ -119,6 +122,10 @@ export class Race implements RaceContext {
       if (!racer) return;
       racer.item = item;
       if (item) this.events.emit({ type: 'itemPickup', racer: id, item });
+    },
+    shield: (id, seconds) => {
+      const racer = this.owned(id);
+      if (racer && !racer.crashed) racer.shieldFor = Math.max(racer.shieldFor, seconds);
     },
   };
 

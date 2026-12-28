@@ -188,7 +188,7 @@ describe('remote racers', () => {
     const { body } = race.system(Crashes)!.riders[1];
     const send = (z: number, crashed: boolean) => race.setRemote(1, {
       pose: { ...remote.pose, x: 0, z, y: track.height(0, z) }, vel: { x: 0, y: -6, z: -20 }, grounded: true, crashed,
-      protectedFor: 0, boostFor: 0, boostMeter: 0, item: null, finishTime: null,
+      protectedFor: 0, shieldFor: 0, boostFor: 0, boostMeter: 0, item: null, finishTime: null,
     });
     let z = -40;
     for (let t = 0; t < 240; t++) {

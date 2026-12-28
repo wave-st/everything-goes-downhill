@@ -4,7 +4,7 @@ import { SkierSim } from '../sim/skier';
 /** What a remote racer's owner decides. Everything else follows from it. */
 export type RemoteState = Pick<
   RacerView,
-  'pose' | 'vel' | 'grounded' | 'crashed' | 'protectedFor' | 'boostFor' | 'boostMeter' | 'item' | 'finishTime'
+  'pose' | 'vel' | 'grounded' | 'crashed' | 'protectedFor' | 'shieldFor' | 'boostFor' | 'boostMeter' | 'item' | 'finishTime'
 >;
 
 /** One racer. Owned by `Race`; everything else sees it as a `RacerView`. */
@@ -21,6 +21,7 @@ export class Racer implements RacerView {
   /** Something moved this racer during the crash, so they get up where they ended. */
   tumbled = false;
   protectedFor = 0;
+  shieldFor = 0;
   boostFor = 0;
   boostMeter = 0;
   item: ItemId | null = null;
@@ -62,6 +63,7 @@ export class Racer implements RacerView {
     this.nextGrounded = state.grounded;
     this.crashed = state.crashed;
     this.protectedFor = state.protectedFor;
+    this.shieldFor = state.shieldFor;
     this.boostFor = state.boostFor;
     this.boostMeter = state.boostMeter;
     this.item = state.item;
@@ -76,6 +78,7 @@ export class Racer implements RacerView {
   /** Advances a racer that this browser owns. */
   step(input: Readonly<RawInput>, dt: number) {
     this.protectedFor = Math.max(0, this.protectedFor - dt);
+    this.shieldFor = Math.max(0, this.shieldFor - dt);
     this.boostFor = Math.max(0, this.boostFor - dt);
     this.sim.boosting = this.boostFor > 0;
     this.sim.step(input);

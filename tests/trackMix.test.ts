@@ -88,7 +88,7 @@ describe('an elastic race', () => {
       for (let i = 0; i < friends; i++) racers.push({ name: 'gone', kind: 'ski', hat: 'none', control: 'remote' });
       const race = new Race({ seed: 2, elastic, localId: 0, racers }, { track: createTrack(2), localDriver: makeBot(2, 0), makeBot });
       // They stand still at the start.
-      for (let id = 1; id <= friends; id++) race.setRemote(id, { ...race.racers[id], pose: race.racers[id].pose, vel: { x: 0, y: 0, z: 0 }, grounded: true, crashed: false, protectedFor: 0, boostFor: 0, boostMeter: 0, item: null, finishTime: null });
+      for (let id = 1; id <= friends; id++) race.setRemote(id, { ...race.racers[id], pose: race.racers[id].pose, vel: { x: 0, y: 0, z: 0 }, grounded: true, crashed: false, protectedFor: 0, shieldFor: 0, boostFor: 0, boostMeter: 0, item: null, finishTime: null });
       for (let i = 0; i < 3000; i++) race.tick();
       return race.local.distance;
     };

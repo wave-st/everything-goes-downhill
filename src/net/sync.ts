@@ -248,7 +248,7 @@ class Remote {
     Object.assign(this.vel, racer.vel);
     this.shown = {
       pose: this.pose, vel: this.vel, grounded: true, crashed: false,
-      protectedFor: 0, boostFor: 0, boostMeter: 0, item: null, finishTime: null,
+      protectedFor: 0, shieldFor: 0, boostFor: 0, boostMeter: 0, item: null, finishTime: null,
     };
   }
 

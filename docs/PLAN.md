@@ -119,7 +119,7 @@ It also passes on `RawInput`, `SkierPose`, `Landing`, `Vec3`, `Obstacle` and
 ```ts
 export type RacerId = number; // 0..11, a slot in the race
 export type RiderKind = 'ski' | 'board';
-export type ItemId = 'rocket' | 'snowball' | 'banana' | 'spring' | 'megaball' | 'goat';
+export type ItemId = 'rocket' | 'snowball' | 'banana' | 'spring' | 'megaball' | 'goat' | 'shield';
 export type CrashCause = 'landing' | 'obstacle' | 'racer' | 'avalanche' | ItemId;
 
 /** Where a racer is and what state they are in, as every system sees it. */
@@ -135,6 +135,7 @@ export interface RacerView {
   readonly distance: number; // metres down the course
   readonly crashed: boolean;
   readonly protectedFor: number; // seconds left
+  readonly shieldFor: number; // seconds left; stops bananas and item snowballs
   readonly boostFor: number; // seconds left
   readonly boostMeter: number; // 0..1
   readonly item: ItemId | null;
@@ -152,6 +153,7 @@ export interface RacerActions {
   boost(id: RacerId, seconds: number): void;
   setBoostMeter(id: RacerId, amount: number): void; // 0..1
   giveItem(id: RacerId, item: ItemId | null): void;
+  shield(id: RacerId, seconds: number): void;
 }
 
 /** A track is a pure function of its seed and `TrackLength`. */
@@ -179,6 +181,9 @@ export type GameEvent =
   | { type: 'nearMiss'; racer: RacerId }
   | { type: 'crash'; racer: RacerId; cause: CrashCause }
   | { type: 'itemPickup' | 'itemUse'; racer: RacerId; item: ItemId }
+  | { type: 'banana'; racer: RacerId; id: number; x: number; z: number } // dropped by the racer
+  | { type: 'snowball'; racer: RacerId; id: number; distance: number; side: number; time: number } // where and when it set off
+  | { type: 'itemGone'; racer: RacerId; owner: RacerId; item: ItemId; id: number } // the racer destroyed the owner's item
   | { type: 'countdown'; left: number } // 3, 2, 1, then 0 for go
   | { type: 'finish'; racer: RacerId; place: number; time: number };
 
@@ -192,6 +197,7 @@ export interface RaceContext {
   readonly racers: readonly RacerView[];
   readonly localId: RacerId;
   readonly time: number; // seconds since go; negative in countdown
+  readonly items: readonly ItemId[]; // what boxes may give; empty in a race without items
   readonly actions: RacerActions;
   readonly events: EventBus;
   /** The race's own instance of a system, so that views and sync can read its state. */
@@ -221,6 +227,7 @@ export type TrackLength = 'quick' | 'normal' | 'hard';
 export interface RaceSetup {
   seed: number;
   length?: TrackLength; // without one: about 90 seconds
+  items?: readonly ItemId[]; // what boxes give; without any there are no boxes
   localId: RacerId;
   racers: { name: string; kind: RiderKind; hat: string; control: RacerView['control'] }[];
 }
