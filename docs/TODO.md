@@ -12,7 +12,7 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 | S1 Feel prototype and connection test | done | – | `claude/inspiring-turing-085ojm` |
 | S2 Playtest on real phones | todo | S1 published | a person |
 | F1 Shared foundation | review | S1 merged | `claude/inspiring-turing-085ojm` |
-| V1 Art pass: models, textures, light | doing | S1 merged | local branch, merged after F1 |
+| V1 Art pass: models, textures, light | review | S1 merged | local branch, merged after F1 |
 | A1 Tricks and boost | todo | F1 | |
 | A2 Crashes and ragdolls | todo | F1 | |
 | A3 Racers bumping into each other | todo | F1 | |
@@ -128,15 +128,18 @@ and still made entirely in code. Runs alongside F1.
 **Owns:** the look of everything in `src/render/`. F1 owns how those files get
 their data, so V1 keeps exported names, parameters and terrain imports as they are.
 
-- [ ] One written art direction: palette, light, shapes, materials
-- [ ] Skier model and poses
-- [ ] Snow, terrain, sky, mountains and atmosphere
-- [ ] Trees, rocks, kickers, flags and gates
-- [ ] Snow spray, tracks and speed effects
-- [ ] HUD style that matches
-- [ ] Within the plan's budgets, with room for six racers
+- [x] One written art direction: palette, light, shapes, materials
+- [x] Skier model and poses
+- [x] Snow, terrain, sky, mountains and atmosphere
+- [x] Trees, rocks, kickers, flags and gates
+- [x] Snow spray, tracks and speed effects
+- [x] HUD style that matches
+- [x] Within the plan's budgets, with room for six racers
 
-**Notes:**
+**Notes:** Art direction is in [ART.md](ART.md). With six racers, at most 56 draw
+calls and about 141,000 triangles on the current track, so there is little triangle
+room left. Outfits per racer are `OUTFITS` in `skierModel.ts`. Not checked on a real
+phone: frame rate, and how well snow, haze and the piste edge read in sunlight.
 
 ---
 
