@@ -6,7 +6,7 @@ import {
 } from '../src/net/messages';
 import { Room, type Closed } from '../src/net/room';
 import { RaceSync } from '../src/net/sync';
-import { COUNTDOWN, FINISH_WAIT, RaceFlow } from '../src/race/flow';
+import { COUNTDOWN, FINISH_WAIT as WAITS, RaceFlow } from '../src/race/flow';
 import { Race } from '../src/race/race';
 import { makeBot, systems } from '../src/race/registry';
 import { makeRandom } from '../src/sim/math';
@@ -16,6 +16,7 @@ import { BAD, FakeNet, GOOD, type Conditions } from './fakeNet';
 
 const track = createTrack(1);
 const FRAME = 1000 / 60;
+const FINISH_WAIT = WAITS.quick;
 
 /** A whole browser without a screen: room, race and sync, ridden by a bot. */
 class Player {
@@ -409,8 +410,8 @@ describe('the countdown after the first finish', () => {
   it('ends the race for everyone at once, with the same order of those who did not make it', () => {
     const { net, players, host } = makeRoom(BAD, 3, [0, 900, -4000, 20]);
     host.room.start();
-    play(net, players, 40);
-    // The host is suddenly at the finish.
+    play(net, players, 31);
+    // Early enough that nobody else makes it. The host is suddenly at the finish.
     const { race } = host.flow!;
     race.local.finishTime = race.time;
     race.events.emit({ type: 'finish', racer: 0, place: 1, time: race.time });

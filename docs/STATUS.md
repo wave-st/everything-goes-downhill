@@ -14,7 +14,8 @@ Snapshot of 28 December 2026. [TODO.md](TODO.md) has the live task list, and
 
 ## How a race ends
 
-The first racer down starts a 15 s countdown on every screen. Everybody else is DNF
+The first racer down starts a countdown on every screen: 30 s on quick tracks, 60 s on
+normal ones. Once the third is down, at most 10 s are left. Everybody else is DNF
 and keeps their order. Browsers report the distance of their own racer, so that all
 scoreboards agree.
 
@@ -28,12 +29,11 @@ so logs of several phones can be matched. Code: `src/diagnostics/`.
 
 ## Checked
 
-- 145 tests and the build pass.
+- 146 tests and the build pass.
 - Three Chromium pages through a local relay: join by link and by code, race,
   countdown, DNF, the same results everywhere, logs, second race on a new mountain.
 - Single player with touch in portrait and landscape, up to the results.
-- With the 15 s countdown, 30 of 50 bots were DNF on quick tracks and 23 of 30 on normal
-  ones. The bots' speeds differ too much for it on long tracks, so this needs balancing.
+- Six bots with these countdowns: 26 of 60 were DNF on quick tracks, 15 of 36 on normal.
 
 ## Not checked
 
@@ -45,7 +45,7 @@ so logs of several phones can be matched. Code: `src/diagnostics/`.
 ## Next
 
 1. **Test on real phones,** then fix what the logs show.
-2. **Balance** the finish countdown or the bots on the longer tracks.
+2. **Balance** the bots on the longer tracks: their speeds differ a lot.
 3. **Later:** items, racers bumping into each other, outfits and snowboards, sound,
    records, automatic quality, offline play. The ponytail review waits for the owner's
    go-ahead.

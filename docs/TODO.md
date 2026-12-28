@@ -302,13 +302,15 @@ rock at 9 m/s or more (`CRASH_BUMP`). Protected and finished racers don't crash 
 
 - [ ] 3-2-1-go countdown with input locked, and a small boost for good timing
 - [x] Live placings by distance, then by finish time
-- [ ] Ends when all finish, or 15 s after the first racer does, with a countdown for everybody
+- [ ] Ends when all finish, or 30 s (quick) or 60 s (normal) after the first racer does,
+      and at most 10 s after the third, with a countdown for everybody
 - [ ] Produces a `RaceResult`; instant restart works at any point
 - [x] Start time can be supplied from outside, for C2
 - [ ] Tests: ties, racers who don't finish, restart during countdown and finish
 
 **Notes:**
-- The first racer down starts a 15 s countdown, on every screen. The rest are DNF and
+- The first racer down starts a countdown on every screen: 30 s on quick
+  tracks, 60 s on normal ones, and at most 10 s once the third is down. The rest are DNF and
   keep their order, by the distance each browser reports for its own racer.
   Still missing: the boost for good timing, and tests for ties and restarts.
 

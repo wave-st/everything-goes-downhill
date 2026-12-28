@@ -1,8 +1,8 @@
 import type { CrashCause, SkierPose, TrackLength, Vec3 } from '../contracts';
 import { cleanName } from '../ui/playerName';
 
-/** Raise this whenever messages or tracks change. Different versions don't race each other. */
-export const PROTOCOL = 2;
+/** Raise this whenever messages, tracks or rules change. Different versions don't race each other. */
+export const PROTOCOL = 3;
 export const MAX_PLAYERS = 6;
 /** Seeds are whole numbers from 1 to this. */
 export const MAX_SEED = 0x7fffffff;

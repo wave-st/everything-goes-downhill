@@ -1,4 +1,4 @@
-import type { RaceResult, RacerId } from '../contracts';
+import type { RaceResult, RacerId, TrackLength } from '../contracts';
 import { clamp } from '../sim/math';
 import { TICK } from '../sim/skier';
 import type { Race } from './race';
@@ -6,7 +6,9 @@ import type { Race } from './race';
 /** Seconds of 3-2-1 before go. */
 export const COUNTDOWN = 3;
 /** The first racer down starts this countdown. Whoever isn't down when it ends did not finish. */
-export const FINISH_WAIT = 15;
+export const FINISH_WAIT: Readonly<Record<TrackLength, number>> = { quick: 30, normal: 60 };
+/** Once the third racer is down, no more than this is left. */
+export const THIRD_WAIT = 10;
 /** And after this in any case. A normal track takes 5 to 8 minutes. */
 export const TIME_LIMIT = 900;
 /** A browser that fell further behind than this skips the time instead of simulating it. */
@@ -28,6 +30,8 @@ export interface Remotes {
 
 export interface FlowOptions {
   countdown?: number;
+  /** Decides how long the finish stays open. */
+  length?: TrackLength;
   /** Seconds since go on a clock shared with others, or null while the start is not decided. */
   clock?: () => number | null;
   remotes?: Remotes;
@@ -48,6 +52,9 @@ export class RaceFlow {
   private clock: number;
   private readonly style: number[];
   private readonly countdown: number;
+  private readonly finishWait: number;
+  private first = Infinity;
+  private third = Infinity;
   /** The number counted last. */
   private count: number;
   /** How far everybody was when the race ended. Later riding doesn't change the order. */
@@ -55,6 +62,7 @@ export class RaceFlow {
 
   constructor(readonly race: Race, private readonly options: FlowOptions = {}) {
     this.countdown = options.countdown ?? 0;
+    this.finishWait = FINISH_WAIT[options.length ?? 'quick'];
     this.clock = race.time;
     this.count = Math.ceil(this.countdown) + 1;
     this.style = race.racers.map(() => 0);
@@ -140,8 +148,8 @@ export class RaceFlow {
 
   /** Seconds left to reach the finish, once somebody has. Null before that and after the race. */
   get closing(): number | null {
-    const { first } = this;
-    return first === Infinity || this.over ? null : Math.max(0, first + FINISH_WAIT - this.race.time);
+    const { deadline } = this;
+    return this.first === Infinity || this.over ? null : Math.max(0, deadline - this.race.time);
   }
 
   private distance(id: RacerId) {
@@ -177,15 +185,25 @@ export class RaceFlow {
     return time !== null && time <= this.deadline ? time : null;
   }
 
+  /** Follows from the finish times alone, so it is the same for everybody, whenever they hear of them. */
   private get deadline() {
-    return Math.min(TIME_LIMIT, this.first + FINISH_WAIT);
+    this.findFinishes();
+    return Math.min(TIME_LIMIT, this.first + this.finishWait, this.third + THIRD_WAIT);
   }
 
-  /** When the first racer finished. */
-  private get first() {
+  /** When the first and the third racer finished, or Infinity. Asked in every tick, so without sorting a list. */
+  private findFinishes() {
     let first = Infinity;
-    for (const r of this.race.racers) if (r.finishTime !== null && r.finishTime < first) first = r.finishTime;
-    return first;
+    let second = Infinity;
+    let third = Infinity;
+    for (const { finishTime } of this.race.racers) {
+      if (finishTime === null || finishTime >= third) continue;
+      third = finishTime;
+      if (third < second) [second, third] = [third, second];
+      if (second < first) [first, second] = [second, first];
+    }
+    this.first = first;
+    this.third = third;
   }
 
   private isAhead(a: RacerId, b: RacerId): boolean {

@@ -90,7 +90,7 @@ function restart() {
     track: view.track, localDriver: () => input.state, makeBot: (seed, id) => makeBot(seed, id, botLevel), systems,
     countdown: rules.countdown, putBack: rules.remotes ? true : undefined,
   });
-  flow = new RaceFlow(race, { ...rules, remotes: rules.remotes?.(race) });
+  flow = new RaceFlow(race, { ...rules, length: setup.length, remotes: rules.remotes?.(race) });
   race.events.on(announce);
   race.events.on(writeDown);
   ended = false;

@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { RacerView, RaceSetup } from '../src/contracts';
-import { COUNTDOWN, FINISH_WAIT, RaceFlow, mostStylish, type FlowOptions } from '../src/race/flow';
+import { COUNTDOWN, FINISH_WAIT as WAITS, RaceFlow, mostStylish, type FlowOptions } from '../src/race/flow';
 import { Race } from '../src/race/race';
 import { makeBot } from '../src/race/registry';
 import { TICK } from '../src/sim/skier';
 import { createTrack } from '../src/sim/track';
 
 const track = createTrack(1);
+const FINISH_WAIT = WAITS.quick;
 
 function makeFlow(controls: RacerView['control'][], options: FlowOptions = {}) {
   const setup: RaceSetup = {
@@ -132,6 +133,24 @@ describe('race flow', () => {
     expect(ids()).toEqual([1, 2, 3, 0]);
     words.set(3, 901);
     expect(ids()).toEqual([1, 3, 2, 0]);
+  });
+
+  it('leaves more time on a normal track, but only 10 s once the third is down', () => {
+    const finish = (length: 'quick' | 'normal', ...times: number[]) => {
+      const { race, flow } = makeFlow(['local', 'remote', 'remote', 'remote', 'remote'], { length });
+      times.forEach((time, i) => setRemote(race, i + 1, track.length, time));
+      race.skip(100);
+      return flow.closing;
+    };
+    expect(finish('quick', 100)).toBeCloseTo(30, 1);
+    expect(finish('normal', 100)).toBeCloseTo(60, 1);
+    expect(finish('normal', 95, 90)).toBeCloseTo(50, 1);
+    // In whatever order the news came.
+    expect(finish('normal', 99, 90, 95)).toBeCloseTo(9, 1);
+    expect(finish('normal', 90, 99, 100, 95)).toBeCloseTo(9, 1);
+    expect(finish('quick', 90, 92, 98)).toBeCloseTo(8, 1);
+    // Less than 10 s were left already: the third doesn't add any.
+    expect(finish('quick', 75, 90, 99)).toBeCloseTo(5, 1);
   });
 
   it('follows a shared clock, and neither freezes nor replays time after standing still', () => {
