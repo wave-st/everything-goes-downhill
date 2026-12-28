@@ -3,6 +3,7 @@ import { ballAt, laneAt, makeBall } from './avalanche';
 import { type GameItem, Items, MOST_BANANAS, MOST_SNOWBALLS, SNOWBALL_SPEED, isGameItem, makeThreat, sideAt, snowballAt } from './items';
 import { TUNING as T } from '../tuning';
 import { clamp, lerp, makeRandom, wrapAngle } from './math';
+import { ravineAt } from './ravine';
 import { courseYaw } from './terrain';
 
 /**
@@ -25,6 +26,9 @@ const LANES = 9;
 /** Catch-up: distance to the nearest human at which it is at its strongest, and how much skill it moves. */
 const CATCH_UP_RANGE = 160;
 const CATCH_UP_SKILL = 0.15;
+/** Between ravines everybody pays attention: skill they have at least, and share of their usual slips. */
+const RIDGE_SKILL = 0.4;
+const RIDGE_SLIP = 0.45;
 /** Fingers stay down, and stay up, at least this long. */
 const MIN_HOLD = 0.13;
 const MIN_REST = 0.12;
@@ -179,6 +183,8 @@ class Bot {
   private home = 0;
   private phase: number;
   private goofFor = 0;
+  /** On a ridge, or about to be. */
+  private careful = false;
 
   // --- Line ---
   private targetU = 0;
@@ -316,6 +322,11 @@ class Bot {
     }
     this.focus = gap === Infinity ? 0 : clamp(-gap / CATCH_UP_RANGE, -1, 1);
     this.skill = clamp(this.level + this.who.skill + this.focus * CATCH_UP_SKILL, 0, 1);
+    const { track } = ctx;
+    const speed = Math.hypot(me.vel.x, me.vel.z);
+    this.careful = ravineAt(track, me.distance) !== null || ravineAt(track, me.distance + speed) !== null
+      || ravineAt(track, me.distance + speed * 2) !== null;
+    if (this.careful) this.skill = Math.max(this.skill, RIDGE_SKILL);
 
     this.moodFor -= dt;
     if (this.moodFor > 0) return;
@@ -354,14 +365,14 @@ class Bot {
     const length = speed * lerp(1, 1.25, skill);
     const horizon = speed * lerp(1.1, 2.4, skill);
     const room = Math.min(track.halfWidth(d + length * 0.5), track.halfWidth(d + length));
-    const edge = Math.max(1, room - 1.6);
+    const edge = Math.max(1, room - (this.careful ? 2.2 : 1.6));
 
     // The favourite line: a place of its own, weaving, and the inside of the next bend.
     const bend = courseYaw(track, d + length * 1.5) - courseYaw(track, d + length * 0.5);
     // Riders who find it too fast slow down the way people do, by turning across the slope.
     const fear = clamp((speed - who.nerve - 42 * skill) / 8, 0, 1);
     this.phase += (speed * dt * TAU) / lerp(who.wave, Math.min(who.wave, 90), fear);
-    const swing = Math.max(who.weave * (1 - 0.6 * Math.max(0, this.focus)), fear * 0.95);
+    const swing = this.careful ? 0 : Math.max(who.weave * (1 - 0.6 * Math.max(0, this.focus)), fear * 0.95);
     const weave = swing * Math.sin(this.phase);
     const lean = clamp(bend * 2.5, -1, 1) * who.apex * lerp(0.3, 1, skill);
     const favourite = clamp(this.home * (1 - swing) + weave + lean, -0.95, 0.95) * edge;
@@ -508,6 +519,13 @@ class Bot {
   private yawError(track: Track, me: RacerView) {
     const speed = Math.max(12, Math.hypot(me.vel.x, me.vel.z));
     const d = me.distance;
+    if (this.careful) {
+      // Follow every turn of the path, with a gentle pull to the chosen line.
+      const way = courseYaw(track, d + speed * 0.35);
+      const drift = wrapAngle(Math.atan2(me.vel.x, -me.vel.z) - way) * 0.4;
+      const back = clamp((this.targetU - me.pose.x + track.centerX(d)) / (10 + speed * 0.6), -0.4, 0.4);
+      return wrapAngle(way + back - drift + this.yawSlip * RIDGE_SLIP - me.pose.yaw);
+    }
     const s = speed * lerp(0.6, 0.75, this.skill);
     const x = track.centerX(d + s) + this.pathAt(this.pathU, this.pathSlope, this.targetU, this.pathLength, s);
     const wanted = Math.atan2(x - me.pose.x, s) + this.yawSlip;
@@ -538,12 +556,12 @@ class Bot {
       }
     }
 
-    if (this.happens(who.goofs * lerp(1.5, 0.3, skill), dt)) {
+    if (!this.careful && this.happens(who.goofs * lerp(1.5, 0.3, skill), dt)) {
       this.goof();
       return;
     }
     const calm = this.pressure < 0.3 && Math.abs(error) < 0.2;
-    if (calm && this.hand === Hand.None && this.lipIn > 2 && me.distance > 60
+    if (calm && !this.careful && this.hand === Hand.None && this.lipIn > 2 && me.distance > 60
       && this.happens(who.hops * (1.3 - this.focus), dt)) {
       this.jumpIn(0.25 + this.random() * 0.3);
       return;
@@ -569,7 +587,7 @@ class Bot {
   /** Whether the way ahead is straight and clear enough to stop steering for a while. */
   private wantsTuck(track: Track, me: RacerView) {
     const bold = this.who.tuck * lerp(0.2, 1, this.skill) * (1 + 0.25 * this.focus);
-    if (bold < 0.08 || this.pressure > bold * 1.5) return false;
+    if (this.careful || bold < 0.08 || this.pressure > bold * 1.5) return false;
     const speed = Math.hypot(me.vel.x, me.vel.z);
     const s = speed * 1.1;
     const x = track.centerX(me.distance + s) + this.pathAt(this.pathU, this.pathSlope, this.targetU, this.pathLength, s);

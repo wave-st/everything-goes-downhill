@@ -26,6 +26,7 @@ const CRASH_WORDS = ['YARD SALE!', 'Nailed it!', 'Snow angel!', 'Meant to do tha
 const SNOWBALL_WORDS = ['SNOWBALLED!', 'Steamrolled!', 'Strike!'];
 const BANANA_WORDS = ['BANANA!', 'Slippery!', 'Peeled!'];
 const TREE_WORDS = ['TIMBER!', 'Hug a tree!', 'SPLAT!'];
+const RAVINE_WORDS = ['MIND THE GAP!', 'Going down!', 'Long way down!'];
 
 startLogging();
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
@@ -51,6 +52,7 @@ let view: RaceView | null = null;
 let builtLength: TrackLength | undefined;
 let builtAvalanches = false;
 let builtItems = false;
+let builtRavines = false;
 let race: Race | null = null;
 let flow: RaceFlow | null = null;
 let rules: RaceRules = {};
@@ -79,19 +81,20 @@ function startRace(next: RaceSetup, nextRules: RaceRules = {}) {
   // Which items there are makes no difference to the track.
   const hasItems = !!setup.items?.length;
   const isSameTrack = view?.track.seed === setup.seed && builtLength === setup.length && builtAvalanches === !!setup.avalanches
-    && builtItems === hasItems;
+    && builtItems === hasItems && builtRavines === !!setup.ravines;
   if (!view || !isSameTrack || view.characters.length !== setup.racers.length) {
     view?.dispose();
     builtLength = setup.length;
     builtAvalanches = !!setup.avalanches;
     builtItems = hasItems;
-    const mix = mapMix ?? (setup.length && modeMix(setup.length, setup.avalanches, hasItems));
+    builtRavines = !!setup.ravines;
+    const mix = mapMix ?? (setup.length && modeMix(setup.length, setup.avalanches, hasItems, setup.ravines));
     view = new RaceView(createTrack(setup.seed, setup.length, mix), setup.racers.length, viewParts);
     resize();
   }
   restart();
   const racers = setup.racers.map((r) => r.control).join(',');
-  log('race built', { seed: setup.seed, length: setup.length, avalanches: setup.avalanches, items: setup.items?.join(','), me: setup.localId, racers, tookMs: Math.round(performance.now() - began) });
+  log('race built', { seed: setup.seed, length: setup.length, avalanches: setup.avalanches, ravines: setup.ravines, items: setup.items?.join(','), me: setup.localId, racers, tookMs: Math.round(performance.now() - began) });
 }
 
 /** The restart button and key. */
@@ -154,7 +157,7 @@ function announce(e: GameEvent) {
     hud.say('BONK!');
   } else if (e.type === 'crash') {
     const words = e.cause === 'obstacle' ? TREE_WORDS : e.cause === 'avalanche' || e.cause === 'snowball' ? SNOWBALL_WORDS
-      : e.cause === 'banana' ? BANANA_WORDS : CRASH_WORDS;
+      : e.cause === 'banana' ? BANANA_WORDS : e.cause === 'ravine' ? RAVINE_WORDS : CRASH_WORDS;
     const word = words[Math.floor(Math.random() * words.length)];
     hud.say(word, false, race?.system(Tricks)?.atStake(e.racer) ? 'No boost' : '');
   } else if (e.type === 'itemGone') {

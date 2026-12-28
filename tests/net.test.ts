@@ -120,7 +120,7 @@ const flights = (p: Player, racer: number) => p.landings.filter((l) => l.racer =
 describe('messages', () => {
   it('drop garbage of every kind', () => {
     const player = { id: 'a', name: 'A' };
-    const plan = { id: 1, seed: 2, length: 'normal', elastic: true, avalanches: true, items: ['shield'], players: [player], at: null };
+    const plan = { id: 1, seed: 2, length: 'normal', elastic: true, avalanches: true, ravines: true, items: ['shield'], players: [player], at: null };
     const bad: unknown[] = [
       null, undefined, 5, 'hello', [], {}, { t: 'nope' }, { t: '__proto__' },
       { t: 'hello' }, { t: 'hello', v: PROTOCOL, name: 5, host: null, since: 1 },
@@ -133,7 +133,7 @@ describe('messages', () => {
       { t: 'room', members: [player], race: { ...plan, seed: 0 } },
       { t: 'room', members: [player], race: { ...plan, seed: 2 ** 31 } },
       { t: 'room', members: [player], race: { ...plan, at: 'now' } },
-      { t: 'room', members: [player], race: { ...plan, length: 'long' } }, { t: 'room', members: [player], race: { ...plan, elastic: 1 } }, { t: 'room', members: [player], race: { ...plan, avalanches: undefined } }, { t: 'room', members: [player], race: { ...plan, length: undefined } },
+      { t: 'room', members: [player], race: { ...plan, length: 'long' } }, { t: 'room', members: [player], race: { ...plan, elastic: 1 } }, { t: 'room', members: [player], race: { ...plan, avalanches: undefined } }, { t: 'room', members: [player], race: { ...plan, ravines: 1 } }, { t: 'room', members: [player], race: { ...plan, length: undefined } },
       { t: 'out', race: 1, distance: 'far' }, { t: 'out', race: 1, distance: 1e9 },
       { t: 'room', members: [player], race: { ...plan, players: [{ id: 'a' }] } },
       { t: 'ready', race: 'x' }, { t: 'away', away: 1 }, { t: 'ping', at: NaN }, { t: 'pong', at: 1, now: Infinity },
@@ -217,7 +217,7 @@ describe('a room', () => {
     players[1].room.start();
     // A guest who tries it by hand.
     players[1].transport.sendReliable({
-      t: 'room', members: players[1].room.members, race: { id: 9, seed: 9, length: 'quick', elastic: false, avalanches: false, items: [], players: players[1].room.members, at: 1 },
+      t: 'room', members: players[1].room.members, race: { id: 9, seed: 9, length: 'quick', elastic: false, avalanches: false, ravines: false, items: [], players: players[1].room.members, at: 1 },
     });
     players[1].transport.sendReliable({ t: 'bye' });
     play(net, players, 1);

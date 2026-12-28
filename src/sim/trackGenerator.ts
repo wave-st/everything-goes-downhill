@@ -1,7 +1,8 @@
-import type { Kicker, Obstacle, Track, TrackLength } from '../contracts';
+import type { Kicker, Obstacle, RavineZone, Track, TrackLength } from '../contracts';
 import { clamp, lerp, makeRandom, smoothstep } from './math';
 import { HILLSIDE, isInLane, planAvalanches } from './avalanche';
 import { makeObstacle } from './obstacles';
+import { RAVINE_WIDTH, RIDGE_HALF_WIDTH, ravineDepth, ravineWall } from './ravine';
 import { type TrackMix, standardMix } from './trackMix';
 import { RUN_OUT, RUN_UP, kickerHeights, makeKicker, surfaceNormal } from './terrain';
 
@@ -14,7 +15,7 @@ import { RUN_OUT, RUN_UP, kickerHeights, makeKicker, surfaceNormal } from './ter
 export type Character = 'jumpy' | 'bendy' | 'forest' | 'bumpy' | 'wild';
 export type SectionKind =
   | 'start' | 'bend' | 'sharp' | 'sweep' | 'esses' | 'rollers' | 'kicker' | 'double' | 'pair' | 'drop'
-  | 'narrows' | 'trees' | 'rest' | 'finish';
+  | 'narrows' | 'trees' | 'ridge' | 'rest' | 'finish';
 
 export interface Section {
   kind: SectionKind;
@@ -56,6 +57,18 @@ const BOX_SPACING = 410;
 const WAY_THROUGH = 1.7;
 /** The same between those that are spread over the piste: enough to steer through at speed. */
 const WAY_BETWEEN = 5;
+/** Metres of course for one ridge of the standard amount, and none before this. */
+const RIDGE_SPACING = 1700;
+const FIRST_RIDGE = 420;
+/** The piste is narrow this long before the ravines open, and after they have closed. */
+const RIDGE_IN = 60;
+const RIDGE_OUT = 40;
+/** Turns on a ridge, how far they run across the mountain, and their curvature (1/m). */
+const RIDGE_TURNS = 4;
+const RIDGE_SWING = [0.4, 0.5] as const;
+const RIDGE_BEND = 0.02;
+/** Metres in which a ravine gets its full depth. */
+const RAVINE_OPENS = 30;
 const BOX_ROW = [-8, -4, 0, 4, 8];
 
 /** Metres before the last stretch, and chapters, for each length. Without one: about 90 seconds. */
@@ -147,6 +160,7 @@ interface Plan {
   /** Trees on the piste, each row with a gap around `gap`. */
   rows: { d: number; gap: number }[];
   boxes: number[];
+  ravines: RavineZone[];
   length: number;
 }
 
@@ -176,7 +190,7 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
   const amount = (kind: SectionKind) => (isOneOf(JUMPS, kind) ? mix.jumps : isOneOf(TURNS, kind) ? mix.turns * 1.35
     : isOneOf(TIGHT, kind) ? mix.tight : mix.bumps) ** 2;
   const plan: Plan = {
-    sections: [], swings: [], rollers: [], drops: [], kickers: [], rows: [], boxes: [], length: 0,
+    sections: [], swings: [], rollers: [], drops: [], kickers: [], rows: [], boxes: [], ravines: [], length: 0,
   };
   const between = (a: number, b: number) => a + random() * (b - a);
   let d = 0;
@@ -199,8 +213,8 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
     used[kind] = (used[kind] ?? 0) + 1;
   };
   /** A row of item boxes at the end of a turn, if it is about time and nobody lands there. */
-  const maybeBoxes = () => {
-    const at = d - 22;
+  const maybeBoxes = (before = 22) => {
+    const at = d - before;
     if (at - lastBox < boxSpacing - 150 || at < clearFrom) return;
     plan.boxes.push(at);
     lastBox = at;
@@ -329,6 +343,27 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
       }
       add('trees', wind(30 + count * step));
     },
+    ridge() {
+      // Nearly straight down the mountain first, so that everybody sees the path ahead.
+      side = heading > 0 ? 1 : -1;
+      const lean = 0.12 * side;
+      if (Math.abs(heading - lean) > 0.08) add('bend', swing(lean, style.bend, 70));
+      // Before the piste gets narrow.
+      maybeBoxes(40);
+      const from = d;
+      const opens = Math.max(d + RIDGE_IN, clearFrom + 20);
+      // Sharp turns, one after the other, as tight as such a narrow path allows.
+      d = opens + RAVINE_OPENS * 0.5;
+      for (let i = 0; i < RIDGE_TURNS; i++) {
+        side = -side;
+        d += swing(side * (i === RIDGE_TURNS - 1 ? 0.15 : between(...RIDGE_SWING)), RIDGE_BEND, 40);
+      }
+      const closes = d + RAVINE_OPENS * 0.5;
+      d = from;
+      plan.ravines.push({ from: opens, to: closes });
+      add('ridge', closes + RIDGE_OUT - from);
+      lastTurn = d;
+    },
     rest() {
       // Room to breathe and to pick a box, in a gentle turn.
       lastBox = Math.max(d + 45, clearFrom + 10);
@@ -338,6 +373,12 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
       lastTurn = d;
     },
   };
+
+  // Without ravines this draws no random number, and the course stays as it is.
+  const ridges = mix.ravines > 0 ? Math.max(1, Math.round((goal / RIDGE_SPACING) * mix.ravines)) : 0;
+  const ridgesAt = Array.from({ length: ridges }, (_, i) => (
+    Math.max(FIRST_RIDGE, ((i + between(0.25, 0.75)) / ridges) * (goal - 600))
+  ));
 
   add('start', 95);
   // The first ten seconds: one gentle thing while everybody gets up to speed.
@@ -364,6 +405,12 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
       style = STYLES[chapters[chapter].character];
       used = {};
       build.bend!(0);
+      continue;
+    }
+    if (d > ridgesAt[plan.ravines.length]) {
+      if (d - lastTurn > STRAIGHT) build.bend!(0.5);
+      if (d - lastBox > boxSpacing - 160) build.rest!(0.5);
+      build.ridge!(0.5);
       continue;
     }
     // Every chapter is a little wilder than the one before.
@@ -409,9 +456,9 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
 
 /** Metres between samples, and the columns of every sample. */
 const STEP = 2;
-const COLUMNS = 5;
+const COLUMNS = 6;
 /** `STRETCH`: how much longer the course is here than a straight line down. */
-const [CENTER, WIDTH, HEIGHT, BANK, STRETCH] = [0, 1, 2, 3, 4];
+const [CENTER, WIDTH, HEIGHT, BANK, STRETCH, RAVINE] = [0, 1, 2, 3, 4, 5];
 const BEFORE = RUN_UP + 60;
 const AFTER = RUN_OUT + 160;
 
@@ -430,6 +477,7 @@ function blur(values: Float64Array, reach: number): Float64Array {
 }
 
 const STEEPNESS: Partial<Record<SectionKind, number>> = {
+  ridge: 0.33,
   start: 0.33, kicker: 0.37, double: 0.37, pair: 0.37, drop: 0.32, narrows: 0.34, trees: 0.33, rest: 0.34, finish: 0.38,
 };
 
@@ -449,7 +497,7 @@ function sampleTables(plan: Plan, chapters: readonly Chapter[], wider: number) {
     const wide = {
       start: 14.5, finish: 16, trees: 17, narrows: 5.8, pair: 14, rest: 13,
     }[s.kind as string] ?? style.halfWidth;
-    width.fill(wide * wider, at(s.from), at(s.to));
+    width.fill(s.kind === 'ridge' ? RIDGE_HALF_WIDTH : wide * wider, at(s.from), at(s.to));
     steep.fill((STEEPNESS[s.kind] ?? 0.365) + style.steep + 0.03 * (share - 0.5), at(s.from), at(s.to));
   }
   let now = 0;
@@ -486,6 +534,9 @@ function sampleTables(plan: Plan, chapters: readonly Chapter[], wider: number) {
     }
     for (const drop of plan.drops) bumps -= drop.height * smoothstep(drop.d, drop.d + DROP_LENGTH, d);
     table[row + HEIGHT] = y + bumps;
+    for (const { from, to } of plan.ravines) {
+      if (d > from && d < to) table[row + RAVINE] = smoothstep(from, from + RAVINE_OPENS, d) * (1 - smoothstep(to - RAVINE_OPENS, to, d));
+    }
   }
   // Banked turns: the outside of a bend is higher.
   for (let i = 3; i < n - 3; i++) {
@@ -549,7 +600,11 @@ export function generateTrack(seed: number, size?: TrackLength, mix: TrackMix = 
     find(-z);
     const u = x - read(CENTER);
     const y = read(HEIGHT) - (read(BANK) * u) / Math.sqrt(1 + (u * u) / 400);
-    return y + wall((Math.abs(u) - read(WIDTH)) / read(STRETCH));
+    const out = Math.abs(u) - read(WIDTH);
+    if (out <= 0) return y;
+    const hillside = wall(out / read(STRETCH));
+    const ravine = read(RAVINE);
+    return ravine > 0 ? y + hillside * (1 - ravine * (1 - ravineWall(out))) - ravine * ravineDepth(out) : y + hillside;
   };
 
   const kickers = plan.kickers.map((k) => makeKicker(centerX, k.d, k.u, k.height, k.length, k.halfWidth));
@@ -578,6 +633,7 @@ export function generateTrack(seed: number, size?: TrackLength, mix: TrackMix = 
     obstacles: placeObstacles(seed, plan, chapters, shape, mix).filter((o) => !isSwept(o)),
     itemBoxes,
     avalanches,
+    ravines: plan.ravines,
     centerX,
     halfWidth,
     height,
@@ -603,7 +659,7 @@ export function isSeenComing(track: Pick<Track, 'centerX' | 'baseHeight'>, x: nu
 /** Is everybody on the snow here, with room to move and a view of the whole width? */
 function canDodge(d: number, plan: Plan, shape: Shape): boolean {
   const { centerX, halfWidth, kickers } = shape;
-  if (plan.sections.some((s) => TIGHT.includes(s.kind) && d > s.from - 10 && d < s.to + 10)) return false;
+  if (plan.sections.some((s) => (TIGHT.includes(s.kind) || s.kind === 'ridge') && d > s.from - 10 && d < s.to + 10)) return false;
   if (plan.drops.some((drop) => d > drop.d - 25 && d < drop.d + DROP_LANDING)) return false;
   if (plan.rollers.some((r) => d > r.from && d < r.to + 45)) return false;
   const edge = halfWidth(d);
@@ -616,6 +672,7 @@ function canDodge(d: number, plan: Plan, shape: Shape): boolean {
 
 function placeObstacles(seed: number, plan: Plan, chapters: readonly Chapter[], shape: Shape, mix: TrackMix): Obstacle[] {
   const { centerX, halfWidth, baseHeight, kickers, length } = shape;
+  const ridges = plan.sections.filter((s) => s.kind === 'ridge');
   const obstacles: Obstacle[] = [];
   /** The same, filed by distance, to find neighbours quickly. */
   const filed = new Map<number, Obstacle[]>();
@@ -633,6 +690,8 @@ function placeObstacles(seed: number, plan: Plan, chapters: readonly Chapter[], 
   const add = (kind: Obstacle['kind'], d: number, u: number, scale: number, turn: number, room = WAY_THROUGH) => {
     const x = centerX(d) + u;
     if (kickers.some((k) => inFlightPath(k, x, -d))) return;
+    if (Math.abs(u) < halfWidth(d) + 3 && ridges.some((s) => d > s.from - 35 && d < s.to)) return;
+    if (Math.abs(u) < halfWidth(d) + RAVINE_WIDTH + 2 && plan.ravines.some((r) => d > r.from - 4 && d < r.to + 4)) return;
     if (Math.abs(u) < halfWidth(d) + 2) {
       if (plan.drops.some((drop) => d > drop.d - 25 && d < drop.d + DROP_LANDING)) return;
       if (plan.rollers.some((r) => d > r.from && d < r.to + 45)) return;

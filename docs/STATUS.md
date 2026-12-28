@@ -49,6 +49,17 @@ With items on, tracks have all of their quiet stretches, because that is where t
 a row about every 12 s. Rules and numbers are in `src/sim/items.ts`. With six bots, items cause
 about 0.3 to 0.5 more crashes for each racer, and hardly change finish times and DNFs.
 
+## Ravines
+
+A switch in the menu and in the host's lobby (on at first), and a slider in the map
+builder. Quick tracks get 2 ridges, normal and hard ones 4: 7 to 9 seconds each, with four
+sharp turns on a path 8 m wide between two pits that seem to have no bottom. The piste
+narrows and signs warn before it.
+Whoever falls in is back in the middle of the path after 2.5 seconds, where they left it.
+Nothing stands or rolls on a ridge, and nobody lands on one. Because ridges take up
+room, there are somewhat fewer avalanche zones with both switched on. Normal bots fall
+in about 1 of 20 crossings, hard ones hardly ever. See `src/sim/ravine.ts`.
+
 ## Turns
 
 A turn follows nearly every section, and no straight is longer than about 300 m (a double
@@ -73,7 +84,7 @@ so logs of several phones can be matched. Code: `src/diagnostics/`.
 
 ## Checked
 
-- 181 tests and the build pass.
+- 191 tests and the build pass.
 - Items in Chromium with phone emulation, in portrait and landscape, and between two pages
   through a local relay: switches, a shield seen by the other page, a banana hit.
 - Three Chromium pages through a local relay: join by link and by code, race,

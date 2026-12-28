@@ -4,9 +4,11 @@ import { BoostEffects } from '../render/boostEffects';
 import { ItemView } from '../render/itemView';
 import { NameTags } from '../render/nameTags';
 import { RagdollView } from '../render/ragdollView';
+import { RavineView } from '../render/ravineView';
 import type { Stage } from '../render/raceView';
 import { Avalanches } from '../sim/avalanche';
 import { Items } from '../sim/items';
+import { Ravines } from '../sim/ravine';
 import { Crashes } from '../sim/ragdoll';
 import { Tricks } from '../sim/tricks';
 
@@ -19,6 +21,7 @@ import { Tricks } from '../sim/tricks';
 export const systems: (new () => RaceSystem)[] = [
   Avalanches,
   Items,
+  Ravines,
   Crashes,
   Tricks,
 ];
@@ -28,6 +31,7 @@ export const viewParts: ((stage: Stage) => RaceViewPart)[] = [
   (stage) => new BoostEffects(stage),
   (stage) => new AvalancheView(stage),
   (stage) => new ItemView(stage),
+  (stage) => new RavineView(stage),
   (stage) => new NameTags(stage),
 ];
 

@@ -1,4 +1,5 @@
 import type { EventBus, ItemId, RacerId, RacerView, RaceSetup, RawInput, SkierPose, Track, Vec3 } from '../contracts';
+import { hasFallen, isOffPath } from '../sim/ravine';
 import { SkierSim } from '../sim/skier';
 
 /** What a remote racer's owner decides. Everything else follows from it. */
@@ -28,6 +29,9 @@ export class Racer implements RacerView {
   finishTime: number | null = null;
   offTrackFor = 0;
   stuckFor = 0;
+  /** In a ravine, and the last place on the path before that. */
+  fellIn = false;
+  safeDistance = 0;
 
   // The latest state from the owner of a remote racer.
   private readonly nextPose: SkierPose;
@@ -68,6 +72,14 @@ export class Racer implements RacerView {
     this.boostMeter = state.boostMeter;
     this.item = state.item;
     this.finishTime = state.finishTime;
+  }
+
+  /** Remembers where a fall into a ravine began: nobody gets further by falling. */
+  watchPath() {
+    const { track, pose } = this.sim;
+    if (this.fellIn || track.ravines.length === 0) return;
+    if (!isOffPath(track, pose.x, pose.z)) this.safeDistance = this.distance;
+    else this.fellIn = hasFallen(track, pose);
   }
 
   /** Copies the latest remote state into the sim. */

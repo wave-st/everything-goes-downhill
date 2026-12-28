@@ -1,5 +1,6 @@
 import type { RawInput, Track } from '../src/contracts';
 import { clamp, wrapAngle } from '../src/sim/math';
+import { hasFallen, isOffPath } from '../src/sim/ravine';
 import { SkierSim, TICK } from '../src/sim/skier';
 
 export interface Flight { d: number; far: number; airtime: number; speed: number }
@@ -7,6 +8,8 @@ export interface Ride {
   sim: SkierSim;
   flights: Flight[];
   respawns: number;
+  /** Where the rider left the path of a ridge and fell. */
+  falls: number[];
   slowest: number; // longest time below 6 m/s
   /** Time at which each distance was first reached, one entry per metre. */
   passed: number[];
@@ -52,7 +55,8 @@ export function ride(track: Track, player: (sim: SkierSim) => RawInput, maxTime 
   const sim = new SkierSim(track);
   const flights: Flight[] = [];
   const passed: number[] = [];
-  let [respawns, slowest, slow, offFor, takeOff, speed] = [0, 0, 0, 0, 0, 0];
+  const falls: number[] = [];
+  let [respawns, slowest, slow, offFor, takeOff, speed, safe] = [0, 0, 0, 0, 0, 0, 0];
   for (let t = 0; t < maxTime && !sim.finished; t += TICK) {
     const { landings, grounded } = sim;
     if (grounded) [takeOff, speed] = [sim.distance, sim.speed];
@@ -62,12 +66,18 @@ export function ride(track: Track, player: (sim: SkierSim) => RawInput, maxTime 
     slow = sim.speed < 6 ? slow + TICK : 0;
     slowest = Math.max(slowest, slow);
     while (passed.length <= clamp(sim.distance, 0, track.length)) passed.push(t);
-    // What the race does with riders who leave the track.
+    // What the race does with riders who fall into a ravine or leave the track.
+    if (!isOffPath(track, sim.pose.x, sim.pose.z)) safe = sim.distance;
+    else if (hasFallen(track, sim.pose)) {
+      falls.push(safe);
+      sim.recover(safe, 0);
+      respawns++;
+    }
     offFor = sim.outOfBounds ? offFor + TICK : 0;
     if (offFor > 0.6) {
       sim.respawn();
       respawns++;
     }
   }
-  return { sim, flights, respawns, slowest, passed };
+  return { sim, flights, respawns, falls, slowest, passed };
 }

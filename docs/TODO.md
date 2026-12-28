@@ -18,6 +18,7 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 | A3 Racers bumping into each other | todo | F1 | |
 | A4 Track generator | review | F1 | merged |
 | A4b Track lengths | review | A4 | merged |
+| A4c Ravines | review | A4 | `claude/funny-goldberg-6hrijw` |
 | A5 Bots | review | F1 | merged |
 | A6 Items | doing: three of the items are live | F1 | `claude/blissful-darwin-2is86e` |
 | A7 Race flow and results | doing | F1 | first small version in M1 |
@@ -258,6 +259,18 @@ rock at 9 m/s or more (`CRASH_BUMP`). Protected and finished racers don't crash 
 - Quick tracks are about 7.4 km in 3 chapters, normal ones 12.8 km in 5.
 - One small piece of scenery is made per frame, 110 m before it can be seen.
 - Not checked: smoothness, loading time and how fun it stays on a real phone.
+
+### A4c Ravines
+
+Narrow ridges between two ravines, with a switch. Asked for by the owner.
+
+- [x] Ridges in the generator, falling in and coming back, bots, warning signs
+- [x] Switch in the menu and the lobby, slider in the map builder
+- [ ] Try on a real phone whether 8 m is the right width (`RIDGE_HALF_WIDTH`)
+      and the turns are sharp enough (`RIDGE_BEND`)
+
+Notes: `src/contracts.ts` gained `RavineZone`, `Track.ravines`, `RaceSetup.ravines` and
+the crash cause `ravine`. The multiplayer protocol is now 14.
 
 ### A5 Bots
 **Owns:** `src/sim/bots.ts`, `tests/bots.test.ts`

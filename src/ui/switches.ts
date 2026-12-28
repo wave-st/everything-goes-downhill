@@ -30,6 +30,7 @@ class Switch {
 
 export const elastic = new Switch('downhill-elastic', 'Keep the race close', 'Pushes those behind, slows the leader');
 export const avalanches = new Switch('downhill-avalanches', 'Avalanche zones', 'Dodge the rolling snowballs');
+export const ravines = new Switch('downhill-ravines', 'Ravines', 'Cross narrow ridges without falling in');
 
 const items = new Switch('downhill-items', 'Items', 'From the boxes on the piste');
 const NAMES: Record<GameItem, string> = { banana: 'Banana', snowball: 'Snowball', shield: 'Shield' };

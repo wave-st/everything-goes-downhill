@@ -3,6 +3,7 @@ import type { Kicker, RaceSetup, Track } from '../src/contracts';
 import { Race } from '../src/race/race';
 import { makeBot } from '../src/sim/bots';
 import { makeRandom } from '../src/sim/math';
+import { ravineAt } from '../src/sim/ravine';
 import { Crashes } from '../src/sim/ragdoll';
 import { SkierSim } from '../src/sim/skier';
 import { RUN_OUT, RUN_UP } from '../src/sim/terrain';
@@ -91,6 +92,8 @@ describe('a generated track', () => {
           const x = t.centerX(d) + u;
           t.normalAt(x, -d, n);
           if (!Number.isFinite(t.height(x, -d) + n.x + n.y + n.z)) return `bad surface at ${d}, ${u}`;
+          // The ends of a ravine are cliffs, beside the path.
+          if (Math.abs(u) > t.halfWidth(d) && (ravineAt(t, d) || ravineAt(t, d + 1))) continue;
           if (Math.abs(t.baseHeight(x, -d - 1) - t.baseHeight(x, -d)) > 1.5) return `a cliff at ${d}, ${u}`;
         }
       }
@@ -224,7 +227,7 @@ describe('a generated track', () => {
       const moments = [0, ...t.itemBoxes.map((b) => -b.z), ...t.drops, t.length];
       for (const k of t.kickers) moments.push(k.d - k.length, k.d + 0.8 * flightRange(k, 38, false));
       for (const s of t.sections) {
-        const every = { bend: 60, sharp: 60, sweep: 60, esses: 60, rollers: 45, trees: 30, narrows: 50, rest: 60 }[s.kind as string];
+        const every = { bend: 60, sharp: 60, sweep: 60, esses: 60, rollers: 45, trees: 30, narrows: 50, ridge: 60, rest: 60 }[s.kind as string];
         if (every) for (let d = s.from; d <= s.to; d += every) moments.push(d);
       }
       moments.sort((a, b) => a - b);

@@ -6,7 +6,7 @@ import { button, el, isShown, logsButton, messageScreen, nameField, showScreen }
 import type { Game } from './game';
 import { lengthChoice, loadLength } from './lengthChoice';
 import { cleanName, loadName, saveName } from './playerName';
-import { avalanches, chosenItems, itemSwitches } from './switches';
+import { avalanches, chosenItems, itemSwitches, ravines } from './switches';
 import { Results, watchRace } from './raceScreen';
 
 const BOTS = 5;
@@ -58,6 +58,7 @@ export function openApp(game: Game) {
         nameField(app.name, (name) => app.rename(name)),
         lengthChoice(),
         avalanches.node(),
+        ravines.node(),
         itemSwitches(),
         button('Single player', solo, 'primary'),
         button('Multiplayer', () => multiplayer(null)),
@@ -78,6 +79,7 @@ export function openApp(game: Game) {
       seed,
       length: loadLength(),
       avalanches: avalanches.isOn,
+      ravines: ravines.isOn,
       items: chosenItems(),
       localId: 0,
       racers: Array.from({ length: BOTS + 1 }, (_, i) => ({
@@ -96,6 +98,7 @@ export function openApp(game: Game) {
     setup.racers[0].name = app.name;
     setup.length = loadLength();
     setup.avalanches = avalanches.isOn;
+    setup.ravines = ravines.isOn;
     setup.items = chosenItems();
     isSolo = true;
     stopWatching();

@@ -118,13 +118,13 @@ export class SkierSim {
 
   /**
    * Back on the skis after a tumble: on the track, next to where the body ended,
-   * heading down the course as slowly as at the start.
+   * heading down the course as slowly as at the start. Or at a given distance and offset.
    */
-  recover() {
+  recover(distance = this.distance, offset = this.pose.x - this.track.centerX(distance)) {
     const track = this.track;
-    const from = Math.max(0, this.distance);
+    const from = Math.max(0, distance);
     const room = track.halfWidth(from) * 0.85;
-    const side = clamp(this.pose.x - track.centerX(from), -room, room);
+    const side = clamp(offset, -room, room);
     for (let d = from; d > 0 && d > from - 60; d -= 3) {
       for (let u = side; ; u = Math.abs(u) > 2 ? u / 2 : 0) {
         if (this.isClear(d, u)) {

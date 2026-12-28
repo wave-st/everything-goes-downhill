@@ -10,6 +10,8 @@ import { Racer, type RemoteState } from './racer';
 /** A crashed racer tumbles until they lie still, and then stays down for this long. */
 const REST_TIME = 1;
 const CRASH_TIME = TUMBLE_TIME + REST_TIME;
+/** A fall into a ravine costs less: the climb back is not shown. */
+const FALL_TIME = 2.5;
 /** Racers side by side at the start. */
 const START_ROW = 6;
 /** With `RaceSetup.elastic`: gaps (m) from which it can be felt, and at which it is strongest. */
@@ -94,7 +96,7 @@ export class Race implements RaceContext {
       if (!racer || racer.crashed || racer.protectedFor > 0) return;
       if (racer.shieldFor > 0 && (cause === 'banana' || cause === 'snowball')) return;
       racer.crashed = true;
-      racer.crashFor = CRASH_TIME;
+      racer.crashFor = cause === 'ravine' ? FALL_TIME : CRASH_TIME;
       racer.tumbled = false;
       racer.boostFor = racer.shieldFor = 0;
       // Listeners still see the speed of the crash. After that the racer stands still, unless placed.
@@ -164,6 +166,7 @@ export class Race implements RaceContext {
   private tickOwned(racer: Racer, started: boolean) {
     const input = this.drivers[racer.id](this, racer.id, TICK);
     if (!started) return;
+    racer.watchPath();
     if (racer.crashed) {
       racer.sim.rest();
       racer.crashFor -= TICK;
@@ -219,8 +222,10 @@ export class Race implements RaceContext {
     racer.crashed = false;
     racer.offTrackFor = racer.stuckFor = 0;
     racer.protectedFor = PROTECTION;
-    if (tumbled) racer.sim.recover();
+    if (racer.fellIn) racer.sim.recover(racer.safeDistance, 0);
+    else if (tumbled) racer.sim.recover();
     else racer.sim.respawn();
+    racer.fellIn = false;
     this.events.emit({ type: 'respawn', racer: racer.id });
   }
 

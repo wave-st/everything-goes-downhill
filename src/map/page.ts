@@ -23,6 +23,7 @@ const TEXTS: Record<keyof TrackMix, [name: string, about: string]> = {
   forest: ['Forest beside the track', ''],
   avalanches: ['Avalanche zones', 'Snowballs roll across. Placed at random where nobody is in the air'],
   snowballs: ['Snowballs in a zone', ''],
+  ravines: ['Ravines', 'A narrow path with a drop on both sides'],
 };
 
 const get = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -90,6 +91,7 @@ function describe(key: keyof TrackMix) {
     case 'quiet': return count('rest');
     case 'width': return `about ${Math.round(averageWidth())} m`;
     case 'avalanches': return String(track.avalanches.length);
+    case 'ravines': return String(track.ravines.length);
     case 'snowballs':
     case 'forest': return `${Math.round(mix[key] * 100)}%`;
   }
@@ -160,12 +162,18 @@ function draw() {
   ctx.closePath();
   ctx.fillStyle = '#fff';
   ctx.fill();
-  ctx.fillStyle = '#ffc42b';
-  for (const zone of track.avalanches) {
-    ctx.beginPath();
-    for (let d = zone.from; d <= zone.to; d += 5) ctx.lineTo(x(d, -track.halfWidth(d)), y(d));
-    for (let d = zone.to; d >= zone.from; d -= 5) ctx.lineTo(x(d, track.halfWidth(d)), y(d));
-    ctx.fill();
+  for (const [color, list] of [['#ffc42b', track.avalanches], ['#4a5f94', track.ravines]] as const) {
+    ctx.fillStyle = color;
+    // The path itself stays white.
+    const outer = list === track.ravines ? 14 : 0;
+    for (const zone of list) {
+      for (const side of outer ? [-1, 1] : [0]) {
+        ctx.beginPath();
+        for (let d = zone.from; d <= zone.to; d += 5) ctx.lineTo(x(d, side ? side * track.halfWidth(d) : -track.halfWidth(d)), y(d));
+        for (let d = zone.to; d >= zone.from; d -= 5) ctx.lineTo(x(d, side ? side * (track.halfWidth(d) + outer) : track.halfWidth(d)), y(d));
+        ctx.fill();
+      }
+    }
   }
   const dot = length === '' ? 1.6 : 1.1;
   for (const o of track.obstacles) {
