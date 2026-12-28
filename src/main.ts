@@ -10,6 +10,7 @@ import { RaceView } from './render/raceView';
 import { clamp } from './sim/math';
 import { TICK } from './sim/skier';
 import { createTrack } from './sim/track';
+import { COMBO, Tricks, trickPoints } from './sim/tricks';
 
 const MAX_PIXEL_RATIO = 2;
 const MIN_PIXEL_RATIO = 1;
@@ -72,9 +73,15 @@ function resize() {
 function announce(e: GameEvent) {
   if (!('racer' in e) || e.racer !== setup.localId) return;
   if (e.type === 'land') {
-    if (e.quality === 'bad') hud.say('OOF!');
+    if (e.quality === 'bad') hud.say('OOF!', false, race?.system(Tricks)?.atStake(e.racer) ? 'No boost' : '');
     else if (e.quality === 'sketchy') hud.say('Whoa!');
     else if (e.airtime > 1) hud.say(`${e.airtime.toFixed(1)}s air!`);
+  } else if (e.type === 'trick') {
+    // Comes right after the landing, and takes the place of its message.
+    const half = e.points < trickPoints(e.spins, e.flips);
+    hud.say(trickName(e.spins, e.flips), false, half ? 'Half boost' : e.spins && e.flips ? `Combo x${COMBO}` : '');
+  } else if (e.type === 'crash') {
+    if (race?.system(Tricks)?.atStake(e.racer)) hud.say('Trick lost!');
   } else if (e.type === 'bump') {
     hud.say('BONK!');
   } else if (e.type === 'finish' && restartIn === null) {
@@ -83,6 +90,14 @@ function announce(e: GameEvent) {
   } else if (e.type === 'respawn') {
     hud.hush();
   }
+}
+
+const TIMES = ['', '', 'Double ', 'Triple '];
+function trickName(spins: number, flips: number) {
+  const spin = spins ? `${spins * 360}` : '';
+  const flip = flips ? `${TIMES[flips] ?? `${flips}x `}${spins ? 'flip' : 'backflip'}` : '';
+  const name = [flip, spin].filter(Boolean).join(' + ');
+  return `${name[0].toUpperCase()}${name.slice(1)}!`;
 }
 
 /** Alone, leaving the track restarts the run. With others, the race puts the racer back. */
@@ -129,6 +144,7 @@ function frame(now: number) {
   view.frame(owed / TICK, dt);
   hud.update(race.local.sim, elapsed);
   hud.showItem(race.local.item);
+  hud.showBoost(race.local.boostMeter);
   renderer.render(view.scene, view.camera);
   if (elapsed < 0.25) adaptResolution(elapsed);
 }

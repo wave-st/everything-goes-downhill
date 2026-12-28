@@ -39,9 +39,11 @@ These are first guesses to tune by playing, not fixed requirements.
 - Each full 360° of spin or flip scores 100. A second trick type in the same
   jump multiplies that jump by 1.5.
 - A clean landing banks the score, a sketchy one banks half, a bad one banks none.
-- 300 banked points fill the boost meter. Boost starts automatically when it is
-  full: 2.5 s, about 35% more acceleration and a higher top speed.
-- Passing a tree or rock closely without touching it banks 25.
+- Banked points become a boost at once, longer for more points: 1.5 s per 100
+  points, at least 0.8 s. A boost gives about 35% more acceleration and a higher
+  top speed. Another trick while boosting adds to it, up to 6 s.
+- The boost meter shows how much boost is left.
+- Later, perhaps: a reward for passing a tree or rock closely without touching it.
 
 **Crashes**
 - Bad landings, hard obstacle hits and item hits turn the racer into a ragdoll.
@@ -173,6 +175,7 @@ export type GameEvent =
   | { type: 'land'; racer: RacerId; quality: Landing; airtime: number; impact: number }
   | { type: 'bump'; racer: RacerId; impact: number } // touched a tree or rock; m/s into it
   | { type: 'trick'; racer: RacerId; spins: number; flips: number; points: number }
+  | { type: 'style'; racer: RacerId; points: number } // points banked by one landing, after landing quality
   | { type: 'nearMiss'; racer: RacerId }
   | { type: 'crash'; racer: RacerId; cause: CrashCause }
   | { type: 'itemPickup' | 'itemUse'; racer: RacerId; item: ItemId }

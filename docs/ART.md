@@ -26,6 +26,7 @@ Reading the track at 150 km/h always beats decoration.
 | Kickers | orange with white chevrons; yellow and navy flags beside them |
 | Piste edge | red flags on the left, blue on the right |
 | Trees and rocks | blue-green with snow; dark blue-grey, mostly bare |
+| Boost | hot pink to violet trail, with thin yellow streaks |
 | HUD | navy, cream, coral and sunny yellow (`src/style.css`) |
 
 Orange on the ground means "jump here". Don't use it for anything else there.
