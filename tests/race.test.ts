@@ -196,7 +196,7 @@ describe('actions', () => {
     expect(race.local.crashed).toBe(true);
   });
 
-  it('bad landings and trees do not crash anyone yet', () => {
+  it('bad landings and trees crash nobody by themselves: that takes the crash system', () => {
     const { race, events } = makeRace(setupOf('local', 'bot', 'bot', 'bot'), { makeBot: () => fidget(3) });
     seconds(race, 60);
     expect(count(events, 'bump')).toBeGreaterThan(0);
@@ -228,7 +228,7 @@ describe('actions', () => {
     expect(race.local.pose).toEqual(there);
     expect(race.local.vel).toEqual(vel);
     expect(race.local.grounded).toBe(false);
-    seconds(race, 1.1);
+    seconds(race, 1.5);
     expect(race.local.distance).toBeGreaterThan(50);
   });
 

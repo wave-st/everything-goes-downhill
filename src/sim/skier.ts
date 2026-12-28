@@ -103,6 +103,43 @@ export class SkierSim {
     this.standAt(d, 0, Math.sin(yaw), -Math.cos(yaw));
   }
 
+  /**
+   * Back on the skis after a tumble: on the track, next to where the body ended,
+   * heading down the course with what is left of its speed, between these limits.
+   */
+  recover(minSpeed: number, maxSpeed: number) {
+    const track = this.track;
+    const speed = clamp(this.speed, minSpeed, maxSpeed);
+    const from = Math.max(0, this.distance);
+    const room = track.halfWidth(from) * 0.85;
+    const side = clamp(this.pose.x - track.centerX(from), -room, room);
+    for (let d = from; d > 0 && d > from - 60; d -= 3) {
+      for (let u = side; ; u = Math.abs(u) > 2 ? u / 2 : 0) {
+        if (this.isClear(d, u)) {
+          const yaw = courseYaw(track, d);
+          this.standAt(d, u, Math.sin(yaw), -Math.cos(yaw));
+          this.scaleVelocity(speed / T.startSpeed);
+          return;
+        }
+        if (u === 0) break;
+      }
+    }
+    this.respawn();
+  }
+
+  /** No tree or rock here or right ahead, and not on a kicker. */
+  private isClear(d: number, u: number) {
+    const track = this.track;
+    for (let ahead = 0; ahead <= 18; ahead += 3) {
+      if (hitObstacle(track, track.centerX(d + ahead) + u, -Infinity, -d - ahead, 1.2)) return false;
+    }
+    for (let ahead = -2; ahead <= 2; ahead += 2) {
+      const x = track.centerX(d + ahead) + u;
+      if (track.height(x, -d - ahead) - track.baseHeight(x, -d - ahead) > 0.05) return false;
+    }
+    return true;
+  }
+
   /** Changes the velocity. On the snow, sideways and forward pushes follow the slope. */
   push(dx: number, dy: number, dz: number) {
     const n = this.normal;

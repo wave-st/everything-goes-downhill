@@ -6,7 +6,10 @@ import { Bus } from './eventBus';
 import { Racer, type RemoteState } from './racer';
 
 /** How long a crashed racer is out. */
-const CRASH_TIME = 1;
+const CRASH_TIME = 1.4;
+/** Speed after a tumble (m/s) stays within these: a crash costs about 1.5 seconds, not the whole race. */
+const RECOVERY_MIN = 20;
+const RECOVERY_MAX = 26;
 /** Safe time after coming back. */
 const PROTECTION = 1.5;
 /** Time beyond the edge of the course before being put back. */
@@ -72,6 +75,7 @@ export class Race implements RaceContext {
       if (!racer || racer.crashed || racer.protectedFor > 0) return;
       racer.crashed = true;
       racer.crashFor = CRASH_TIME;
+      racer.tumbled = false;
       racer.boostFor = 0;
       // Listeners still see the speed of the crash. After that the racer stands still, unless placed.
       this.events.emit({ type: 'crash', racer: id, cause });
@@ -79,7 +83,9 @@ export class Race implements RaceContext {
     },
     place: (id, pose, vel) => {
       const racer = this.owned(id);
-      if (racer?.crashed) racer.sim.place(pose, vel);
+      if (!racer?.crashed) return;
+      racer.tumbled = true;
+      racer.sim.place(pose, vel);
     },
     boost: (id, seconds) => {
       const racer = this.owned(id);
@@ -131,6 +137,8 @@ export class Race implements RaceContext {
     if (racer.crashed) {
       racer.sim.rest();
       racer.crashFor -= TICK;
+      // Sliding over the line on your back counts.
+      this.checkFinish(racer);
       if (racer.crashFor <= 0) this.respawn(racer);
       return;
     }
@@ -142,21 +150,27 @@ export class Race implements RaceContext {
       if (racer.crashed) return;
     }
     racer.step(input, TICK);
-    if (racer.sim.finished && racer.finishTime === null) {
-      racer.finishTime = this.time;
-      let place = 0;
-      for (const other of this.racers) if (other.finishTime !== null) place++;
-      this.events.emit({ type: 'finish', racer: racer.id, place, time: this.time });
-    }
+    this.checkFinish(racer);
     // Riding alone, leaving the track ends the run: main.ts restarts it.
     if (racer.offTrackFor > OFF_TRACK_TIME && this.racers.length > 1) this.respawn(racer);
   }
 
+  private checkFinish(racer: Racer) {
+    if (racer.finishTime !== null || racer.distance < this.track.length) return;
+    racer.sim.finished = true;
+    racer.finishTime = this.time;
+    let place = 0;
+    for (const other of this.racers) if (other.finishTime !== null) place++;
+    this.events.emit({ type: 'finish', racer: racer.id, place, time: this.time });
+  }
+
   private respawn(racer: Racer) {
+    const tumbled = racer.crashed && racer.tumbled;
     racer.crashed = false;
     racer.offTrackFor = 0;
     racer.protectedFor = PROTECTION;
-    racer.sim.respawn();
+    if (tumbled) racer.sim.recover(RECOVERY_MIN, RECOVERY_MAX);
+    else racer.sim.respawn();
     this.events.emit({ type: 'respawn', racer: racer.id });
   }
 
