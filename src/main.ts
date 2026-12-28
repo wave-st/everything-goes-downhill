@@ -9,7 +9,7 @@ import { makeBot, systems, viewParts } from './race/registry';
 import { RaceView } from './render/raceView';
 import { clamp } from './sim/math';
 import { TICK } from './sim/skier';
-import { createTrack } from './sim/track';
+import { FIRST_SLOPE_SEED, createTrack } from './sim/track';
 
 const MAX_PIXEL_RATIO = 2;
 const MIN_PIXEL_RATIO = 1;
@@ -133,11 +133,11 @@ function frame(now: number) {
   if (elapsed < 0.25) adaptResolution(elapsed);
 }
 
-/** One local skier. `?racers=6` adds bots, for testing. */
+/** One local skier. `?racers=6` adds bots and `?seed=7` picks another track, for testing. */
 function defaultSetup(): RaceSetup {
   const count = clamp(Math.floor(Number(params.get('racers'))) || 1, 1, 6);
   return {
-    seed: 1,
+    seed: Math.trunc(Number(params.get('seed'))) || FIRST_SLOPE_SEED,
     localId: 0,
     racers: Array.from({ length: count }, (_, i) => ({
       name: i === 0 ? 'You' : `Bot ${i}`, kind: 'ski', hat: 'none', control: i === 0 ? 'local' : 'bot',
