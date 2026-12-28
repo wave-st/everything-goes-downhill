@@ -18,7 +18,7 @@ const TEXTS: Record<keyof TrackMix, [name: string, about: string]> = {
   bumps: ['Bumps and ledges', 'Waves in the snow and natural drops'],
   turns: ['Turns', 'Compared with the other sections'],
   tight: ['Narrow passages and tree fields', ''],
-  quiet: ['Quiet stretches', 'Calm parts kept free for item boxes, which are not in the game yet'],
+  quiet: ['Quiet stretches', 'Calm parts for item boxes. Races with items have all of them'],
   width: ['Track width', ''],
   forest: ['Forest beside the track', ''],
   avalanches: ['Avalanche zones', 'Snowballs roll across. Placed at random where nobody is in the air'],

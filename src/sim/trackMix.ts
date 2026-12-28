@@ -47,9 +47,11 @@ const MODE_MIX: Readonly<Record<TrackLength, Partial<TrackMix>>> = {
 export const MODES = Object.keys(MODE_MIX) as TrackLength[];
 export const isMode = (value: unknown): value is TrackLength => MODES.some((mode) => mode === value);
 
-export function modeMix(mode: TrackLength, hasAvalanches = true): TrackMix {
+/** Items need all of the quiet stretches: that is where their boxes are. */
+export function modeMix(mode: TrackLength, hasAvalanches = true, hasItems = false): TrackMix {
   const mix = { ...standardMix(), ...MODE_MIX[mode] };
   if (!hasAvalanches) mix.avalanches = 0;
+  if (hasItems) mix.quiet = 1;
   return mix;
 }
 

@@ -221,7 +221,7 @@ describe('bots', () => {
 });
 
 const remote = {
-  grounded: true, crashed: false, protectedFor: 0, boostFor: 0, boostMeter: 0, item: null, finishTime: null,
+  grounded: true, crashed: false, protectedFor: 0, shieldFor: 0, boostFor: 0, boostMeter: 0, item: null, finishTime: null,
 };
 
 describe('a racer who gets nowhere, such as between two trees,', () => {

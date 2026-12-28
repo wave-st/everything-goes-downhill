@@ -281,7 +281,7 @@ describe('remote racers', () => {
     const pose = { ...remote.pose, x: 2, z: -30, y: track.height(2, -30) + 3 };
     const vel = { x: 0, y: -9, z: -20 };
     const state = {
-      pose, vel, grounded: false, crashed: false, protectedFor: 0, boostFor: 1, boostMeter: 0.5,
+      pose, vel, grounded: false, crashed: false, protectedFor: 0, shieldFor: 0, boostFor: 1, boostMeter: 0.5,
       item: 'goat' as const, finishTime: null,
     };
     race.setRemote(1, state);

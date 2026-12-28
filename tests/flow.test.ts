@@ -27,7 +27,7 @@ function setRemote(race: Race, id: number, distance: number, finishTime: number 
   const { pose, vel } = race.racers[id];
   race.setRemote(id, {
     pose: { ...pose, z: -distance }, vel, grounded: true, crashed: false,
-    protectedFor: 0, boostFor: 0, boostMeter: 0, item: null, finishTime,
+    protectedFor: 0, shieldFor: 0, boostFor: 0, boostMeter: 0, item: null, finishTime,
   });
 }
 
