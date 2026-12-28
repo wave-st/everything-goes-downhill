@@ -10,7 +10,7 @@ import { RaceView } from './render/raceView';
 import { botName, type BotLevel } from './sim/bots';
 import { clamp } from './sim/math';
 import { TICK } from './sim/skier';
-import { createTrack } from './sim/track';
+import { FIRST_SLOPE_SEED, createTrack } from './sim/track';
 import { COMBO, Tricks, trickPoints } from './sim/tricks';
 
 const MAX_PIXEL_RATIO = 2;
@@ -159,10 +159,10 @@ function frame(now: number) {
   if (elapsed < 0.25) adaptResolution(elapsed);
 }
 
-/** One local skier. `?racers=6` adds bots, for testing. */
+/** One local skier. `?racers=6` adds bots and `?seed=7` picks another track, for testing. */
 function defaultSetup(): RaceSetup {
   const count = clamp(Math.floor(Number(params.get('racers'))) || 1, 1, 6);
-  const seed = 1;
+  const seed = Math.trunc(Number(params.get('seed'))) || FIRST_SLOPE_SEED;
   return {
     seed,
     localId: 0,
