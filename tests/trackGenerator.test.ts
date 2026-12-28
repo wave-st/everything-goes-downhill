@@ -1,21 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import type { Kicker, Track } from '../src/contracts';
+import type { Kicker, RaceSetup, Track } from '../src/contracts';
+import { Race } from '../src/race/race';
+import { makeBot } from '../src/sim/bots';
 import { makeRandom } from '../src/sim/math';
+import { Crashes } from '../src/sim/ragdoll';
 import { SkierSim } from '../src/sim/skier';
 import { RUN_OUT, RUN_UP } from '../src/sim/terrain';
 import { createTrack } from '../src/sim/track';
 import { characterOf, flightRange, generateTrack, isSeenComing } from '../src/sim/trackGenerator';
+import { Tricks } from '../src/sim/tricks';
 import { makeRider, ride } from './rider';
 
 const SEEDS = Array.from({ length: 200 }, (_, i) => i + 2);
 generateTrack(2); // so that compiling the code is not measured
 const started = performance.now();
-const tracks = SEEDS.map(generateTrack);
+const tracks = SEEDS.map((seed) => generateTrack(seed));
 const generation = (performance.now() - started) / SEEDS.length;
 
+const LENGTHS = ['quick', 'normal'] as const;
+/** Fewer of the longer ones: a few hundred kilometres in all. */
+const longer = LENGTHS.map((size) => SEEDS.slice(0, 12).map((seed) => generateTrack(seed, size)));
+const everyTrack = [...tracks, ...longer.flat()];
+
 /** Runs a check on every track; the message says which seed failed. */
-function onAll(check: (track: (typeof tracks)[number]) => string | null) {
-  const wrong = tracks.map((t) => [t.seed, check(t)]).filter(([, why]) => why !== null);
+function onAll(check: (track: (typeof tracks)[number]) => string | null, on = everyTrack) {
+  const wrong = on.map((t) => [t.seed, t.length, check(t)]).filter(([, , why]) => why !== null);
   expect(wrong).toEqual([]);
 }
 
@@ -54,8 +63,10 @@ describe('a generated track', () => {
       const heights = Array.from({ length: 300 }, (_, i) => t.height((i % 37) * 2 - 36, -i * 10));
       return JSON.stringify([t, heights]);
     };
-    for (const seed of [0, 2, 77, -5, 20261228, 2 ** 31]) expect(print(createTrack(seed))).toBe(print(createTrack(seed)));
-    expect(new Set(tracks.map(print)).size).toBe(tracks.length);
+    for (const seed of [0, 2, 77, -5, 20261228, 2 ** 31]) {
+      for (const size of [undefined, ...LENGTHS]) expect(print(createTrack(seed, size))).toBe(print(createTrack(seed, size)));
+    }
+    expect(new Set(everyTrack.map(print)).size).toBe(everyTrack.length);
     expect(new Set([2, 3, 4, 5, 6].map(characterOf)).size).toBe(5);
   });
 
@@ -185,9 +196,26 @@ describe('a generated track', () => {
     expect(metres / 36).toBeLessThan(14);
   });
 
+  it('is as long as asked, and changes character along the way', () => {
+    onAll((t) => (t.length > 2600 && t.length < 3400 && t.chapters.length === 1 ? null : `length ${t.length}`), tracks);
+    longer.forEach((list, i) => onAll((t) => {
+      const goal = [7300, 12700][i];
+      if (t.length < goal * 0.95 || t.length > goal * 1.08) return `length ${t.length}`;
+      if (new Set(t.chapters.map((c) => c.character)).size !== [3, 5][i]) return 'the same character twice';
+      let end = 0;
+      for (const { from, to } of t.chapters) {
+        if (from !== end || to - from < 1500) return `chapter from ${from} to ${to}`;
+        end = to;
+        // It ends with a big jump, bigger than what the next one starts with.
+        if (!t.kickers.some((k) => k.d > to - 420 && k.d < to && k.height > 2.4)) return `no big jump before ${to}`;
+        if (t.kickers.some((k) => k.d > to && k.d < to + 150)) return `no rest after ${to}`;
+      }
+      return end === t.length ? null : `chapters end at ${end}`;
+    }, list));
+  });
+
   it('starts gently, always has something coming, and ends with the biggest jump and a clear run-out', () => {
     onAll((t) => {
-      if (t.length < 2600 || t.length > 3400) return `length ${t.length}`;
       if (t.halfWidth(0) < 12 || t.kickers.some((k) => k.d < 300 && k.height > 2.3)) return 'rough start';
       // Something to do or to look forward to at least every four to five seconds.
       const moments = [0, ...t.itemBoxes.map((b) => -b.z), ...t.drops, t.length];
@@ -214,6 +242,47 @@ describe('a generated track', () => {
       return null;
     });
   });
+});
+
+describe('riding longer tracks', () => {
+  it.each(LENGTHS.map((size, i) => ({ size, list: longer[i].slice(0, 6), from: [180, 300][i], to: [240, 420][i] })))(
+    'a decent rider needs the time that $size promises, and six bots all finish',
+    ({ size, list, from, to }) => {
+      const middle = (times: number[]) => times.sort((a, b) => a - b)[times.length >> 1];
+      const decent = list.map((t) => {
+        const r = ride(t, makeRider(t, { jump: true }), 900);
+        expect(r.sim.finished, `seed ${t.seed}`).toBe(true);
+        return r.sim.runTime;
+      });
+      const bots = list.slice(0, 3).map((track) => {
+        const racers: RaceSetup['racers'] = Array.from({ length: 6 }, (_, i) => (
+          { name: `${i}`, kind: 'ski', hat: 'none', control: 'bot' }
+        ));
+        const race = new Race({ seed: track.seed, length: size, localId: 0, racers }, {
+          track,
+          localDriver: () => ({ left: false, right: false, cancel: false }),
+          makeBot: (seed, id) => makeBot(seed, id, 'normal'),
+          systems: [Crashes, Tricks],
+        });
+        while (race.time < 900 && race.racers.some((r) => r.finishTime === null)) race.tick();
+        expect(race.racers.map((r) => r.finishTime !== null), `seed ${track.seed}`).toEqual(Array(6).fill(true));
+        return middle(race.racers.map((r) => r.finishTime!));
+      });
+      console.log(`${size}: decent rider ${middle(decent).toFixed(0)} s, middle bot ${middle(bots).toFixed(0)} s`);
+      for (const time of [middle(decent), middle(bots)]) {
+        expect(time).toBeGreaterThan(from);
+        expect(time).toBeLessThan(to);
+      }
+    }, 60_000,
+  );
+
+  it('nobody gets stuck on them either', () => {
+    for (const t of longer.flat().filter((_, i) => i % 4 === 0)) {
+      const r = ride(t, () => ({ left: false, right: false, cancel: false }), 1500);
+      expect(r.sim.finished, `seed ${t.seed}`).toBe(true);
+      expect(r.slowest, `seed ${t.seed}`).toBeLessThan(12);
+    }
+  }, 60_000);
 });
 
 describe('riding generated tracks', () => {

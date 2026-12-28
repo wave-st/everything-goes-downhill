@@ -7,8 +7,8 @@ import type { Race } from './race';
 export const COUNTDOWN = 3;
 /** The first racer down starts this countdown. Whoever isn't down when it ends did not finish. */
 export const FINISH_WAIT = 15;
-/** And after this in any case. */
-export const TIME_LIMIT = 300;
+/** And after this in any case. A normal track takes 5 to 8 minutes. */
+export const TIME_LIMIT = 900;
 /** A browser that fell further behind than this skips the time instead of simulating it. */
 const MAX_CATCH_UP = 0.5;
 /** Up to this far, differences to a shared clock are smoothed away. */

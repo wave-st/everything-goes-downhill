@@ -1,8 +1,8 @@
-import type { CrashCause, SkierPose, Vec3 } from '../contracts';
+import type { CrashCause, SkierPose, TrackLength, Vec3 } from '../contracts';
 import { cleanName } from '../ui/playerName';
 
 /** Raise this whenever messages or tracks change. Different versions don't race each other. */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 export const MAX_PLAYERS = 6;
 /** Seeds are whole numbers from 1 to this. */
 export const MAX_SEED = 0x7fffffff;
@@ -24,6 +24,7 @@ export interface Player {
 export interface RacePlan {
   id: number;
   seed: number;
+  length: TrackLength;
   players: Player[];
   /** The moment of "go" on the host's clock; null until everyone has built the track. */
   at: number | null;
@@ -71,9 +72,10 @@ function readPlayers(v: unknown): Player[] | null {
 
 function readPlan(v: unknown): RacePlan | null {
   if (!isObject(v) || !isInt(v.id, 0xffffffff) || !isInt(v.seed, MAX_SEED) || v.seed < 1) return null;
+  if (v.length !== 'quick' && v.length !== 'normal') return null;
   if (v.at !== null && !isNumber(v.at)) return null;
   const players = readPlayers(v.players);
-  return players && { id: v.id, seed: v.seed, players, at: v.at };
+  return players && { id: v.id, seed: v.seed, length: v.length, players, at: v.at };
 }
 
 /** Rebuilds a message from its known fields, or returns null. Anybody may send anything. */

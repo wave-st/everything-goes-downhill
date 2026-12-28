@@ -7,8 +7,10 @@ Snapshot of 28 December 2026. [TODO.md](TODO.md) has the live task list, and
 
 - **Live game (`main`):** single player against five bots, multiplayer rooms for up to
   six, tricks, boost, crashes, a new mountain for every race.
-- **`a4-lengths`:** quick (3 to 4 minutes) and normal (5 to 7 minutes) mountains, with
-  scenery built around the camera. Finished and checked on its own, not merged.
+- **Two lengths:** quick (3 to 4 minutes, about 7.5 km) and normal (5 to 7 minutes, about
+  13 km), chosen in the menu or by the host. The 90-second tracks remain for tests and
+  links with `?seed=`.
+- `m1-multiplayer` and `a4-lengths` are merged and no longer needed.
 
 ## How a race ends
 
@@ -26,11 +28,12 @@ so logs of several phones can be matched. Code: `src/diagnostics/`.
 
 ## Checked
 
-- 139 tests and the build pass.
+- 145 tests and the build pass.
 - Three Chromium pages through a local relay: join by link and by code, race,
   countdown, DNF, the same results everywhere, logs, second race on a new mountain.
 - Single player with touch in portrait and landscape, up to the results.
-- Normal bots on 20 mountains: 21 of 100 were DNF.
+- With the 15 s countdown, 30 of 50 bots were DNF on quick tracks and 23 of 30 on normal
+  ones. The bots' speeds differ too much for it on long tracks, so this needs balancing.
 
 ## Not checked
 
@@ -41,9 +44,8 @@ so logs of several phones can be matched. Code: `src/diagnostics/`.
 
 ## Next
 
-1. **Track lengths:** merge `a4-lengths`, add the quick or normal choice to single
-   player and the host's lobby, raise `PROTOCOL` and `TIME_LIMIT`, test it in a
-   multiplayer race, then publish. The owner has approved publishing it once checked.
-2. **Later:** items, racers bumping into each other, outfits and snowboards, sound,
-   records, automatic quality, offline play, balancing. The ponytail review waits for
-   the owner's go-ahead.
+1. **Test on real phones,** then fix what the logs show.
+2. **Balance** the finish countdown or the bots on the longer tracks.
+3. **Later:** items, racers bumping into each other, outfits and snowboards, sound,
+   records, automatic quality, offline play. The ponytail review waits for the owner's
+   go-ahead.

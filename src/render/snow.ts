@@ -1,16 +1,21 @@
 import * as THREE from 'three';
 import type { Track } from '../contracts';
 import { clamp, makeRandom, smoothstep } from '../sim/math';
+import { obstaclesBetween } from '../sim/obstacles';
 import { KICKER_BACK, KICKER_SHOULDER, RUN_OUT, RUN_UP } from '../sim/terrain';
-import { FOG_FAR, SUN } from './atmosphere';
+import { SUN } from './atmosphere';
 import { fbm } from './noise';
+import { type Scenery, Strip, type Work } from './streaming';
 
 const ROW_STEP = 2.5;
 const ROWS_PER_CHUNK = 40;
+const SPAN = ROW_STEP * ROWS_PER_CHUNK;
 /** Further away than this, the snow is drawn with half the rows. */
 const COARSE = 160;
 /** Metres of snow covered by one tile of the detail texture. */
 const TILE = 6;
+/** Tiles after which the shader's patterns repeat: texture coordinates start again there and stay precise. */
+const PATTERN = 1000;
 /** This far beyond the edge nobody can ski any more, so the hills may differ from the physics. */
 export const WILD = 49;
 
@@ -18,8 +23,8 @@ export const WILD = 49;
 const half = [2.5, 5, 7.5, 10, 12, 13.5, 15, 16.5, 18, 20, 22.5, 25.5, 29, 34, 40, 48, 57, 66, 74, 82, 92];
 const COLUMNS = [...half.map((u) => -u).reverse(), 0, ...half];
 
-/** Shadow map baked once per course: one row of texels every 0.65 m or so. */
-const SHADE = { width: 512, length: 4096, half: 64 };
+/** Shadow map of one chunk, with a margin at both ends: one row of texels every 0.64 m. */
+const SHADE = { width: 512, length: 176, half: 64, margin: 6 };
 
 /** Height of the drawn snow. Beyond the reach of any racer, hills roll over the plain slope. */
 export function hillHeight(track: Track, x: number, d: number, beyond: number): number {
@@ -27,25 +32,22 @@ export function hillHeight(track: Track, x: number, d: number, beyond: number): 
   return track.baseHeight(x, -d) + (wild > 0 ? wild * (fbm(d / 34 + 50, x / 40 + 50, 3) * 26 - 15) : 0);
 }
 
-/** The snow. The returned function hides the parts that are lost in the haze. */
-export function addSnow(scene: THREE.Scene, track: Track): (camera: THREE.Camera) => void {
-  const material = snowMaterial(bakeShade(track));
-  const columns = COLUMNS.length;
-  const pad = 2;
-  const chunks = Math.ceil((RUN_UP + track.length + RUN_OUT) / (ROW_STEP * ROWS_PER_CHUNK));
-  const rows = chunks * ROWS_PER_CHUNK + 1;
+/** Spare rows at both ends of a chunk, for the slopes there. */
+const PAD = 2;
 
-  // Heights of the whole course first, with spare rows at both ends for the slopes there.
-  const heights = new Float32Array((rows + pad * 2) * columns);
-  const centers = new Float32Array(rows + pad * 2);
-  for (let r = 0; r < rows + pad * 2; r++) {
-    const d = -RUN_UP + (r - pad) * ROW_STEP;
-    centers[r] = track.centerX(d);
-    const wildFrom = track.halfWidth(d) + WILD;
-    COLUMNS.forEach((u, c) => {
-      heights[r * columns + c] = hillHeight(track, centers[r] + u, d, Math.abs(u) - wildFrom);
-    });
-  }
+interface Chunk {
+  mesh: THREE.Mesh;
+  near: THREE.BufferGeometry;
+  far: THREE.BufferGeometry;
+  shade: THREE.DataTexture;
+  /** Heights above the chunk's own origin, and the middle of the course, row by row. */
+  heights: Float32Array;
+  centers: Float64Array;
+}
+
+export function addSnow(scene: THREE.Scene, track: Track): Scenery {
+  const detail = detailTexture();
+  const columns = COLUMNS.length;
 
   /** Triangles between the rows; far away, every second row will do. */
   const triangles = (step: number) => {
@@ -61,20 +63,55 @@ export function addSnow(scene: THREE.Scene, track: Track): (camera: THREE.Camera
   };
   const fine = triangles(1);
   const coarse = triangles(2);
-
   const vertices = (ROWS_PER_CHUNK + 1) * columns;
-  const normal = new THREE.Vector3();
-  const chunksOfSnow: { mesh: THREE.Mesh; near: THREE.BufferGeometry; far: THREE.BufferGeometry }[] = [];
-  for (let chunk = 0; chunk < chunks; chunk++) {
-    const positions = new Float32Array(vertices * 3);
-    const normals = new Float32Array(vertices * 3);
-    const uvs = new Float32Array(vertices * 2);
-    /** Distance outside the track edge, and how deep in a hollow. */
-    const lie = new Float32Array(vertices * 2);
+
+  function make(): Chunk {
+    const near = new THREE.BufferGeometry();
+    near.setAttribute('position', new THREE.BufferAttribute(new Float32Array(vertices * 3), 3));
+    near.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(vertices * 3), 3));
+    near.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(vertices * 2), 2));
+    // Distance outside the track edge, and how deep in a hollow.
+    near.setAttribute('lie', new THREE.BufferAttribute(new Float32Array(vertices * 2), 2));
+    near.boundingSphere = new THREE.Sphere();
+    // The same vertices, joined up differently.
+    const far = new THREE.BufferGeometry();
+    for (const name in near.attributes) far.setAttribute(name, near.attributes[name]);
+    far.boundingSphere = near.boundingSphere;
+    near.setIndex(fine);
+    far.setIndex(coarse);
+    const shade = shadeTexture();
+    const mesh = new THREE.Mesh(near, snowMaterial(detail, shade));
+    mesh.userData.shapes = [near, far];
+    scene.add(mesh);
+    const rows = ROWS_PER_CHUNK + 1 + PAD * 2;
+    return { mesh, near, far, shade, heights: new Float32Array(rows * columns), centers: new Float64Array(rows) };
+  }
+
+  function* fill({ mesh, near, shade, heights, centers }: Chunk, from: number): Work {
+    const originX = track.centerX(from);
+    const originY = track.baseHeight(originX, -from);
+    mesh.position.set(originX, originY, -from);
+    for (let r = 0; r < centers.length; r++) {
+      const d = from + (r - PAD) * ROW_STEP;
+      centers[r] = track.centerX(d);
+      const wildFrom = track.halfWidth(d) + WILD;
+      for (let c = 0; c < columns; c++) {
+        const u = COLUMNS[c];
+        heights[r * columns + c] = hillHeight(track, centers[r] + u, d, Math.abs(u) - wildFrom) - originY;
+      }
+      if (r % 9 === 8) yield;
+    }
+
+    const positions = near.attributes.position.array as Float32Array;
+    const normals = near.attributes.normal.array as Float32Array;
+    const uvs = near.attributes.uv.array as Float32Array;
+    const lie = near.attributes.lie.array as Float32Array;
+    const tiles = (from + RUN_UP) / TILE;
+    const tilesBefore = Math.floor(tiles / PATTERN) * PATTERN;
     let v = 0;
     for (let i = 0; i <= ROWS_PER_CHUNK; i++) {
-      const r = chunk * ROWS_PER_CHUNK + i + pad;
-      const d = -RUN_UP + (r - pad) * ROW_STEP;
+      const r = i + PAD;
+      const d = from + i * ROW_STEP;
       const width = track.halfWidth(d);
       const shift = (centers[r + 1] - centers[r - 1]) / (2 * ROW_STEP);
       for (let c = 0; c < columns; c++, v++) {
@@ -86,39 +123,36 @@ export function addSnow(scene: THREE.Scene, track: Track): (camera: THREE.Camera
         const down = (heights[at + columns] - heights[at - columns]) / (2 * ROW_STEP) - shift * across;
         // Slope across is dy/dx; slope down the course is -dy/dz.
         normal.set(-across, 1, down).normalize().toArray(normals, v * 3);
-        positions.set([centers[r] + u, heights[at], -d], v * 3);
-        uvs.set([u / TILE, (d + RUN_UP) / TILE], v * 2);
+        positions[v * 3] = centers[r] + u - originX;
+        positions[v * 3 + 1] = heights[at];
+        positions[v * 3 + 2] = -i * ROW_STEP;
+        uvs[v * 2] = u / TILE;
+        uvs[v * 2 + 1] = (d + RUN_UP) / TILE - tilesBefore;
         const around = (heights[at - 2 * columns] + heights[at + 2 * columns]) / 2 - heights[at];
-        lie.set([Math.abs(u) - width, clamp(around * 1.1, -1, 1)], v * 2);
+        lie[v * 2] = Math.abs(u) - width;
+        lie[v * 2 + 1] = clamp(around * 1.1, -1, 1);
       }
+      if (i % 20 === 19) yield;
     }
-    const near = new THREE.BufferGeometry();
-    near.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    near.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-    near.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-    near.setAttribute('lie', new THREE.BufferAttribute(lie, 2));
-    // The same vertices, joined up differently.
-    const far = new THREE.BufferGeometry();
-    for (const name in near.attributes) far.setAttribute(name, near.attributes[name]);
-    near.setIndex(fine);
-    far.setIndex(coarse);
-    const mesh = new THREE.Mesh(near, material);
-    mesh.userData.shapes = [near, far];
-    chunksOfSnow.push({ mesh, near, far });
-    scene.add(mesh);
+    for (const name in near.attributes) near.attributes[name].needsUpdate = true;
+    near.computeBoundingSphere();
+    yield;
+    yield* bakeShade(track, from, shade);
   }
 
-  const span = ROW_STEP * ROWS_PER_CHUNK;
-  return (camera) => {
-    const d = -camera.position.z;
-    for (let i = 0; i < chunksOfSnow.length; i++) {
-      const { mesh, near, far } = chunksOfSnow[i];
-      const from = -RUN_UP + i * span;
-      mesh.visible = from < d + FOG_FAR && from + span > d - 40;
-      mesh.geometry = from > d + COARSE ? far : near;
-    }
-  };
+  return new Strip<Chunk>({
+    span: SPAN,
+    start: -RUN_UP,
+    pieces: Math.ceil((RUN_UP + track.length + RUN_OUT) / SPAN),
+    make,
+    fill,
+    show: ({ mesh, near, far }, visible, ahead) => {
+      mesh.visible = visible;
+      mesh.geometry = ahead > COARSE ? far : near;
+    },
+  });
 }
+const normal = new THREE.Vector3();
 
 /**
  * The detail tile. Red: groomed ridges running downhill. Green: soft lumps.
@@ -190,27 +224,39 @@ function detailTexture(): THREE.DataTexture {
   return texture;
 }
 
-/** Bakes soft shadows of everything that stands still into one map of the course. */
-function bakeShade(track: Track): THREE.DataTexture {
-  const { width, length, half: side } = SHADE;
-  const data = new Uint8Array(width * length).fill(255);
-  const metres = RUN_UP + track.length + RUN_OUT;
+function shadeTexture(): THREE.DataTexture {
+  const { width, length } = SHADE;
+  const texture = new THREE.DataTexture(new Uint8Array(width * length), width, length, THREE.RedFormat);
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.unpackAlignment = 1;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+/** Bakes soft shadows of everything that stands still into the map of one chunk. */
+function* bakeShade(track: Track, from: number, texture: THREE.DataTexture): Work {
+  const { width, length, half: side, margin } = SHADE;
+  const data = texture.image.data as Uint8Array;
+  data.fill(255);
+  const start = from - margin;
   const flat = Math.hypot(SUN.x, SUN.z);
   const awayX = -SUN.x / flat;
   const awayZ = -SUN.z / flat;
   const perX = width / (side * 2);
-  const perD = length / metres;
+  const perD = length / (SPAN + margin * 2);
 
   /** Darkens the ground around a point. `depth` gets the offset along and across the light. */
-  const cast = (x: number, z: number, reachOut: number, depth: (along: number, across: number) => number) => {
+  function* cast(x: number, z: number, reachOut: number, depth: (along: number, across: number) => number): Work {
     const d = -z;
     const u = x - track.centerX(d);
     const x0 = Math.max(0, Math.floor((u - reachOut + side) * perX));
     const x1 = Math.min(width - 1, Math.ceil((u + reachOut + side) * perX));
-    const y0 = Math.max(0, Math.floor((d - reachOut + RUN_UP) * perD));
-    const y1 = Math.min(length - 1, Math.ceil((d + reachOut + RUN_UP) * perD));
+    const y0 = Math.max(0, Math.floor((d - reachOut - start) * perD));
+    const y1 = Math.min(length - 1, Math.ceil((d + reachOut - start) * perD));
     for (let j = y0; j <= y1; j++) {
-      const there = -RUN_UP + (j + 0.5) / perD;
+      const there = start + (j + 0.5) / perD;
       const bend = track.centerX(there);
       for (let i = x0; i <= x1; i++) {
         const dx = (i + 0.5) / perX - side + bend - x;
@@ -218,14 +264,21 @@ function bakeShade(track: Track): THREE.DataTexture {
         const dark = depth(dx * awayX + dz * awayZ, dz * awayX - dx * awayZ);
         if (dark > 0) data[j * width + i] *= 1 - dark;
       }
+      work += x1 - x0;
+      if (work > 5000) {
+        work = 0;
+        yield;
+      }
     }
-  };
+  }
+  /** Texels since the last pause. */
+  let work = 0;
 
-  for (const o of track.obstacles) {
+  for (const o of obstaclesBetween(track, start - 12, from + SPAN + margin + 12)) {
     const tree = o.kind === 'tree';
     const long = (tree ? 5.2 : 1.7) * o.scale;
     const wide = (tree ? 1.2 : 0.95) * o.scale;
-    cast(o.x, o.z, long + 1, (along, across) => {
+    yield* cast(o.x, o.z, long + 1, (along, across) => {
       const t = along / long;
       const w = tree ? wide * (1 - clamp(t, 0, 1) * 0.85) : wide * Math.sqrt(Math.max(0, 1 - Math.max(0, t) ** 2));
       const body = t > -0.1 && t < 1 ? smoothstep(w + 0.3, w - 0.45, Math.abs(across)) * smoothstep(-0.1, 0.05, t) : 0;
@@ -234,9 +287,10 @@ function bakeShade(track: Track): THREE.DataTexture {
     });
   }
   for (const k of track.kickers) {
+    if (k.d < start - k.length - 7 || k.d > from + SPAN + margin + k.length + 7) continue;
     // Lower than the edge of the deck means in its shadow, as long as the light allows.
     const rise = SUN.y / flat;
-    cast(k.x, k.z, k.length + 7, (along, across) => {
+    yield* cast(k.x, k.z, k.length + 7, (along, across) => {
       const px = along * awayX - across * awayZ;
       const pz = along * awayZ + across * awayX;
       let dark = 0;
@@ -257,27 +311,20 @@ function bakeShade(track: Track): THREE.DataTexture {
   // The map's borders are repeated outwards, so they must be in the sun.
   for (let j = 0; j < length; j++) data[j * width] = data[(j + 1) * width - 1] = 255;
 
-  const texture = new THREE.DataTexture(data, width, length, THREE.RedFormat);
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  texture.unpackAlignment = 1;
-  texture.anisotropy = 4;
   texture.needsUpdate = true;
-  texture.userData.scale = [TILE / (side * 2), TILE / metres];
-  return texture;
 }
 
-function snowMaterial(shade: THREE.DataTexture) {
+function snowMaterial(detail: THREE.DataTexture, shade: THREE.DataTexture) {
   // As a property of the material, the shade map is freed together with it.
-  const material = Object.assign(new THREE.MeshLambertMaterial({ map: detailTexture() }), { shadeMap: shade });
-  const scale = shade.userData.scale as [number, number];
+  const material = Object.assign(new THREE.MeshLambertMaterial({ map: detail }), { shadeMap: shade });
+  const { half, margin } = SHADE;
+  const whole = SPAN + margin * 2;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.shadeMap = { value: shade };
     shader.vertexShader = shader.vertexShader
       .replace('void main() {', 'attribute vec2 lie;\nvarying vec2 vLie;\nvarying vec2 vShadeUv;\nvoid main() {\n  vLie = lie;')
       .replace('#include <uv_vertex>', `#include <uv_vertex>
-  vShadeUv = vec2(uv.x * ${scale[0].toFixed(6)} + 0.5, uv.y * ${scale[1].toFixed(8)});`);
+  vShadeUv = vec2(uv.x * ${(TILE / (half * 2)).toFixed(6)} + 0.5, (${margin.toFixed(1)} - position.z) / ${whole.toFixed(1)});`);
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', 'uniform sampler2D shadeMap;\nvarying vec2 vLie;\nvarying vec2 vShadeUv;\nvoid main() {')
       .replace('#include <map_fragment>', /* glsl */ `

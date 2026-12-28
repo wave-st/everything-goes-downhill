@@ -11,8 +11,15 @@ import { Shadows } from './shadows';
 import { OUTFITS } from './skierModel';
 import { buildWorld } from './world';
 
+/**
+ * Graphics chips count in small numbers, and shake skiers who are kilometres from
+ * the origin. So the whole scene is moved back in steps of this many metres.
+ */
+const ORIGIN_STEP = 256;
+
 /** What a view part may use to draw. Whatever it adds to the scene, it removes in `dispose`. */
 export interface Stage {
+  /** Moved as a whole now and then: positions in it are those of the track, but `matrixWorld` is not. */
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
   /** One for every racer, by id. */
@@ -25,7 +32,7 @@ export class RaceView implements Stage {
   readonly scene = new THREE.Scene();
   readonly characters: readonly Character[];
 
-  private readonly moveSky: (camera: THREE.Camera) => void;
+  private readonly moveWorld: (camera: THREE.Camera) => void;
   private readonly chase: ChaseCamera;
   readonly effects: Effects;
   private readonly shadows: Shadows;
@@ -36,8 +43,9 @@ export class RaceView implements Stage {
   private drawn!: RaceContext;
 
   constructor(readonly track: Track, racerCount: number, parts: readonly ((stage: Stage) => RaceViewPart)[]) {
-    this.moveSky = buildWorld(this.scene, track);
+    this.moveWorld = buildWorld(this.scene, track);
     this.chase = new ChaseCamera(track);
+    this.scene.add(this.chase.camera);
     this.characters = Array.from({ length: racerCount }, (_, i) => new Character(OUTFITS[i % OUTFITS.length]));
     for (const character of this.characters) this.scene.add(character.root);
     this.shadows = new Shadows(this.scene, track, racerCount);
@@ -85,7 +93,9 @@ export class RaceView implements Stage {
     const { sim, crashed } = racers[localId];
     this.chase.update(pose, sim, dt, crashed);
     this.effects.update(pose, sim, this.camera, dt, !crashed);
-    this.moveSky(this.camera);
+    this.moveWorld(this.camera);
+    const { x, y, z } = this.camera.position;
+    this.scene.position.set(x, y, z).divideScalar(-ORIGIN_STEP).round().multiplyScalar(ORIGIN_STEP);
     for (const part of this.parts) part.frame(this.drawn, dt);
   }
 

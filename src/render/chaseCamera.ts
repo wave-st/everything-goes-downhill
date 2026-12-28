@@ -16,6 +16,7 @@ const LONGEST_GLIDE = 25;
 export class ChaseCamera {
   readonly camera = new THREE.PerspectiveCamera(T.camFov, 1, 0.3, 1000);
 
+  private readonly turn = new THREE.Matrix4();
   private dirX = 0;
   private dirZ = -1;
   /** Smoothed climb per metre of the travel direction. */
@@ -167,7 +168,8 @@ export class ChaseCamera {
       pose.z + this.dirZ * look,
     );
     camera.up.set(-this.dirZ * pose.steer * 0.045, 1, this.dirX * pose.steer * 0.045);
-    camera.lookAt(this.target);
+    // Not camera.lookAt: that reckons with where the scene has been moved to.
+    camera.quaternion.setFromRotationMatrix(this.turn.lookAt(camera.position, this.target, camera.up));
     camera.fov = T.camFov + portrait * 24 + this.fast * T.camFovSpeed;
     camera.updateProjectionMatrix();
   }

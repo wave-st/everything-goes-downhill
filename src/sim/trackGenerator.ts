@@ -1,4 +1,4 @@
-import type { Kicker, Obstacle, Track } from '../contracts';
+import type { Kicker, Obstacle, Track, TrackLength } from '../contracts';
 import { clamp, lerp, makeRandom, smoothstep } from './math';
 import { makeObstacle } from './obstacles';
 import { RUN_OUT, RUN_UP, kickerHeights, makeKicker, surfaceNormal } from './terrain';
@@ -20,8 +20,17 @@ export interface Section {
   to: number;
 }
 
+/** A stretch with a character of its own, which starts calm and ends with a big jump. */
+export interface Chapter {
+  character: Character;
+  from: number;
+  to: number;
+}
+
 export interface GeneratedTrack extends Track {
+  /** Of the first chapter. */
   readonly character: Character;
+  readonly chapters: readonly Chapter[];
   readonly sections: readonly Section[];
   /** Brinks of the natural ledges. */
   readonly drops: readonly number[];
@@ -30,6 +39,8 @@ export interface GeneratedTrack extends Track {
 /** Seconds of flight are this much gravity: see `airGravity` in tuning.ts. */
 const FLIGHT_GRAVITY = 16.3;
 const FULL_JUMP = 8.5;
+/** Only the last jump of all is higher (m). */
+const MIDWAY_HIGHEST = 3.9;
 /** Clear snow before a ramp. */
 const APPROACH = 35;
 const DROP_LENGTH = 16;
@@ -40,6 +51,12 @@ const BOX_SPACING = 410;
 /** Between any two obstacles there is this much room for a racer. */
 const WAY_THROUGH = 1.7;
 const BOX_ROW = [-8, -4, 0, 4, 8];
+
+/** Metres before the last stretch, and chapters, for each length. Without one: about 90 seconds. */
+const LENGTHS: Record<TrackLength, { goal: number; chapters: number }> = {
+  quick: { goal: 7300, chapters: 3 }, // 3 to 4 minutes
+  normal: { goal: 12700, chapters: 5 }, // 5 to 7 minutes
+};
 
 type Mix = Partial<Record<SectionKind, number>>;
 interface Style {
@@ -127,11 +144,30 @@ interface Plan {
   length: number;
 }
 
-function planTrack(random: () => number, style: Style): Plan {
+/** Every character comes once before one is repeated. */
+function planChapters(first: Character, count: number, goal: number, random: () => number): Chapter[] {
+  const rest = (Object.keys(STYLES) as Character[]).filter((c) => c !== first);
+  for (let i = rest.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [rest[i], rest[j]] = [rest[j], rest[i]];
+  }
+  const all = [first, ...rest];
+  return Array.from({ length: count }, (_, i) => (
+    { character: all[i % all.length], from: (goal * i) / count, to: (goal * (i + 1)) / count }
+  ));
+}
+
+const chapterAt = (chapters: readonly Chapter[], d: number) => {
+  let i = 0;
+  while (i < chapters.length - 1 && d >= chapters[i + 1].from) i++;
+  return i;
+};
+
+/** `chapters` get their final borders here, where one section ends and the next begins. */
+function planTrack(random: () => number, chapters: Chapter[], goal: number): Plan {
   const plan: Plan = {
     sections: [], swings: [], rollers: [], drops: [], kickers: [], rows: [], boxes: [], length: 0,
   };
-  const goal = 2720 + random() * 240;
   const between = (a: number, b: number) => a + random() * (b - a);
   let d = 0;
   let heading = 0;
@@ -142,7 +178,9 @@ function planTrack(random: () => number, style: Style): Plan {
   let clearFrom = 0;
   let lastTurn = 0;
   let before: SectionKind = 'start';
-  const used: Mix = {};
+  let used: Mix = {};
+  let chapter = 0;
+  let style = STYLES[chapters[0].character];
 
   const add = (kind: SectionKind, length: number) => {
     plan.sections.push({ kind, from: d, to: d + length });
@@ -204,7 +242,7 @@ function planTrack(random: () => number, style: Style): Plan {
       add('rollers', 15 + wave * count + 30);
     },
     kicker(hard) {
-      const height = lerp(1.8, 3.5, hard) + between(-0.2, 0.3);
+      const height = Math.min(MIDWAY_HIGHEST, lerp(1.8, 3.5, hard) + between(-0.2, 0.3));
       const k = kicker(liftOff(60 + between(0, 15)), between(-3, 3), height, 7 + height * 2.35, between(4.2, 5.5));
       add('kicker', k.d - d + flightRange(k, NORMAL, false) + 15);
     },
@@ -267,8 +305,23 @@ function planTrack(random: () => number, style: Style): Plan {
   }
 
   // Every section is at least 65 m, so this ends long before the limit.
-  for (let i = 0; i < 80 && d < goal - 330; i++) {
-    const hard = clamp((d - 150) / (goal - 450), 0, 1);
+  for (let i = 0; i < goal / 35 && d < goal - 330; i++) {
+    const { from, to } = chapters[chapter];
+    if (chapter < chapters.length - 1 && d > to - 250) {
+      // The end of a chapter: a big jump, and then something different, starting gently again.
+      if (d - lastBox > BOX_SPACING - 160) build.rest!(1);
+      if (isOneOf(JUMPS, before)) build.bend!(0.5);
+      build.kicker!(1.1);
+      chapters[chapter].to = chapters[++chapter].from = d;
+      style = STYLES[chapters[chapter].character];
+      used = {};
+      build.bend!(0);
+      continue;
+    }
+    // Every chapter is a little wilder than the one before.
+    const share = (chapter + 1) / chapters.length;
+    const calm = chapter === 0 ? 0 : 0.35 * share;
+    const hard = lerp(calm, 0.6 + 0.4 * share, clamp((d - from - 150) / (to - from - 450), 0, 1));
     if (d - lastBox > BOX_SPACING - 90) {
       build.rest!(hard);
       continue;
@@ -298,6 +351,7 @@ function planTrack(random: () => number, style: Style): Plan {
   const last = kicker(d + 75, 0, height, height * 3.8, 6.5);
   plan.length = Math.round(last.d + flightRange(last, FAST, true) + 12);
   add('finish', plan.length - d);
+  chapters[chapter].to = plan.length;
   return plan;
 }
 
@@ -326,7 +380,7 @@ const STEEPNESS: Partial<Record<SectionKind, number>> = {
   start: 0.33, kicker: 0.37, double: 0.37, pair: 0.37, drop: 0.32, narrows: 0.34, trees: 0.33, rest: 0.34, finish: 0.38,
 };
 
-function sampleTables(plan: Plan, style: Style) {
+function sampleTables(plan: Plan, chapters: readonly Chapter[]) {
   const n = Math.ceil((BEFORE + plan.length + AFTER) / STEP) + 1;
   const table = new Float64Array(n * COLUMNS);
   const width = new Float64Array(n).fill(16);
@@ -336,7 +390,9 @@ function sampleTables(plan: Plan, style: Style) {
 
   width.fill(14.5, 0, at(0));
   for (const s of plan.sections) {
-    const share = (s.from + s.to) / 2 / plan.length;
+    const middle = (s.from + s.to) / 2;
+    const share = middle / plan.length;
+    const style = STYLES[chapters[chapterAt(chapters, middle)].character];
     const wide = {
       start: 14.5, finish: 16, trees: 17, narrows: 5.8, pair: 14, rest: 13,
     }[s.kind as string] ?? style.halfWidth;
@@ -345,7 +401,9 @@ function sampleTables(plan: Plan, style: Style) {
   }
   let now = 0;
   for (const s of plan.swings) {
-    for (let i = at(s.from); i < n; i++) heading[i] = lerp(now, s.heading, smoothstep(s.from, s.to, i * STEP - BEFORE));
+    const end = Math.min(n, at(s.to) + 1);
+    for (let i = at(s.from); i < end; i++) heading[i] = lerp(now, s.heading, smoothstep(s.from, s.to, i * STEP - BEFORE));
+    heading.fill(lerp(now, s.heading, 1), end);
     now = s.heading;
   }
 
@@ -386,12 +444,17 @@ export function characterOf(seed: number): Character {
   return all[(((seed | 0) % all.length) + all.length) % all.length];
 }
 
-export function generateTrack(seed: number): GeneratedTrack {
+export function generateTrack(seed: number, size?: TrackLength): GeneratedTrack {
   const character = characterOf(seed);
-  const style = STYLES[character];
   // Separate streams, so that adding a tree does not change the course.
-  const plan = planTrack(makeRandom(Math.imul(seed, 0x9e3779b1) ^ 0x51), style);
-  const { table, last } = sampleTables(plan, style);
+  const random = makeRandom(Math.imul(seed, 0x9e3779b1) ^ 0x51);
+  const spread = random();
+  const goal = size ? LENGTHS[size].goal * (0.97 + spread * 0.06) : 2720 + spread * 240;
+  const chapters = planChapters(
+    character, size ? LENGTHS[size].chapters : 1, goal, makeRandom(Math.imul(seed, 0x27d4eb2f) ^ 0x3c),
+  );
+  const plan = planTrack(random, chapters, goal);
+  const { table, last } = sampleTables(plan, chapters);
   const { length } = plan;
 
   // Reading the tables: cubic B-splines, smooth in slope and in curvature.
@@ -440,11 +503,12 @@ export function generateTrack(seed: number): GeneratedTrack {
   return {
     seed,
     character,
+    chapters,
     length,
     sections: plan.sections,
     drops: plan.drops.map((drop) => drop.d),
     kickers,
-    obstacles: placeObstacles(seed, plan, style, shape),
+    obstacles: placeObstacles(seed, plan, chapters, shape),
     itemBoxes,
     centerX,
     halfWidth,
@@ -468,9 +532,21 @@ export function isSeenComing(track: Pick<Track, 'centerX' | 'baseHeight'>, x: nu
   return true;
 }
 
-function placeObstacles(seed: number, plan: Plan, style: Style, shape: Shape): Obstacle[] {
+function placeObstacles(seed: number, plan: Plan, chapters: readonly Chapter[], shape: Shape): Obstacle[] {
   const { centerX, halfWidth, baseHeight, kickers, length } = shape;
   const obstacles: Obstacle[] = [];
+  /** The same, filed by distance, to find neighbours quickly. */
+  const filed = new Map<number, Obstacle[]>();
+  /** Two that nearly touch are a pocket in which a slow racer gets stuck. */
+  const nearlyTouches = (o: Obstacle) => {
+    const stretch = Math.floor(o.z / 20);
+    for (let i = stretch - 1; i <= stretch + 1; i++) {
+      for (const other of filed.get(i) ?? []) {
+        if (Math.hypot(other.x - o.x, other.z - o.z) < other.radius + o.radius + WAY_THROUGH) return true;
+      }
+    }
+    return false;
+  };
   /** Puts an obstacle down if that is fair to racers. On the piste the rules are stricter. */
   const add = (kind: Obstacle['kind'], d: number, u: number, scale: number, turn: number) => {
     const x = centerX(d) + u;
@@ -482,9 +558,11 @@ function placeObstacles(seed: number, plan: Plan, style: Style, shape: Shape): O
       if (!isSeenComing(shape, x, -d)) return;
     }
     const added = makeObstacle(kind, x, baseHeight(x, -d), -d, scale, turn);
-    // Two that nearly touch are a pocket in which a slow racer gets stuck.
-    if (obstacles.some((o) => Math.hypot(o.x - x, o.z + d) < o.radius + added.radius + WAY_THROUGH)) return;
+    if (nearlyTouches(added)) return;
     obstacles.push(added);
+    const list = filed.get(Math.floor(added.z / 20));
+    if (list) list.push(added);
+    else filed.set(Math.floor(added.z / 20), [added]);
   };
 
   // On the course: trees with a gap to aim for, then rocks along the edges.
@@ -508,6 +586,7 @@ function placeObstacles(seed: number, plan: Plan, style: Style, shape: Shape): O
   const scenery = makeRandom(Math.imul(seed, 0xc2b2ae35) ^ 0x07);
   for (let from = -RUN_UP; from < length + RUN_OUT; from += 5) {
     const tight = bare.some((s) => from > s.from && from < s.to);
+    const style = STYLES[chapters[chapterAt(chapters, from)].character];
     for (const side of [-1, 1]) {
       const [chance, along, across, scale, turn] = [scenery(), scenery(), scenery(), scenery(), scenery()];
       if (chance > (tight ? 0.45 : style.trees)) continue;

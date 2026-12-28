@@ -3,6 +3,7 @@ import { log } from '../diagnostics/log';
 import { COUNTDOWN } from '../race/flow';
 import type { App } from '../ui/app';
 import { button, isShown, messageScreen, showScreen } from '../ui/dom';
+import { loadLength } from '../ui/lengthChoice';
 import { Lobby, joinScreen } from '../ui/lobby';
 import { Results, watchRace } from '../ui/raceScreen';
 import { relayCounts } from './connection';
@@ -84,7 +85,7 @@ async function enter(app: App, code: string, hostKey: string | null) {
       room?.rename(name);
       return name;
     },
-    start: () => room?.start(),
+    start: () => room?.start(loadLength()),
     leave,
   });
   showScreen(lobby.node);
@@ -183,6 +184,7 @@ async function enter(app: App, code: string, hostKey: string | null) {
     const localId = players.findIndex((p) => p.id === mesh!.selfId);
     const setup: RaceSetup = {
       seed: plan.seed,
+      length: plan.length,
       localId,
       racers: players.map((p, i) => ({ name: p.name, kind: 'ski', hat: 'none', control: i === localId ? 'local' : 'remote' })),
     };

@@ -2,15 +2,14 @@ import type { RaceSetup } from '../contracts';
 import { log } from '../diagnostics/log';
 import { COUNTDOWN } from '../race/flow';
 import { botName } from '../sim/bots';
-import { FIRST_SLOPE_SEED } from '../sim/track';
 import { button, el, isShown, logsButton, messageScreen, nameField, showScreen } from './dom';
 import type { Game } from './game';
+import { lengthChoice, loadLength } from './lengthChoice';
 import { cleanName, loadName, saveName } from './playerName';
 import { Results, watchRace } from './raceScreen';
 
 const BOTS = 5;
 const MAX_SEED = 0x7fffffff;
-const PLAYED_STORAGE = 'downhill-played';
 
 /** What the multiplayer screens need from the menu. */
 export interface App {
@@ -56,6 +55,7 @@ export function openApp(game: Game) {
       el('h1', {}, 'Everything Goes Downhill'),
       el('div', { className: 'card' },
         nameField(app.name, (name) => app.rename(name)),
+        lengthChoice(),
         button('Single player', solo, 'primary'),
         button('Multiplayer', () => multiplayer(null)),
         el('div', { className: 'row' }, el('a', { href: 'net-test.html', className: 'button plain' }, 'Connection test'), logsButton()))));
@@ -69,9 +69,10 @@ export function openApp(game: Game) {
   }
 
   const newSetup = (): RaceSetup => {
-    const seed = hasPlayed() ? 1 + Math.floor(Math.random() * MAX_SEED) : FIRST_SLOPE_SEED;
+    const seed = 1 + Math.floor(Math.random() * MAX_SEED);
     return {
       seed,
+      length: loadLength(),
       localId: 0,
       racers: Array.from({ length: BOTS + 1 }, (_, i) => ({
         name: i === 0 ? app.name : botName(seed, i), kind: 'ski', hat: 'none', control: i === 0 ? 'local' : 'bot',
@@ -87,9 +88,9 @@ export function openApp(game: Game) {
 
   function solo() {
     setup.racers[0].name = app.name;
+    setup.length = loadLength();
     isSolo = true;
     stopWatching();
-    rememberPlaying();
     app.onPause = pause;
     showScreen(null);
     game.startRace(setup, { countdown: COUNTDOWN, managed: true });
@@ -138,21 +139,4 @@ export function openApp(game: Game) {
   menu();
   const code = new URLSearchParams(location.hash.slice(1)).get('room');
   if (code) void multiplayer(code);
-}
-
-/** The first race on a device is on the hand-made slope. */
-function hasPlayed() {
-  try {
-    return localStorage.getItem(PLAYED_STORAGE) !== null;
-  } catch {
-    return true;
-  }
-}
-
-function rememberPlaying() {
-  try {
-    localStorage.setItem(PLAYED_STORAGE, '1');
-  } catch {
-    // Then every visit starts on a random mountain.
-  }
 }

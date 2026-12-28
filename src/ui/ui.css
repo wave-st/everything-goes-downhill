@@ -26,6 +26,9 @@
 .card > .button { flex: none; }
 .button.primary { background: var(--coral); box-shadow: 0 5px 0 #b93017; font-size: 23px; min-height: 64px; }
 .button.plain { background: none; color: var(--navy); box-shadow: none; min-height: 48px; font-size: 17px; }
+.choice { display: grid; place-items: center; min-height: 50px; padding: 4px; font-size: 17px; line-height: 1.1; background: #22315c14; color: var(--navy); box-shadow: none; }
+.choice small { font-size: 13px; font-weight: 700; }
+.choice[aria-pressed=true] { background: var(--sunny); box-shadow: inset 0 0 0 3px var(--navy); }
 a.button { display: grid; place-items: center; text-align: center; }
 .row > .plain { padding: 8px 4px; font-size: 16px; }
 .button:active { transform: translateY(4px); box-shadow: none; }

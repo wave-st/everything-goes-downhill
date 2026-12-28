@@ -38,6 +38,16 @@ function bucketsOf(track: Track) {
   return buckets;
 }
 
+/** All obstacles from one distance down the course to another. */
+export function obstaclesBetween(track: Track, from: number, to: number): Obstacle[] {
+  const buckets = bucketsOf(track);
+  const found: Obstacle[] = [];
+  for (let k = Math.floor(from / BUCKET); k <= Math.floor(to / BUCKET); k++) {
+    for (const o of buckets.get(k) ?? []) if (-o.z >= from && -o.z < to) found.push(o);
+  }
+  return found;
+}
+
 /** Returns the obstacle that a skier at this point is touching, if any. */
 export function hitObstacle(track: Track, x: number, y: number, z: number, skierRadius: number): Obstacle | null {
   const buckets = bucketsOf(track);

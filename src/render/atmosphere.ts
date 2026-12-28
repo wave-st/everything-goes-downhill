@@ -70,15 +70,19 @@ Object.assign(THREE.ShaderChunk, {
 
 export function addLight(scene: THREE.Scene) {
   scene.fog = new THREE.Fog(PALETTE.hazeCool, FOG_NEAR, FOG_FAR);
-  scene.add(new THREE.HemisphereLight(PALETTE.skyLight, PALETTE.bounce, 1.9));
+  const sky = new THREE.HemisphereLight(PALETTE.skyLight, PALETTE.bounce, 1.9);
   const sun = new THREE.DirectionalLight(PALETTE.sun, 3.9);
   sun.position.copy(SUN);
-  scene.add(sun);
   // Players see everything from its shaded side. This light from behind the
   // camera brightens what stands up, and hardly touches the slope itself.
   const fill = new THREE.DirectionalLight(PALETTE.fill, 1.5);
   fill.position.set(0.25, 0.3, 1);
-  scene.add(fill);
+  // Where a light is only gives its direction, so lights stay behind when RaceView moves the scene.
+  for (const light of [sky, sun, fill]) {
+    scene.add(light);
+    light.updateMatrixWorld();
+    light.matrixWorldAutoUpdate = false;
+  }
 }
 
 /** The same haze as the shader's, for baked colours. Colours here are screen colours. */

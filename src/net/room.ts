@@ -5,6 +5,7 @@ import { tag } from './mesh';
 import {
   MAX_PLAYERS, MAX_SEED, PROTOCOL, readMessage, type Message, type Player, type RaceMessage, type RacePlan,
 } from './messages';
+import type { TrackLength } from '../contracts';
 import type { Transport } from './transport';
 
 /** The host repeats the room's state this often, so that nobody is left behind. */
@@ -20,7 +21,7 @@ const LEAD_MS = 500;
 const HOST_GRACE_MS = 15_000;
 
 /** No race takes longer than this. */
-const LONG_AGO_MS = 600_000;
+const LONG_AGO_MS = 1_000_000;
 /** Only a page younger than this can turn out to be a copy of the host's. */
 const NEW_PAGE_MS = 60_000;
 
@@ -152,11 +153,12 @@ export class Room {
   }
 
   /** Only the host can. Everyone who is in takes part. */
-  start() {
+  start(length: TrackLength = 'quick') {
     if (this.closed || !this.isHost || this.race) return;
     this.race = {
       id: Math.floor(this.random() * 0xffffffff),
       seed: 1 + Math.floor(this.random() * MAX_SEED),
+      length,
       players: this.members.map((m) => ({ ...m })),
       at: null,
     };
@@ -285,7 +287,7 @@ export class Room {
   // ---------------------------------------------------------------- starting a race
 
   private plan(plan: RacePlan) {
-    log('race planned', { race: plan.id, seed: plan.seed, players: plan.players.map((p) => tag(p.id)).join(',') });
+    log('race planned', { race: plan.id, seed: plan.seed, length: plan.length, players: plan.players.map((p) => tag(p.id)).join(',') });
     this.planned = plan;
     this.goAt = null;
     this.options.events.onRace(plan);

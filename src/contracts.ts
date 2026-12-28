@@ -46,7 +46,7 @@ export interface RacerActions {
   giveItem(id: RacerId, item: ItemId | null): void;
 }
 
-/** A track is a pure function of its seed. */
+/** A track is a pure function of its seed and `TrackLength`. */
 export interface Track {
   readonly seed: number;
   readonly length: number; // finish line distance
@@ -106,9 +106,13 @@ export interface RaceViewPart {
 /** Supplies input for a racer: fingers, a bot, or nothing. Also asked during the countdown. */
 export type Driver = (ctx: RaceContext, id: RacerId, dt: number) => Readonly<RawInput>;
 
+/** How long it takes to come down: 3 to 4 minutes, or 5 to 7. */
+export type TrackLength = 'quick' | 'normal';
+
 /** What the menu hands over to start a race. */
 export interface RaceSetup {
   seed: number;
+  length?: TrackLength; // without one: about 90 seconds
   localId: RacerId;
   racers: { name: string; kind: RiderKind; hat: string; control: RacerView['control'] }[];
 }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { GameEvent, RaceSetup } from './contracts';
+import type { GameEvent, RaceSetup, TrackLength } from './contracts';
 import { openDebugPanel } from './debugPanel';
 import { FrameWatch, log } from './diagnostics/log';
 import { startLogging } from './diagnostics/share';
@@ -16,6 +16,7 @@ import { FIRST_SLOPE_SEED, createTrack } from './sim/track';
 import { COMBO, Tricks, trickPoints } from './sim/tricks';
 import { openApp } from './ui/app';
 import type { Game, RaceRules } from './ui/game';
+import { formatTime } from './ui/raceScreen';
 
 const MAX_PIXEL_RATIO = 2;
 const MIN_PIXEL_RATIO = 1;
@@ -39,6 +40,7 @@ const botLevel = (['easy', 'normal', 'hard'] as BotLevel[]).find((l) => l === pa
 
 let setup: RaceSetup;
 let view: RaceView | null = null;
+let builtLength: TrackLength | undefined;
 let race: Race | null = null;
 let flow: RaceFlow | null = null;
 let rules: RaceRules = {};
@@ -64,14 +66,15 @@ function startRace(next: RaceSetup, nextRules: RaceRules = {}) {
   rules = nextRules;
   document.body.classList.toggle('managed', !!rules.managed);
   document.body.classList.toggle('no-restart', !!rules.noRestart);
-  if (!view || view.track.seed !== setup.seed || view.characters.length !== setup.racers.length) {
+  if (!view || view.track.seed !== setup.seed || builtLength !== setup.length || view.characters.length !== setup.racers.length) {
     view?.dispose();
-    view = new RaceView(createTrack(setup.seed), setup.racers.length, viewParts);
+    builtLength = setup.length;
+    view = new RaceView(createTrack(setup.seed, setup.length), setup.racers.length, viewParts);
     resize();
   }
   restart();
   const racers = setup.racers.map((r) => r.control).join(',');
-  log('race built', { seed: setup.seed, me: setup.localId, racers, tookMs: Math.round(performance.now() - began) });
+  log('race built', { seed: setup.seed, length: setup.length, me: setup.localId, racers, tookMs: Math.round(performance.now() - began) });
 }
 
 /** The restart button and key. */
@@ -137,7 +140,7 @@ function announce(e: GameEvent) {
     const word = words[Math.floor(Math.random() * words.length)];
     hud.say(word, false, race?.system(Tricks)?.atStake(e.racer) ? 'No boost' : '');
   } else if (e.type === 'finish' && restartIn === null) {
-    hud.say(`Down in ${e.time.toFixed(1)}s!`, true);
+    hud.say(`${formatTime(e.time)}!`, true);
     if (!rules.managed) restartIn = 2.5;
   } else if (e.type === 'respawn') {
     hud.hush();
@@ -219,12 +222,13 @@ function frame(now: number) {
   drawn?.();
 }
 
-/** One local skier. `?racers=6` adds bots and `?seed=7` picks another track, for testing. */
+/** One local skier. `?racers=6` adds bots, `?seed=7` and `?length=quick` or `normal` pick another track, for testing. */
 function defaultSetup(): RaceSetup {
   const count = clamp(Math.floor(Number(params.get('racers'))) || 1, 1, 6);
   const seed = Math.trunc(Number(params.get('seed'))) || FIRST_SLOPE_SEED;
   return {
     seed,
+    length: (['quick', 'normal'] as TrackLength[]).find((l) => l === params.get('length')),
     localId: 0,
     racers: Array.from({ length: count }, (_, i) => ({
       name: i === 0 ? 'You' : botName(seed, i), kind: 'ski', hat: 'none', control: i === 0 ? 'local' : 'bot',

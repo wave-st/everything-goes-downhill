@@ -17,6 +17,7 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 | A2 Crashes and ragdolls | review | F1 | merged |
 | A3 Racers bumping into each other | todo | F1 | |
 | A4 Track generator | review | F1 | merged |
+| A4b Track lengths | review | A4 | merged |
 | A5 Bots | review | F1 | merged |
 | A6 Items | todo | F1 | |
 | A7 Race flow and results | doing | F1 | first small version in M1 |
@@ -238,6 +239,24 @@ rock at 9 m/s or more (`CRASH_BUMP`). Protected and finished racers don't crash 
 - For A3 or Z1: someone who comes to a stop exactly uphill of a rock slides around it
   only slowly, up to 9 s. That is in `skier.ts` and rare.
 - Not checked: how fun the tracks are, and loading time, on a real phone.
+
+### A4b Track lengths
+**Owns:** `src/sim/trackGenerator.ts`, `src/render/streaming.ts`, `world.ts`, `snow.ts` and `props.ts` next to it, and their tests
+
+- [x] `createTrack(seed, length?)` with `quick` (3 to 4 minutes) and `normal` (5 to 7);
+      without a length the tracks of about 90 s, unchanged
+- [x] Longer tracks in chapters, each with its own character and a big jump at its end
+- [x] Scenery made and reused around the camera, so memory does not grow with length
+- [x] No shaking far from the start, no holes after a restart
+- [x] Tests for both lengths, with bots, crashes and tricks
+- [ ] Choice of length in the menu and lobby (after M1)
+
+**Notes:**
+- `?length=quick` or `?length=normal` works next to `?seed=`. This `normal` is a track
+  length and has nothing to do with the bots' level of the same name.
+- Quick tracks are about 7.4 km in 3 chapters, normal ones 12.8 km in 5.
+- One small piece of scenery is made per frame, 110 m before it can be seen.
+- Not checked: smoothness, loading time and how fun it stays on a real phone.
 
 ### A5 Bots
 **Owns:** `src/sim/bots.ts`, `tests/bots.test.ts`
