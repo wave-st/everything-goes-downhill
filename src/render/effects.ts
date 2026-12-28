@@ -38,12 +38,19 @@ export class Effects {
   constructor(scene: THREE.Scene, private readonly track: Track) {
     // A puff of snow: sunlit on top, blue underneath, so that it shows against white.
     const puff = canvasTexture(64, 64, (ctx) => {
-      const g = ctx.createRadialGradient(28, 24, 0, 32, 32, 31);
-      g.addColorStop(0, 'rgba(255,255,255,1)');
-      g.addColorStop(0.45, 'rgba(240,247,255,0.85)');
-      g.addColorStop(0.75, 'rgba(188,214,248,0.45)');
-      g.addColorStop(1, 'rgba(160,195,242,0)');
-      ctx.fillStyle = g;
+      const tone = ctx.createLinearGradient(0, 8, 0, 58);
+      tone.addColorStop(0, '#ffffff');
+      tone.addColorStop(0.45, '#eaf3ff');
+      tone.addColorStop(1, '#a9c8f4');
+      ctx.fillStyle = tone;
+      ctx.fillRect(0, 0, 64, 64);
+      // Cut to a soft round shape.
+      const shape = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      shape.addColorStop(0, 'rgba(0,0,0,1)');
+      shape.addColorStop(0.5, 'rgba(0,0,0,0.8)');
+      shape.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalCompositeOperation = 'destination-in';
+      ctx.fillStyle = shape;
       ctx.fillRect(0, 0, 64, 64);
     });
     const spray = new THREE.BufferGeometry();
@@ -72,9 +79,9 @@ export class Effects {
       const g = ctx.createLinearGradient(0, 0, 64, 0);
       g.addColorStop(0, 'rgba(255,255,255,0)');
       g.addColorStop(0.14, 'rgba(255,255,255,0.75)');
-      g.addColorStop(0.24, 'rgba(120,164,226,0.7)');
-      g.addColorStop(0.5, 'rgba(132,176,234,0.62)');
-      g.addColorStop(0.74, 'rgba(160,198,244,0.55)');
+      g.addColorStop(0.24, 'rgba(134,174,230,0.55)');
+      g.addColorStop(0.5, 'rgba(150,188,238,0.5)');
+      g.addColorStop(0.74, 'rgba(178,208,246,0.45)');
       g.addColorStop(0.86, 'rgba(255,255,255,0.75)');
       g.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = g;
@@ -271,9 +278,9 @@ void main() {
     const cos = Math.cos(pose.yaw);
     const sin = Math.sin(pose.yaw);
     // Skis that slide sideways scrape a broader track.
-    const wide = 0.15 + 0.3 * Math.min(1, Math.abs(slip) * 1.3);
+    const wide = 0.115 + 0.24 * Math.min(1, Math.abs(slip) * 1.3);
     for (let v = 0; v < 4; v++) {
-      const across = ((v < 2 ? -0.21 : 0.21) + (v % 2 ? wide : -wide)) * width;
+      const across = (v < 2 ? -0.21 : 0.21) + (v % 2 ? wide : -wide) * width;
       const x = pose.x + cos * across;
       const z = pose.z + sin * across;
       const k = point * 12 + v * 3;

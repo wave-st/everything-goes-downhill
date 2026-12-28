@@ -6,6 +6,8 @@ type Drawn = THREE.Object3D & Partial<Pick<THREE.Mesh, 'geometry' | 'material'>>
 export function disposeTree(root: THREE.Object3D) {
   root.traverse((o: Drawn) => {
     o.geometry?.dispose();
+    // Shapes that a mesh switches between with distance.
+    for (const shape of (o.userData.shapes ?? []) as THREE.BufferGeometry[]) shape.dispose();
     if (o instanceof THREE.InstancedMesh) o.dispose();
     if (o instanceof THREE.SkinnedMesh) o.skeleton.dispose();
     for (const material of [o.material ?? []].flat()) {

@@ -4,7 +4,7 @@ import { merge } from './shapes';
 /** Colours of one racer. Everything else about the model is shared. */
 export interface Outfit {
   jacket: number;
-  /** Shoulders and sleeves' cuffs. */
+  /** Shoulders, cuffs and the brim of the hat. */
   trim: number;
   pants: number;
   hat: number;
@@ -125,7 +125,7 @@ function dress(g: Part, paint: Paint, shade = 1): Part {
 }
 
 /** Skins ellipses from bottom to top into one smooth closed shape. */
-function loft(rings: Ring[], paint: Paint, segments = 12): Part {
+function loft(rings: Ring[], paint: Paint, segments = 9): Part {
   const positions: number[] = [];
   const style: number[] = [];
   const index: number[] = [];
@@ -164,8 +164,8 @@ function loft(rings: Ring[], paint: Paint, segments = 12): Part {
 }
 
 /** A box with rounded edges: a sphere pushed out towards the corners. */
-function pillow(w: number, h: number, d: number, paint: Paint, round = 3.2, detail = 12): Part {
-  const g = new THREE.SphereGeometry(1, detail, Math.max(6, detail - 4));
+function pillow(w: number, h: number, d: number, paint: Paint, round = 3.2, detail = 10): Part {
+  const g = new THREE.SphereGeometry(1, detail, Math.max(5, detail - 4));
   const p = g.getAttribute('position');
   for (let i = 0; i < p.count; i++) {
     const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
@@ -176,7 +176,7 @@ function pillow(w: number, h: number, d: number, paint: Paint, round = 3.2, deta
   return dress(g, paint);
 }
 
-const ball = (r: number, paint: Paint, w = 12, h = 8) => dress(new THREE.SphereGeometry(r, w, h), paint);
+const ball = (r: number, paint: Paint, w = 8, h = 6) => dress(new THREE.SphereGeometry(r, w, h), paint);
 
 /** Binds a whole part to one bone. */
 function attach(g: Part, bone: BoneName): Part {
@@ -238,19 +238,18 @@ function skiPart(): Part {
 
 function bootPart(): Part {
   return merge([
-    pillow(0.17, 0.09, 0.42, 'dark', 5, 10).translate(0, 0.09, -0.02),
+    pillow(0.17, 0.09, 0.42, 'dark', 5, 6).translate(0, 0.09, -0.02),
     loft([
       { y: 0.09, r: 0.085, rz: 0.19, z: -0.03, shade: 0.8 },
       { y: 0.15, r: 0.1, rz: 0.2, z: -0.03 },
       { y: 0.21, r: 0.105, rz: 0.165, z: 0.0 },
       { y: 0.27, r: 0.112, rz: 0.135, z: 0.015 },
       { y: 0.305, r: 0.118, rz: 0.138, z: 0.012 },
-      { y: 0.32, r: 0.124, rz: 0.142, z: 0.01, paint: 'accent' },
-      { y: 0.365, r: 0.122, rz: 0.138, z: 0.005, paint: 'accent' },
-      { y: 0.4, r: 0.08, rz: 0.09, paint: 'accent', shade: 0.7 },
-    ], 'white', 12),
-    pillow(0.225, 0.03, 0.09, 'dark', 4, 8).translate(0, 0.31, -0.1),
-    pillow(0.205, 0.03, 0.09, 'dark', 4, 8).translate(0, 0.2, -0.13),
+      { y: 0.32, r: 0.124, rz: 0.142, z: 0.01, paint: 'trim' },
+      { y: 0.365, r: 0.122, rz: 0.138, z: 0.005, paint: 'trim' },
+      { y: 0.4, r: 0.08, rz: 0.09, paint: 'trim', shade: 0.7 },
+      ], 'hat'),
+    pillow(0.225, 0.04, 0.09, 'dark', 4, 6).translate(0, 0.26, -0.115),
   ]);
 }
 
@@ -259,8 +258,8 @@ function legParts(side: 'L' | 'R'): Part[] {
   const x = s * BODY.hipSide;
   const knee = BODY.hipHeight - BODY.thigh;
   const leg = loft([
-    { y: 0.375, r: 0.11, rz: 0.12, shade: 0.6 },
-    { y: 0.365, r: 0.15, rz: 0.162, shade: 0.85 },
+    { y: 0.36, r: 0.11, rz: 0.12, shade: 0.6 },
+    { y: 0.35, r: 0.15, rz: 0.162, shade: 0.85 },
     { y: 0.4, r: 0.156, rz: 0.166 },
     { y: 0.45, r: 0.142, rz: 0.15, shade: 0.93 },
     { y: knee - 0.03, r: 0.14, rz: 0.15 },
@@ -268,11 +267,9 @@ function legParts(side: 'L' | 'R'): Part[] {
     { y: 0.66, r: 0.158, rz: 0.17 },
     { y: 0.75, r: 0.165, rz: 0.19, shade: 0.92 },
     { y: 0.84, r: 0.15, rz: 0.18, shade: 0.7 },
-  ], 'pants', 12).translate(x, 0, 0);
-  const patch = pillow(0.16, 0.17, 0.06, 'dark', 3, 8).translate(x, knee, -0.135);
+  ], 'pants').translate(x, 0, 0);
   return [
     blend(leg, `shin${side}`, `thigh${side}`, (p) => (p.y - knee + 0.06) / 0.12),
-    attach(patch, `thigh${side}`),
     attach(merge([skiPart(), bootPart()]).translate(x, 0, 0), `foot${side}`),
   ];
 }
@@ -291,22 +288,21 @@ function armParts(side: 'L' | 'R'): Part[] {
     { y: hand + 0.18, r: 0.118 },
     { y: elbow - 0.025, r: 0.108, shade: 0.84 },
     { y: elbow + 0.05, r: 0.128 },
-    { y: elbow + 0.115, r: 0.116, shade: 0.84 },
     { y: elbow + 0.18, r: 0.137 },
     { y: top + 0.05, r: 0.118 },
     { y: top + 0.1, r: 0.05 },
-  ], 'jacket', 12).translate(x, 0, 0);
+  ], 'jacket').translate(x, 0, 0);
   const mitten = merge([
-    pillow(0.15, 0.18, 0.17, 'dark', 2.6, 10).translate(x, hand - 0.01, 0),
-    pillow(0.065, 0.12, 0.075, 'dark', 2.4, 8).translate(x - s * 0.06, hand + 0.015, -0.085),
+    pillow(0.15, 0.18, 0.17, 'dark', 2.6, 8).translate(x, hand - 0.01, 0),
+    pillow(0.065, 0.12, 0.075, 'dark', 2.4, 6).translate(x - s * 0.06, hand + 0.015, -0.085),
   ]);
   const cylinder = (r0: number, r1: number, h: number, sides: number) => new THREE.CylinderGeometry(r0, r1, h, sides);
   const pole = merge([
-    dress(cylinder(0.026, 0.024, 0.2, 7), 'dark').translate(x, hand + 0.04, 0),
-    dress(ball(0.034, 'accent', 8, 5), 'accent').translate(x, hand + 0.145, 0),
-    dress(cylinder(0.016, 0.016, 0.3, 5), 'accent').translate(x, hand - 0.2, 0),
-    dress(cylinder(0.016, 0.011, 0.52, 5), 'metal').translate(x, hand - 0.6, 0),
-    dress(cylinder(0.02, 0.066, 0.03, 8), 'accent').translate(x, hand - 0.79, 0),
+    dress(cylinder(0.026, 0.024, 0.2, 5), 'dark').translate(x, hand + 0.04, 0),
+    ball(0.034, 'accent', 6, 4).translate(x, hand + 0.145, 0),
+    dress(cylinder(0.016, 0.016, 0.3, 4), 'accent').translate(x, hand - 0.2, 0),
+    dress(cylinder(0.016, 0.011, 0.52, 4), 'metal').translate(x, hand - 0.6, 0),
+    dress(cylinder(0.02, 0.066, 0.03, 7), 'accent').translate(x, hand - 0.79, 0),
   ]);
   return [
     blend(sleeve, `foreArm${side}`, `upperArm${side}`, (p) => (p.y - elbow + 0.05) / 0.1),
@@ -320,8 +316,8 @@ function jacketPart(): Part {
   const rings: Ring[] = [
     { y: -0.1, r: 0.01, rz: 0.01, paint: 'pants', shade: 0.6 },
     { y: -0.1, r: 0.25, rz: 0.21, paint: 'pants', shade: 0.6 },
-    { y: -0.13, r: 0.275, rz: 0.235, paint: 'trim', shade: 0.85 },
-    { y: -0.075, r: 0.292, rz: 0.25, paint: 'trim' },
+    { y: -0.13, r: 0.275, rz: 0.235, shade: 0.72 },
+    { y: -0.075, r: 0.292, rz: 0.25, shade: 0.9 },
   ];
   const rolls: [number, number, number][] = [
     [-0.07, 0.29, 0.25], [0.065, 0.318, 0.272], [0.2, 0.332, 0.28], [0.335, 0.325, 0.265], [0.46, 0.255, 0.22],
@@ -334,16 +330,15 @@ function jacketPart(): Part {
         y: y0 + (y1 - y0) * t, r: r0 + (r1 - r0) * t + puff, rz: z0 + (z1 - z0) * t + puff, paint, shade,
       });
     at(0.04, -0.008, 0.72);
-    at(0.25, 0.016, 0.97);
-    at(0.6, 0.021, 1.04);
-    at(0.9, 0.004, 0.9);
+    at(0.32, 0.019, 1);
+    at(0.78, 0.017, 1);
   });
   rings.push(
     { y: 0.49, r: 0.2, rz: 0.18, paint: 'trim', shade: 0.9 },
     { y: 0.52, r: 0.16, rz: 0.15, paint: 'jacket', shade: 0.8 },
     { y: 0.61, r: 0.165, rz: 0.155, paint: 'jacket', shade: 0.8 },
   );
-  return loft(rings, 'jacket', 20);
+  return loft(rings, 'jacket', 14);
 }
 
 function torsoParts(): Part[] {
@@ -353,26 +348,26 @@ function torsoParts(): Part[] {
       new THREE.Vector3(s * 0.17, 0.46, -0.14), new THREE.Vector3(s * 0.16, 0.49, 0.06),
       new THREE.Vector3(s * 0.15, 0.4, 0.24),
     ]);
-    return dress(new THREE.TubeGeometry(curve, 8, 0.03, 5), 'accent');
+    return dress(new THREE.TubeGeometry(curve, 6, 0.03, 4), 'accent');
   };
   const pack = merge([
-    pillow(0.4, 0.4, 0.22, 'pack', 3.4, 14).translate(0, 0.21, 0.335),
-    pillow(0.42, 0.13, 0.26, 'accent', 3, 12).translate(0, 0.385, 0.33),
-    pillow(0.27, 0.17, 0.1, 'pack', 3.4, 10).translate(0, 0.13, 0.425),
-    pillow(0.28, 0.025, 0.03, 'accent', 3, 8).translate(0, 0.2, 0.47),
+    pillow(0.4, 0.4, 0.22, 'pack', 3.4, 10).translate(0, 0.21, 0.335),
+    pillow(0.42, 0.13, 0.26, 'accent', 3, 10).translate(0, 0.385, 0.33),
+    pillow(0.27, 0.17, 0.1, 'pack', 3.4, 8).translate(0, 0.13, 0.425),
+    pillow(0.28, 0.025, 0.03, 'accent', 3, 6).translate(0, 0.2, 0.47),
     // A rolled-up blanket on the bottom.
-    dress(new THREE.CapsuleGeometry(0.075, 0.3, 3, 8), 'trim').rotateZ(Math.PI / 2).translate(0, -0.03, 0.33),
-    pillow(0.035, 0.17, 0.17, 'accent', 3, 8).translate(-0.12, -0.03, 0.33),
-    pillow(0.035, 0.17, 0.17, 'accent', 3, 8).translate(0.12, -0.03, 0.33),
+    dress(new THREE.CapsuleGeometry(0.075, 0.3, 2, 8), 'trim').rotateZ(Math.PI / 2).translate(0, -0.03, 0.33),
+    pillow(0.035, 0.17, 0.17, 'accent', 3, 6).translate(-0.12, -0.03, 0.33),
+    pillow(0.035, 0.17, 0.17, 'accent', 3, 6).translate(0.12, -0.03, 0.33),
   ]);
   const wrap = merge([
-    dress(new THREE.TorusGeometry(0.165, 0.062, 7, 16), 'accent').rotateX(Math.PI / 2 - 0.12).scale(1, 1, 0.98)
+    dress(new THREE.TorusGeometry(0.165, 0.062, 6, 12), 'accent').rotateX(Math.PI / 2 - 0.12).scale(1, 1, 0.98)
       .translate(0, 0.565, 0),
     pillow(0.15, 0.13, 0.11, 'accent', 2.6, 8).translate(-0.07, 0.56, 0.18),
   ]);
   const zip = pillow(0.03, 0.5, 0.03, 'trim', 4, 6).translate(0, 0.2, -0.29);
   // The seat: the player looks straight at it in every tuck.
-  const seat = pillow(0.46, 0.3, 0.42, 'pants', 2.6, 12).translate(0, -0.11, 0);
+  const seat = merge([-1, 1].map((s) => pillow(0.4, 0.33, 0.45, 'pants', 2.5, 10).translate(s * 0.07, -0.115, 0.03)));
   return [jacketPart(), seat, pack, strap(-1), strap(1), wrap, zip].map((p) =>
     attach(p.translate(0, BODY.hipHeight, 0), 'torso'),
   );
@@ -382,22 +377,22 @@ function headParts(): Part[] {
   // All of it above the neck joint; the face looks along -z.
   const c = 0.25;
   const face = merge([
-    dress(new THREE.SphereGeometry(0.265, 16, 12), 'skin').scale(1.04, 1, 0.98).translate(0, c, 0),
-    ball(0.05, 'blush', 8, 6).scale(1, 0.9, 0.9).translate(0, c - 0.055, -0.265),
-    ball(0.055, 'skin', 8, 6).scale(0.6, 1, 0.8).translate(-0.272, c - 0.05, 0.02),
-    ball(0.055, 'skin', 8, 6).scale(0.6, 1, 0.8).translate(0.272, c - 0.05, 0.02),
+    dress(new THREE.SphereGeometry(0.265, 12, 8), 'skin').scale(1.04, 1, 0.98).translate(0, c, 0),
+    ball(0.05, 'blush', 6, 5).scale(1, 0.9, 0.9).translate(0, c - 0.055, -0.265),
+    ball(0.055, 'skin', 6, 4).scale(0.6, 1, 0.8).translate(-0.272, c - 0.05, 0.02),
+    ball(0.055, 'skin', 6, 4).scale(0.6, 1, 0.8).translate(0.272, c - 0.05, 0.02),
   ]);
   // Hair peeking out from under the hat.
-  const hair = dress(new THREE.SphereGeometry(0.278, 14, 6, 0, Math.PI, Math.PI * 0.42, Math.PI * 0.27), 'hair')
+  const hair = dress(new THREE.SphereGeometry(0.278, 12, 3, 0, Math.PI, Math.PI * 0.42, Math.PI * 0.27), 'hair')
     .translate(0, c, 0.008);
-  const lens = new THREE.SphereGeometry(0.29, 14, 6, Math.PI * 1.12, Math.PI * 0.76, Math.PI * 0.39, Math.PI * 0.17);
-  const frame = new THREE.SphereGeometry(0.282, 14, 6, Math.PI * 1.06, Math.PI * 0.88, Math.PI * 0.35, Math.PI * 0.25);
+  const lens = new THREE.SphereGeometry(0.29, 12, 3, Math.PI * 1.12, Math.PI * 0.76, Math.PI * 0.39, Math.PI * 0.17);
+  const frame = new THREE.SphereGeometry(0.282, 12, 3, Math.PI * 1.06, Math.PI * 0.88, Math.PI * 0.35, Math.PI * 0.25);
   const goggles = merge([
     dress(frame, 'dark').translate(0, c - 0.005, -0.005),
     dress(lens, 'lens').translate(0, c - 0.003, -0.01),
-    ball(0.05, 'shine', 8, 5).scale(1.6, 0.5, 0.35).rotateY(0.38).translate(-0.11, c + 0.045, -0.272),
+    ball(0.05, 'shine', 6, 4).scale(1.6, 0.5, 0.35).rotateY(0.38).translate(-0.11, c + 0.045, -0.272),
     // The strap runs round the back of the head, just under the hat.
-    dress(new THREE.CylinderGeometry(0.289, 0.285, 0.055, 20, 1, true), 'accent').translate(0, c - 0.022, 0.004),
+    dress(new THREE.CylinderGeometry(0.289, 0.285, 0.055, 16, 1, true), 'accent').translate(0, c - 0.022, 0.004),
   ]);
   return [face, hair, goggles].map((p) => attach(p.translate(0, BODY.hipHeight + BODY.neck, 0), 'head'));
 }
@@ -418,7 +413,7 @@ function beanieParts(): Part[] {
     { y: 0.57, r: 0.14, rz: 0.14, z: 0.024 },
     { y: 0.6, r: 0.04, rz: 0.04, z: 0.032 },
   ];
-  const beanie = loft(rings, 'hat', 20).rotateX(0.1).translate(0, -0.005, 0);
+  const beanie = loft(rings, 'hat', 16).rotateX(0.1).translate(0, -0.005, 0);
   // Knitted ribs around the brim.
   const p = beanie.getAttribute('position');
   for (let i = 0; i < p.count; i++) {
@@ -427,7 +422,7 @@ function beanieParts(): Part[] {
     p.setX(i, p.getX(i) * k);
     p.setZ(i, p.getZ(i) * k);
   }
-  const pom = new THREE.IcosahedronGeometry(0.115, 2);
+  const pom = new THREE.IcosahedronGeometry(0.125, 1);
   const q = pom.getAttribute('position');
   for (let i = 0; i < q.count; i++) {
     const [x, y, z] = [q.getX(i), q.getY(i), q.getZ(i)];
@@ -443,7 +438,7 @@ function beanieParts(): Part[] {
 
 function scarfPart(): Part {
   const [x, y, z0] = restPosition('scarf0');
-  const steps = 9;
+  const steps = 8;
   const rings: Ring[] = [];
   const long = BODY.scarfStep * SCARF.length;
   for (let i = 0; i <= steps; i++) {
@@ -454,7 +449,7 @@ function scarfPart(): Part {
     });
   }
   rings.push({ y: long + 0.002, r: 0.02, rz: 0.01, paint: 'trim' });
-  const g = loft(rings, 'accent', 8).rotateX(Math.PI / 2).translate(x, y, z0);
+  const g = loft(rings, 'accent', 6).rotateX(Math.PI / 2).translate(x, y, z0);
   // Every ring is shared by the two scarf bones around it.
   const position = g.getAttribute('position');
   const indices = new Uint16Array(position.count * 4);

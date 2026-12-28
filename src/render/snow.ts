@@ -7,10 +7,12 @@ import { fbm } from './noise';
 
 const ROW_STEP = 2.5;
 const ROWS_PER_CHUNK = 40;
+/** Further away than this, the snow is drawn with half the rows. */
+const COARSE = 160;
 /** Metres of snow covered by one tile of the detail texture. */
 const TILE = 6;
 /** This far beyond the edge nobody can ski any more, so the hills may differ from the physics. */
-const WILD = 49;
+export const WILD = 49;
 
 /** Columns across the slope: fine where people ski, coarse on the hillsides. */
 const half = [2.5, 5, 7.5, 10, 12, 13.5, 15, 16.5, 18, 20, 22.5, 25.5, 29, 34, 40, 48, 57, 66, 74, 82, 92];
@@ -18,6 +20,12 @@ const COLUMNS = [...half.map((u) => -u).reverse(), 0, ...half];
 
 /** Shadow map baked once per course: one row of texels every 0.65 m or so. */
 const SHADE = { width: 512, length: 4096, half: 64 };
+
+/** Height of the drawn snow. Beyond the reach of any racer, hills roll over the plain slope. */
+export function hillHeight(track: Track, x: number, d: number, beyond: number): number {
+  const wild = smoothstep(0, 22, beyond);
+  return track.baseHeight(x, -d) + (wild > 0 ? wild * (fbm(d / 34 + 50, x / 40 + 50, 3) * 26 - 15) : 0);
+}
 
 /** The snow. The returned function hides the parts that are lost in the haze. */
 export function addSnow(scene: THREE.Scene, track: Track): (camera: THREE.Camera) => void {
@@ -35,24 +43,28 @@ export function addSnow(scene: THREE.Scene, track: Track): (camera: THREE.Camera
     centers[r] = track.centerX(d);
     const wildFrom = track.halfWidth(d) + WILD;
     COLUMNS.forEach((u, c) => {
-      const wild = smoothstep(wildFrom, wildFrom + 22, Math.abs(u));
-      const hills = wild > 0 ? wild * (fbm(d / 34 + 50, u / 40 + 50, 3) * 26 - 15) : 0;
-      heights[r * columns + c] = track.baseHeight(centers[r] + u, -d) + hills;
+      heights[r * columns + c] = hillHeight(track, centers[r] + u, d, Math.abs(u) - wildFrom);
     });
   }
 
-  const index: number[] = [];
-  for (let r = 0; r < ROWS_PER_CHUNK; r++) {
-    for (let c = 0; c < columns - 1; c++) {
-      const a = r * columns + c;
-      index.push(a, a + 1, a + columns, a + 1, a + columns + 1, a + columns);
+  /** Triangles between the rows; far away, every second row will do. */
+  const triangles = (step: number) => {
+    const index: number[] = [];
+    for (let r = 0; r < ROWS_PER_CHUNK; r += step) {
+      for (let c = 0; c < columns - 1; c++) {
+        const a = r * columns + c;
+        const b = a + step * columns;
+        index.push(a, a + 1, b, a + 1, b + 1, b);
+      }
     }
-  }
-  const sharedIndex = new THREE.Uint16BufferAttribute(index, 1);
+    return new THREE.Uint16BufferAttribute(index, 1);
+  };
+  const fine = triangles(1);
+  const coarse = triangles(2);
 
   const vertices = (ROWS_PER_CHUNK + 1) * columns;
   const normal = new THREE.Vector3();
-  const meshes: THREE.Mesh[] = [];
+  const chunksOfSnow: { mesh: THREE.Mesh; near: THREE.BufferGeometry; far: THREE.BufferGeometry }[] = [];
   for (let chunk = 0; chunk < chunks; chunk++) {
     const positions = new Float32Array(vertices * 3);
     const normals = new Float32Array(vertices * 3);
@@ -80,23 +92,30 @@ export function addSnow(scene: THREE.Scene, track: Track): (camera: THREE.Camera
         lie.set([Math.abs(u) - width, clamp(around * 1.1, -1, 1)], v * 2);
       }
     }
-    const g = new THREE.BufferGeometry();
-    g.setIndex(sharedIndex);
-    g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-    g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-    g.setAttribute('lie', new THREE.BufferAttribute(lie, 2));
-    const mesh = new THREE.Mesh(g, material);
-    meshes.push(mesh);
+    const near = new THREE.BufferGeometry();
+    near.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    near.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+    near.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    near.setAttribute('lie', new THREE.BufferAttribute(lie, 2));
+    // The same vertices, joined up differently.
+    const far = new THREE.BufferGeometry();
+    for (const name in near.attributes) far.setAttribute(name, near.attributes[name]);
+    near.setIndex(fine);
+    far.setIndex(coarse);
+    const mesh = new THREE.Mesh(near, material);
+    mesh.userData.shapes = [near, far];
+    chunksOfSnow.push({ mesh, near, far });
     scene.add(mesh);
   }
 
   const span = ROW_STEP * ROWS_PER_CHUNK;
   return (camera) => {
     const d = -camera.position.z;
-    for (let i = 0; i < meshes.length; i++) {
-      const near = -RUN_UP + i * span;
-      meshes[i].visible = near < d + FOG_FAR && near + span > d - 40;
+    for (let i = 0; i < chunksOfSnow.length; i++) {
+      const { mesh, near, far } = chunksOfSnow[i];
+      const from = -RUN_UP + i * span;
+      mesh.visible = from < d + FOG_FAR && from + span > d - 40;
+      mesh.geometry = from > d + COARSE ? far : near;
     }
   };
 }
@@ -131,7 +150,7 @@ function detailTexture(): THREE.DataTexture {
       const phase = (x / size) * ridges * Math.PI * 2 + (soft - 0.5) * 2.2;
       // Rounded crests with narrow grooves, worn away in patches.
       const crest = Math.pow(0.5 + 0.5 * Math.sin(phase), 0.6);
-      const worn = smoothstep(0.62, 0.4, other);
+      const worn = smoothstep(0.7, 0.5, other);
       let ridge = 0.5 + (crest - 0.62) * 0.75 * worn + (other - 0.5) * 0.35;
       // The overlap between two passes of the groomer.
       const seam = Math.abs(((x + 256) % size) - 256 - (soft - 0.5) * 10);
@@ -270,9 +289,11 @@ function snowMaterial(shade: THREE.DataTexture) {
   float relief = mix((fine.r - 0.5) * 0.72, (fine.g - 0.5) * 0.36, powder);
   // Loose snow is pushed up along both edges of the piste.
   float bank = vLie.x + patches * 1.4;
-  relief += 0.16 * exp(-(bank - 0.55) * (bank - 0.55) * 5.0) - 0.2 * exp(-(bank + 0.15) * (bank + 0.15) * 9.0);
+  relief += 0.2 * exp(-(bank - 1.2) * (bank - 1.2) * 3.0);
   float hollow = clamp(vLie.y, 0.0, 1.0);
-  vec3 snow = mix(vec3(0.93, 0.955, 0.985), vec3(0.86, 0.915, 0.985), powder);
+  vec3 snow = mix(vec3(0.97, 0.975, 0.985), vec3(0.82, 0.9, 0.995), powder);
+  // A blue shadow line along the edge, wide enough to read from far ahead.
+  snow = mix(snow, vec3(0.5, 0.7, 0.97), 0.62 * exp(-(bank - 0.1) * (bank - 0.1) * 2.2));
   snow = mix(snow, vec3(0.62, 0.78, 0.98), clamp(hollow * 0.55 + max(-patches, 0.0) * 0.4, 0.0, 0.6));
   snow = mix(snow, vec3(0.55, 0.73, 0.97), clamp(-relief * 1.5, 0.0, 0.75));
   diffuseColor.rgb = snow * (1.0 + max(relief, 0.0) * 0.45 + max(-vLie.y, 0.0) * 0.1);`)

@@ -118,7 +118,7 @@ void main() {
   float toSun = max(dot(dir, ${glslVector(GLOW)}), 0.0);
   vec3 color = mix(hazeColor(dir), ${glsl(PALETTE.skyLow)}, smoothstep(0.0, 0.26, up));
   color = mix(color, ${glsl(PALETTE.skyHigh)}, smoothstep(0.12, 0.72, up));
-  float glow = pow(toSun, 14.0) * 0.5 + smoothstep(0.9975, 0.9988, toSun);
+  float glow = pow(toSun, 9.0) * 0.28 + pow(toSun, 90.0) * 0.45 + smoothstep(0.9984, 0.999, toSun);
   color = mix(color, vec3(1.0, 0.965, 0.87), min(glow, 1.0));
   // A little grain hides the colour steps of long gradients.
   color += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
@@ -132,18 +132,37 @@ void main() {
   return dome;
 }
 
-const RANGE = { arc: 2.3, columns: 200, rows: 18, near: 330, far: 900 };
+const RANGE = { arc: 2.3, columns: 170, rows: 24, near: 330, far: 940 };
 
-/** Height of the far ranges, relative to the camera: low foothills, then the big peaks. */
+/** Peaks as angle from straight ahead, distance, height above the eye and width. */
+const PEAKS: [number, number, number, number][] = (() => {
+  const random = makeRandom(31);
+  const list: [number, number, number, number][] = [];
+  // Big ones far away, with a rhythm of tall and low; smaller ones in front.
+  for (let i = 0; i < 17; i++) {
+    const angle = ((i + 0.5 + (random() - 0.5) * 0.6) / 17 - 0.5) * 4.6;
+    const tall = i % 3 === 1 ? 175 + random() * 45 : 75 + random() * 60;
+    list.push([angle, 720 + random() * 90, tall, 210 + tall * 0.7 + random() * 50]);
+  }
+  for (let i = 0; i < 20; i++) {
+    const angle = ((i + 0.5 + (random() - 0.5) * 0.8) / 20 - 0.5) * 4.6;
+    list.push([angle, 500 + random() * 70, random() * 45 - 25, 130 + random() * 70]);
+  }
+  return list;
+})();
+const GROUND = -165;
+
+/** Height of the far ranges, relative to the camera. */
 function rangeHeight(x: number, z: number): number {
-  const r = Math.hypot(x, z);
-  const ridge = (scale: number, seed: number) =>
-    Math.max(0, 1 - Math.abs(fbm(x / scale + seed, z / scale - seed, 3) * 2 - 1) * 2.1);
-  const rise = smoothstep(480, 740, r) * (1 - smoothstep(790, 900, r));
-  // A few massifs with gaps between them, so that the skyline has a rhythm.
-  const mass = 0.25 + 0.75 * smoothstep(0.28, 0.72, noise(x / 210 + 7.4, z / 210 + 3.1));
-  const hills = smoothstep(330, 450, r) * (1 - smoothstep(520, 640, r));
-  return -150 + rise * mass * (120 + 190 * ridge(260, 11.3)) + hills * 85 * ridge(190, 5.7);
+  let y = GROUND;
+  // Bent coordinates turn round cones into ridges and gullies.
+  const bx = x + (fbm(x / 95 + 3, z / 95, 3) - 0.5) * 130;
+  const bz = z + (fbm(x / 95, z / 95 + 8, 3) - 0.5) * 130;
+  for (const [angle, r, tall, wide] of PEAKS) {
+    const away = Math.hypot(bx - Math.sin(angle) * r, bz + Math.cos(angle) * r) / wide;
+    if (away < 1) y = Math.max(y, GROUND + (tall - GROUND) * (1 - away) ** 1.25);
+  }
+  return y + (fbm(x / 42, z / 42, 3) - 0.5) * 24;
 }
 
 function mountainMesh() {
@@ -174,15 +193,15 @@ function mountainMesh() {
     const n = ab.subVectors(b, a).cross(ac.subVectors(c, a)).normalize();
     middle.copy(a).add(b).add(c).divideScalar(3);
     const sunny = smoothstep(-0.05, 0.6, n.dot(SUN));
-    // Steep faces are bare rock, more so lower down.
-    const bare = smoothstep(0.72, 0.5, n.y + (noise(middle.x / 40, middle.z / 40) - 0.5) * 0.35) * 0.7;
+    // Rock shows through on steep faces, in patches.
+    const bare = smoothstep(0.62, 0.38, n.y + (noise(middle.x / 30, middle.z / 30) - 0.5) * 0.5) * 0.62;
     color.copy(shade).lerp(lit, sunny).lerp(dark.copy(rockShade).lerp(rockLit, sunny), bare);
     const distance = middle.length();
     for (const p of [a, b, c]) {
       p.toArray(positions, v * 3);
       // Thicker air further away and lower down.
       const thick = clamp(
-        0.16 + 0.34 * smoothstep(400, 850, distance) + 0.7 * smoothstep(35, -75, p.y), 0, 1);
+        0.24 + 0.24 * smoothstep(420, 850, distance) + 0.75 * smoothstep(30, -80, p.y), 0, 1);
       dark.copy(color).lerp(haze(middle.copy(p).normalize(), air), thick).toArray(colors, v * 3);
       v++;
     }

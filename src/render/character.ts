@@ -3,7 +3,7 @@ import { clamp, ease, smoothstep } from '../sim/math';
 import type { SkierPose, SkierSim } from '../sim/skier';
 import { BODY, DEFAULT_OUTFIT, SCARF, buildSkier, type BoneName, type Outfit } from './skierModel';
 
-const SCALE = 1.12;
+const SCALE = 1.2;
 /** Flips turn around the middle of the body. */
 const WAIST = 0.95;
 const UP = new THREE.Vector3(0, 1, 0);
