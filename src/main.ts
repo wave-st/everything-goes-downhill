@@ -10,7 +10,7 @@ import { RaceFlow } from './race/flow';
 import { RaceView } from './render/raceView';
 import { botName, type BotLevel } from './sim/bots';
 import { clamp } from './sim/math';
-import { createTrack } from './sim/track';
+import { FIRST_SLOPE_SEED, createTrack } from './sim/track';
 import { COMBO, Tricks, trickPoints } from './sim/tricks';
 import { openApp } from './ui/app';
 import type { Game, RaceRules } from './ui/game';
@@ -169,7 +169,7 @@ function frame(now: number) {
   if (input.used) hud.hideHint();
 
   view.frame(flow.blend, dt);
-  hud.update(race.local.sim, elapsed);
+  hud.update(race.local.sim, elapsed, race.time > 0);
   hud.showItem(race.local.item);
   hud.showBoost(race.local.boostMeter);
   renderer.render(view.scene, view.camera);
@@ -179,10 +179,10 @@ function frame(now: number) {
   drawn?.();
 }
 
-/** One local skier. `?racers=6` adds bots, for testing. */
+/** One local skier. `?racers=6` adds bots and `?seed=7` picks another track, for testing. */
 function defaultSetup(): RaceSetup {
   const count = clamp(Math.floor(Number(params.get('racers'))) || 1, 1, 6);
-  const seed = Math.floor(Number(params.get('seed'))) || 1;
+  const seed = Math.trunc(Number(params.get('seed'))) || FIRST_SLOPE_SEED;
   return {
     seed,
     localId: 0,
@@ -206,8 +206,8 @@ const game: Game = {
 // These addresses are for testing and start riding at once.
 if (debug || params.has('racers') || params.has('seed')) startRace(defaultSetup());
 else openApp(game);
-// For tuning and automated checks from the console.
-if (debug) {
+// For tuning and automated checks from the console. `?relay=` is for multiplayer tests on one computer.
+if (debug || params.has('relay')) {
   Object.assign(window, {
     game: { renderer, restart, startRace, get race() { return race; }, get flow() { return flow; }, get sim() { return race?.local.sim; } },
   });

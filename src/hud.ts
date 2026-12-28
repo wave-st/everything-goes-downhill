@@ -24,8 +24,9 @@ export class Hud {
     get('restart').addEventListener('click', onRestart);
   }
 
-  update(sim: SkierSim, dt: number) {
-    const speed = Math.round(sim.speed * 3.6);
+  /** Before go the sim already has its starting speed, but nobody moves. */
+  update(sim: SkierSim, dt: number, started = true) {
+    const speed = started ? Math.round(sim.speed * 3.6) : 0;
     if (speed !== this.shownSpeed) this.speed.textContent = String((this.shownSpeed = speed));
     const air = !sim.grounded && sim.airtime > 0.35 ? `${sim.airtime.toFixed(1)}s` : '';
     if (air !== this.shownAir) this.air.textContent = this.shownAir = air;
