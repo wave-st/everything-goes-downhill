@@ -9,7 +9,7 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 
 | Task | Status | Needs | Owner / branch |
 |---|---|---|---|
-| S1 Feel prototype and connection test | doing | – | `claude/inspiring-turing-085ojm` |
+| S1 Feel prototype and connection test | review | – | `claude/inspiring-turing-085ojm` |
 | S2 Playtest on real phones | todo | S1 published | a person |
 | F1 Shared foundation | todo | S1 merged | |
 | A1 Tricks and boost | todo | F1 | |
@@ -52,12 +52,17 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 ## Start here
 
 ### S1 Feel prototype and connection test
-- [ ] One slope and one skier: carving, tuck, jump, spin, flip, chase camera
-- [ ] `?debug` tuning panel
-- [ ] Connection test page with room link and QR code
+- [x] One slope and one skier: carving, tuck, jump, spin, flip, chase camera
+- [x] `?debug` tuning panel
+- [x] Connection test page with room link and QR code
 - [ ] GitHub Pages workflow, merged and deployed
 
 **Notes:**
+- Checked with headless tests and in Chromium with phone emulation, not on a phone.
+- The connection test worked between two local browsers through a local relay.
+  Public relays, real networks and phone-to-phone are untested: see S2.
+- `Connection` in `src/net/connection.ts` handles one friend; C1 extends it to six.
+- A tuck held through a take-off stays a tuck. A flip needs a fresh press in the air.
 
 ### S2 Playtest on real phones (needs a person)
 - [ ] The slope is fun with no other features
