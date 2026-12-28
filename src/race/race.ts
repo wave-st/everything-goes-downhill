@@ -7,7 +7,7 @@ import { Bus } from './eventBus';
 import { Racer, type RemoteState } from './racer';
 
 /** How long a crashed racer is out. */
-const CRASH_TIME = 2.4;
+const CRASH_TIME = 3.4;
 /** Racers side by side at the start. */
 const START_ROW = 6;
 /** With `RaceSetup.elastic`: gaps (m) from which it can be felt, and at which it is strongest. */
