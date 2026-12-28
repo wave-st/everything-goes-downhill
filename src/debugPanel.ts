@@ -31,7 +31,7 @@ export function openDebugPanel() {
     };
     const showValue = () => {
       title.textContent = `${key} ${Number(TUNING[key].toPrecision(3))}`;
-      title.className = TUNING[key] === defaults[key] ? '' : 'changed';
+      title.className = isChanged(key) ? 'changed' : '';
     };
     slider.addEventListener('input', () => {
       TUNING[key] = Number(slider.value);
@@ -66,10 +66,14 @@ export function openDebugPanel() {
   document.body.append(panel);
 }
 
+/** Sliders move in steps that can miss a default by a hair; that is not a change. */
+const isChanged = (key: TuningKey) =>
+  Math.abs(TUNING[key] - defaults[key]) > Math.abs(defaults[key]) * 0.0005;
+
 function changes() {
   const out: Partial<Record<TuningKey, number>> = {};
   for (const key of Object.keys(TUNING) as TuningKey[]) {
-    if (TUNING[key] !== defaults[key]) out[key] = Number(TUNING[key].toPrecision(4));
+    if (isChanged(key)) out[key] = Number(TUNING[key].toPrecision(4));
   }
   return out;
 }
