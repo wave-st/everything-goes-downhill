@@ -39,6 +39,8 @@ Let go of a trick and the skier tries to finish it upright. Landing far off cost
 
 Add `?debug` to the address for sliders over the main constants. They apply instantly and are remembered on that device, but only used while `?debug` is there. "Copy changes" puts the changed values on the clipboard; paste them into `src/tuning.ts` to make them permanent.
 
+With `?debug`, the console also has `game.race`, `game.restart()` and `game.startRace(setup)`. Add `?racers=6` to race against placeholder bots, which do not steer yet.
+
 ## Connection test
 
 `net-test.html`, also linked under the restart button, checks whether two phones can talk directly:
@@ -60,14 +62,20 @@ For automated tests, `net-test.html?relay=ws://localhost:PORT` uses a local Nost
 ## Code
 
 ```
+src/contracts.ts       types shared by all features
 src/tuning.ts          every constant that shapes the feel
-src/sim/               the game itself; no DOM or rendering, runs in tests
-  terrain.ts           slope height function, shared by physics and meshes
+src/sim/               physics and tracks; no DOM or rendering, runs in tests
   skier.ts             skier physics at a fixed 120 Hz
   controls.ts          two fingers -> carve, tuck, jump, flip
+  track.ts             turns a seed into a track; for now always firstSlope.ts
+  terrain.ts           helpers for any track: direction, bounds, kickers
   obstacles.ts         trees and rocks
-src/render/            Three.js: world, character, camera, effects
+src/race/              a race of 1 to 6 racers, without drawing
+  race.ts              ticks, actions, crashes, respawns, finish
+  registry.ts          where features plug in
+src/render/            Three.js: raceView.ts draws a race with world, characters,
+                       camera and effects
 src/input.ts hud.ts fullscreen.ts debugPanel.ts main.ts
 src/net/               the connection test, separate from the game bundle
-tests/                 simulation tests
+tests/                 headless tests
 ```

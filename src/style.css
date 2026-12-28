@@ -30,6 +30,7 @@ html, body {
 .round:active { background: #1c3a6be6; }
 #fullscreen { margin-right: 60px; }
 #fullscreen:not(.on) .exit, #fullscreen.on .enter { display: none; }
+#item { top: auto; bottom: max(24%, env(safe-area-inset-bottom)); width: 72px; height: 72px; padding: 0; color: #fff; font: inherit; font-size: 13px; }
 #hint {
   left: 0; right: 0; bottom: max(7%, env(safe-area-inset-bottom)); padding: 0 16px;
   display: flex; justify-content: center; gap: 8px; text-align: center;

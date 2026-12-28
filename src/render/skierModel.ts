@@ -24,6 +24,16 @@ export const DEFAULT_OUTFIT: Readonly<Outfit> = {
   skis: 0xffc42b,
 };
 
+/** One outfit for every place in the race, chosen to be told apart at a glance. */
+export const OUTFITS: readonly Readonly<Outfit>[] = [
+  DEFAULT_OUTFIT,
+  { jacket: 0x10b3a3, trim: 0xf4fffb, pants: 0x4b3a86, hat: 0xff7a2f, accent: 0xff9fc4, pack: 0x3d2f73, skis: 0xff7a2f },
+  { jacket: 0xffbf1f, trim: 0xfffbe8, pants: 0x1f5d5a, hat: 0xe23b4a, accent: 0x2f8df2, pack: 0x1d4a52, skis: 0x2f8df2 },
+  { jacket: 0x8b52ee, trim: 0xf6efff, pants: 0x2b2f55, hat: 0xffd23a, accent: 0x58dcbf, pack: 0x3a2a75, skis: 0x58dcbf },
+  { jacket: 0x55b83f, trim: 0xfff6e0, pants: 0x6a4030, hat: 0xfff1df, accent: 0xff5638, pack: 0x4d3226, skis: 0xfff1df },
+  { jacket: 0xff74b8, trim: 0xffffff, pants: 0x2a6f9e, hat: 0x5a35bb, accent: 0xb9f04a, pack: 0x274f84, skis: 0xb9f04a },
+];
+
 const FIXED = {
   skin: 0xffc49a,
   hair: 0xa84f2a,
@@ -194,10 +204,12 @@ function blend(g: Part, a: BoneName, b: BoneName, towardsB: (p: THREE.Vector3) =
 function skiPart(): Part {
   // Cross-sections from tail to tip: position, half width, height of the sole.
   const sections: [number, number, number, Paint][] = [
-    [0.86, 0.05, 0.05, 'jacket'], [0.8, 0.088, 0.02, 'jacket'], [0.62, 0.092, 0.012, 'jacket'],
+    [0.88, 0.002, 0.045, 'jacket'], [0.865, 0.05, 0.035, 'jacket'], [0.81, 0.084, 0.018, 'jacket'],
+    [0.62, 0.09, 0.012, 'jacket'],
     [0.6, 0.09, 0.012, 'skis'], [0.1, 0.075, 0.012, 'skis'], [-0.4, 0.084, 0.012, 'skis'],
     [-0.66, 0.095, 0.012, 'white'], [-0.7, 0.097, 0.013, 'jacket'], [-0.92, 0.102, 0.035, 'jacket'],
-    [-1.06, 0.096, 0.085, 'jacket'], [-1.17, 0.072, 0.15, 'jacket'], [-1.23, 0.03, 0.195, 'jacket'],
+    [-1.06, 0.098, 0.09, 'jacket'], [-1.16, 0.084, 0.15, 'jacket'], [-1.22, 0.058, 0.195, 'jacket'],
+    [-1.25, 0.03, 0.218, 'jacket'], [-1.258, 0.002, 0.224, 'jacket'],
   ];
   const parts: Part[] = [];
   const thick = 0.042;
@@ -232,10 +244,10 @@ function bootPart(): Part {
       { y: 0.15, r: 0.1, rz: 0.2, z: -0.03 },
       { y: 0.21, r: 0.105, rz: 0.165, z: 0.0 },
       { y: 0.27, r: 0.112, rz: 0.135, z: 0.015 },
-      { y: 0.36, r: 0.125, rz: 0.14, z: 0.005 },
-      { y: 0.38, r: 0.13, rz: 0.145, z: 0.0, paint: 'accent' },
-      { y: 0.42, r: 0.128, rz: 0.142, z: -0.005, paint: 'accent' },
-      { y: 0.425, r: 0.05, rz: 0.05, paint: 'dark', shade: 0.7 },
+      { y: 0.305, r: 0.118, rz: 0.138, z: 0.012 },
+      { y: 0.32, r: 0.124, rz: 0.142, z: 0.01, paint: 'accent' },
+      { y: 0.365, r: 0.122, rz: 0.138, z: 0.005, paint: 'accent' },
+      { y: 0.4, r: 0.08, rz: 0.09, paint: 'accent', shade: 0.7 },
     ], 'white', 12),
     pillow(0.225, 0.03, 0.09, 'dark', 4, 8).translate(0, 0.31, -0.1),
     pillow(0.205, 0.03, 0.09, 'dark', 4, 8).translate(0, 0.2, -0.13),
@@ -247,10 +259,10 @@ function legParts(side: 'L' | 'R'): Part[] {
   const x = s * BODY.hipSide;
   const knee = BODY.hipHeight - BODY.thigh;
   const leg = loft([
-    { y: 0.27, r: 0.1, rz: 0.115, shade: 0.72 },
-    { y: 0.31, r: 0.142, rz: 0.15, shade: 0.9 },
-    { y: 0.36, r: 0.146, rz: 0.152 },
-    { y: 0.42, r: 0.132, rz: 0.138, shade: 0.93 },
+    { y: 0.375, r: 0.11, rz: 0.12, shade: 0.6 },
+    { y: 0.365, r: 0.15, rz: 0.162, shade: 0.85 },
+    { y: 0.4, r: 0.156, rz: 0.166 },
+    { y: 0.45, r: 0.142, rz: 0.15, shade: 0.93 },
     { y: knee - 0.03, r: 0.14, rz: 0.15 },
     { y: knee + 0.04, r: 0.146, rz: 0.155 },
     { y: 0.66, r: 0.158, rz: 0.17 },
@@ -306,7 +318,8 @@ function armParts(side: 'L' | 'R'): Part[] {
 /** Puffy quilting: rolls of padding with a dark seam between them. */
 function jacketPart(): Part {
   const rings: Ring[] = [
-    { y: -0.12, r: 0.2, rz: 0.17, shade: 0.55 },
+    { y: -0.1, r: 0.01, rz: 0.01, paint: 'pants', shade: 0.6 },
+    { y: -0.1, r: 0.25, rz: 0.21, paint: 'pants', shade: 0.6 },
     { y: -0.13, r: 0.275, rz: 0.235, paint: 'trim', shade: 0.85 },
     { y: -0.075, r: 0.292, rz: 0.25, paint: 'trim' },
   ];
@@ -358,7 +371,9 @@ function torsoParts(): Part[] {
     pillow(0.15, 0.13, 0.11, 'accent', 2.6, 8).translate(-0.07, 0.56, 0.18),
   ]);
   const zip = pillow(0.03, 0.5, 0.03, 'trim', 4, 6).translate(0, 0.2, -0.29);
-  return [jacketPart(), pack, strap(-1), strap(1), wrap, zip].map((p) =>
+  // The seat: the player looks straight at it in every tuck.
+  const seat = pillow(0.46, 0.3, 0.42, 'pants', 2.6, 12).translate(0, -0.11, 0);
+  return [jacketPart(), seat, pack, strap(-1), strap(1), wrap, zip].map((p) =>
     attach(p.translate(0, BODY.hipHeight, 0), 'torso'),
   );
 }
@@ -382,7 +397,7 @@ function headParts(): Part[] {
     dress(lens, 'lens').translate(0, c - 0.003, -0.01),
     ball(0.05, 'shine', 8, 5).scale(1.6, 0.5, 0.35).rotateY(0.38).translate(-0.11, c + 0.045, -0.272),
     // The strap runs round the back of the head, just under the hat.
-    dress(new THREE.CylinderGeometry(0.284, 0.284, 0.06, 20, 1, true), 'accent').translate(0, c + 0.005, 0.002),
+    dress(new THREE.CylinderGeometry(0.289, 0.285, 0.055, 20, 1, true), 'accent').translate(0, c - 0.022, 0.004),
   ]);
   return [face, hair, goggles].map((p) => attach(p.translate(0, BODY.hipHeight + BODY.neck, 0), 'head'));
 }
@@ -390,9 +405,9 @@ function headParts(): Part[] {
 /** The default hat. Others can replace it: anything that covers the head from here up. */
 function beanieParts(): Part[] {
   const rings: Ring[] = [
-    { y: 0.29, r: 0.27, rz: 0.262, paint: 'trim', shade: 0.75 },
-    { y: 0.285, r: 0.302, rz: 0.294, paint: 'trim', shade: 0.9 },
-    { y: 0.33, r: 0.317, rz: 0.309, paint: 'trim' },
+    { y: 0.3, r: 0.26, rz: 0.255, paint: 'trim', shade: 0.7 },
+    { y: 0.29, r: 0.306, rz: 0.298, paint: 'trim', shade: 0.9 },
+    { y: 0.33, r: 0.32, rz: 0.313, paint: 'trim' },
     { y: 0.385, r: 0.306, rz: 0.299, paint: 'trim', shade: 0.95 },
     { y: 0.39, r: 0.285, rz: 0.279, shade: 0.72 },
     { y: 0.42, r: 0.288, rz: 0.282 },

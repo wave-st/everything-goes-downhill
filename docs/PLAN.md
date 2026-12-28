@@ -91,6 +91,7 @@ src/net/      Connection, rooms, sync. Loaded on demand.
 src/ui/       Screens and HUD.
 src/audio/    Sound and vibration.
 src/save/     Local storage: records, ghosts, unlocks.
+src/contracts.ts  Types shared by all of them.
 src/main.ts   Wires them together. Holds no game rules.
 tests/        Headless tests.
 ```
@@ -106,55 +107,63 @@ tests/        Headless tests.
 
 ### Shared contracts
 
-Task F1 creates `src/contracts.ts` with these types. Features depend on this
-file, not on one another. **It is frozen once F1 lands.** If a task needs a
-change, make it a separate small commit and say so in the task's notes.
+These types live in `src/contracts.ts`. Features depend on this file, not on one
+another. **It is frozen.** If a task needs a change, make it a separate small
+commit, update the copy below and say so in the task's notes.
 
-`RawInput` and `SkierPose` already exist in `src/sim`.
+It also passes on `RawInput`, `SkierPose`, `Landing`, `Vec3`, `Obstacle` and
+`Kicker` from `src/sim`.
 
 ```ts
-export type RacerId = number;              // 0..5, a slot in the race
+export type RacerId = number; // 0..5, a slot in the race
 export type RiderKind = 'ski' | 'board';
 export type ItemId = 'rocket' | 'snowball' | 'banana' | 'spring' | 'megaball' | 'goat';
+export type CrashCause = 'landing' | 'obstacle' | 'racer' | ItemId;
 
 /** Where a racer is and what state they are in, as every system sees it. */
 export interface RacerView {
   readonly id: RacerId;
   readonly name: string;
   readonly kind: RiderKind;
-  readonly hat: string;                    // cosmetic id, 'none' by default
+  readonly hat: string; // cosmetic id, 'none' by default
   readonly control: 'local' | 'bot' | 'remote';
-  readonly pose: Readonly<SkierPose>;
+  readonly pose: Readonly<SkierPose>; // in RaceViewPart.frame: smoothed between two ticks
   readonly vel: Readonly<Vec3>;
   readonly grounded: boolean;
-  readonly distance: number;               // metres down the course
+  readonly distance: number; // metres down the course
   readonly crashed: boolean;
-  readonly protectedFor: number;           // seconds left
-  readonly boostFor: number;               // seconds left
-  readonly boostMeter: number;             // 0..1
+  readonly protectedFor: number; // seconds left
+  readonly boostFor: number; // seconds left
+  readonly boostMeter: number; // 0..1
   readonly item: ItemId | null;
   readonly finishTime: number | null;
 }
 
 /** Requests to change a racer. Only the browser that owns the racer obeys them. */
 export interface RacerActions {
-  push(id: RacerId, dx: number, dy: number, dz: number): void;   // velocity change, m/s
-  crash(id: RacerId, cause: CrashCause): void;                   // ignored while protected
+  /** Velocity change in m/s. On the snow, dx and dz follow the slope and dy > 1 lifts off. */
+  push(id: RacerId, dx: number, dy: number, dz: number): void;
+  /** Ignored while crashed or protected. The race puts the racer back on the track. */
+  crash(id: RacerId, cause: CrashCause): void;
+  /** Moves a crashed racer, for the ragdoll. Ignored at any other time. */
+  place(id: RacerId, pose: Readonly<SkierPose>, vel: Readonly<Vec3>): void;
   boost(id: RacerId, seconds: number): void;
+  setBoostMeter(id: RacerId, amount: number): void; // 0..1
   giveItem(id: RacerId, item: ItemId | null): void;
 }
-export type CrashCause = 'landing' | 'obstacle' | 'racer' | ItemId;
 
 /** A track is a pure function of its seed. */
 export interface Track {
   readonly seed: number;
-  readonly length: number;                 // finish line distance
+  readonly length: number; // finish line distance
   readonly obstacles: readonly Obstacle[];
   readonly kickers: readonly Kicker[];
   readonly itemBoxes: readonly { x: number; z: number }[];
   centerX(distance: number): number;
   halfWidth(distance: number): number;
   height(x: number, z: number): number;
+  /** Height without the kickers, which have a finer mesh of their own. */
+  baseHeight(x: number, z: number): number;
   normalAt(x: number, z: number, out: Vec3): Vec3;
 }
 
@@ -162,41 +171,44 @@ export interface Track {
 export type GameEvent =
   | { type: 'jump' | 'boost' | 'respawn'; racer: RacerId }
   | { type: 'land'; racer: RacerId; quality: Landing; airtime: number; impact: number }
+  | { type: 'bump'; racer: RacerId; impact: number } // touched a tree or rock; m/s into it
   | { type: 'trick'; racer: RacerId; spins: number; flips: number; points: number }
   | { type: 'nearMiss'; racer: RacerId }
   | { type: 'crash'; racer: RacerId; cause: CrashCause }
   | { type: 'itemPickup' | 'itemUse'; racer: RacerId; item: ItemId }
-  | { type: 'countdown'; left: number }    // 3, 2, 1, then 0 for go
+  | { type: 'countdown'; left: number } // 3, 2, 1, then 0 for go
   | { type: 'finish'; racer: RacerId; place: number; time: number };
 
 export interface EventBus {
   emit(event: GameEvent): void;
-  on(listener: (event: GameEvent) => void): () => void;   // returns "stop listening"
+  on(listener: (event: GameEvent) => void): () => void; // returns "stop listening"
 }
 
 export interface RaceContext {
   readonly track: Track;
   readonly racers: readonly RacerView[];
   readonly localId: RacerId;
-  readonly time: number;                   // seconds since go; negative in countdown
+  readonly time: number; // seconds since go; negative in countdown
   readonly actions: RacerActions;
   readonly events: EventBus;
+  /** The race's own instance of a system, so that views and sync can read its state. */
+  system<T extends RaceSystem>(type: new () => T): T | null;
 }
 
-/** Gameplay that runs every tick: tricks, collisions, items. */
+/** Gameplay that runs every tick: tricks, collisions, items. A new one is made for every race. */
 export interface RaceSystem {
   start(ctx: RaceContext): void;
   tick(ctx: RaceContext, dt: number): void;
 }
 
-/** Drawing or sound that runs every frame. */
+/** Drawing or sound that runs every frame. A restart calls `start` again with a new context. */
 export interface RaceViewPart {
   start(ctx: RaceContext): void;
   frame(ctx: RaceContext, dt: number): void;
   dispose(): void;
 }
 
-/** Supplies input for a racer: fingers, a bot, or nothing. */
+/** Supplies input for a racer: fingers, a bot, or nothing. Also asked during the countdown. */
 export type Driver = (ctx: RaceContext, id: RacerId, dt: number) => Readonly<RawInput>;
 
 /** What the menu hands over to start a race. */
@@ -208,13 +220,32 @@ export interface RaceSetup {
 
 export interface RaceResult {
   seed: number;
-  order: { id: RacerId; name: string; time: number | null }[];   // null: did not finish
+  order: { id: RacerId; name: string; time: number | null }[]; // null: did not finish
 }
 ```
 
-`src/race/registry.ts`, also from F1, holds the lists of systems and view parts.
-Adding a feature means one import and one line there. That is meant to be the only
-shared file most tasks touch.
+`src/race/registry.ts` holds the lists of systems and view parts, and the driver
+for bots. Adding a feature means one import and one line there. That is meant to
+be the only shared file most tasks touch.
+
+**How a race runs**
+- `Race` (`src/race/race.ts`) has no drawing and runs in Node. A restart makes a
+  new one, with new systems and a new event bus, so nothing needs a reset.
+- `RaceView` (`src/render/raceView.ts`) draws it. A restart reuses it and calls
+  `start` on every view part again; a new track or number of racers makes a new
+  one. View parts get a `Stage`: the scene, camera and characters.
+- Each tick: every racer in order (driver, use item, physics), then every system
+  in list order. During the countdown drivers and systems run, but nobody moves.
+- **Using an item:** `RawInput.item` is true for one tick per press. The race takes
+  the item away and emits `itemUse`; the item system acts on that event. For a
+  remote racer the network code emits the same event, so items work the same way.
+- **Who emits:** the skier sims emit `jump`, `land` and `bump`; the race emits
+  `crash`, `respawn`, `boost`, `itemPickup`, `itemUse` and `finish`; systems emit
+  the rest. All of this is only for racers this browser owns. The network code
+  emits for remote racers, and moves them with `race.setRemote`.
+- **Leaving the track:** the race puts the racer back. Riding alone is the
+  exception: there `main.ts` restarts the run.
+- `createTrack(seed)` in `src/sim/track.ts` is the one place that picks a track.
 
 ### Multiplayer design
 

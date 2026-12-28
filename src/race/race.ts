@@ -1,0 +1,173 @@
+import type {
+  Driver, RaceContext, RaceSetup, RaceSystem, RacerActions, RacerId, Track,
+} from '../contracts';
+import { TICK } from '../sim/skier';
+import { Bus } from './eventBus';
+import { Racer, type RemoteState } from './racer';
+
+/** How long a crashed racer is out. */
+const CRASH_TIME = 1;
+/** Safe time after coming back. */
+const PROTECTION = 1.5;
+/** Time beyond the edge of the course before being put back. */
+const OFF_TRACK_TIME = 0.6;
+
+export interface RaceOptions {
+  track: Track;
+  /** Input for the racer with `control: 'local'`. */
+  localDriver: Driver;
+  /** Called once for every other racer, so that a driver may remember things. */
+  makeBot: () => Driver;
+  /** Run every tick, in this order. */
+  systems?: readonly (new () => RaceSystem)[];
+  /** Seconds before go. Until then nobody moves, but drivers and systems do run. */
+  countdown?: number;
+}
+
+/**
+ * One race from start to finish, without any drawing. Make a new one to restart.
+ *
+ * Who emits what: the skier sims emit jump, land and bump; this class emits crash,
+ * respawn, boost, itemPickup, itemUse and finish; systems emit the rest. That is for
+ * racers owned by this browser. Events of remote racers come from the network code.
+ */
+export class Race implements RaceContext {
+  readonly track: Track;
+  readonly racers: readonly Racer[];
+  readonly localId: RacerId;
+  readonly events = new Bus();
+  time: number;
+
+  private ticks = 0;
+  private readonly countdown: number;
+  private readonly drivers: readonly Driver[];
+  private readonly systems: readonly RaceSystem[];
+
+  constructor(setup: RaceSetup, options: RaceOptions) {
+    this.track = options.track;
+    this.localId = setup.localId;
+    this.countdown = options.countdown ?? 0;
+    this.time = 0 - this.countdown;
+    this.racers = setup.racers.map((r, id) => {
+      const racer = new Racer(id, r, this.track, this.events);
+      const spot = startSpot(id, setup.racers.length);
+      racer.sim.reset(spot.distance, spot.offset);
+      if (r.control === 'remote') racer.setRemote(racer);
+      return racer;
+    });
+    this.drivers = setup.racers.map((r) => (r.control === 'local' ? options.localDriver : options.makeBot()));
+    this.systems = (options.systems ?? []).map((System) => new System());
+    // Nobody else is listening yet, so systems should not emit anything in `start`.
+    for (const system of this.systems) system.start(this);
+  }
+
+  get local(): Racer {
+    return this.racers[this.localId];
+  }
+
+  readonly actions: RacerActions = {
+    push: (id, dx, dy, dz) => this.owned(id)?.sim.push(dx, dy, dz),
+    crash: (id, cause) => {
+      const racer = this.owned(id);
+      if (!racer || racer.crashed || racer.protectedFor > 0) return;
+      racer.crashed = true;
+      racer.crashFor = CRASH_TIME;
+      racer.boostFor = 0;
+      // Listeners still see the speed of the crash. After that the racer stands still, unless placed.
+      this.events.emit({ type: 'crash', racer: id, cause });
+      racer.sim.stop();
+    },
+    place: (id, pose, vel) => {
+      const racer = this.owned(id);
+      if (racer?.crashed) racer.sim.place(pose, vel);
+    },
+    boost: (id, seconds) => {
+      const racer = this.owned(id);
+      if (!racer || racer.crashed) return;
+      racer.boostFor = Math.max(racer.boostFor, seconds);
+      this.events.emit({ type: 'boost', racer: id });
+    },
+    setBoostMeter: (id, amount) => {
+      const racer = this.owned(id);
+      if (racer) racer.boostMeter = Math.min(1, Math.max(0, amount));
+    },
+    giveItem: (id, item) => {
+      const racer = this.owned(id);
+      if (!racer) return;
+      racer.item = item;
+      if (item) this.events.emit({ type: 'itemPickup', racer: id, item });
+    },
+  };
+
+  system<T extends RaceSystem>(type: new () => T): T | null {
+    for (const system of this.systems) if (system instanceof type) return system;
+    return null;
+  }
+
+  /** For remote racers: call this whenever there is news. It is copied, and used from the next tick on. */
+  setRemote(id: RacerId, state: RemoteState) {
+    const racer = this.racers[id];
+    if (racer?.control === 'remote') racer.setRemote(state);
+  }
+
+  /** Advances one fixed tick. */
+  tick() {
+    this.time = ++this.ticks * TICK - this.countdown;
+    const started = this.time > TICK / 2;
+    for (const racer of this.racers) {
+      if (racer.control === 'remote') racer.followRemote();
+      else this.tickOwned(racer, started);
+    }
+    for (const system of this.systems) system.tick(this, TICK);
+  }
+
+  dispose() {
+    this.events.clear();
+  }
+
+  private tickOwned(racer: Racer, started: boolean) {
+    const input = this.drivers[racer.id](this, racer.id, TICK);
+    if (!started) return;
+    if (racer.crashed) {
+      racer.sim.rest();
+      racer.crashFor -= TICK;
+      if (racer.crashFor <= 0) this.respawn(racer);
+      return;
+    }
+    if (input.item && racer.item && racer.finishTime === null) {
+      const item = racer.item;
+      racer.item = null;
+      this.events.emit({ type: 'itemUse', racer: racer.id, item });
+      // Using it may have ended in a crash.
+      if (racer.crashed) return;
+    }
+    racer.step(input, TICK);
+    if (racer.sim.finished && racer.finishTime === null) {
+      racer.finishTime = this.time;
+      let place = 0;
+      for (const other of this.racers) if (other.finishTime !== null) place++;
+      this.events.emit({ type: 'finish', racer: racer.id, place, time: this.time });
+    }
+    // Riding alone, leaving the track ends the run: main.ts restarts it.
+    if (racer.offTrackFor > OFF_TRACK_TIME && this.racers.length > 1) this.respawn(racer);
+  }
+
+  private respawn(racer: Racer) {
+    racer.crashed = false;
+    racer.offTrackFor = 0;
+    racer.protectedFor = PROTECTION;
+    racer.sim.respawn();
+    this.events.emit({ type: 'respawn', racer: racer.id });
+  }
+
+  /** The racer, if this browser decides about it. */
+  private owned(id: RacerId): Racer | null {
+    const racer = this.racers[id];
+    return racer && racer.control !== 'remote' ? racer : null;
+  }
+}
+
+/** One racer starts in the middle; more of them side by side, every second one a little behind. */
+function startSpot(id: RacerId, count: number) {
+  return { distance: count > 1 ? (id % 2) * -3 : 0, offset: (id - (count - 1) / 2) * 3 };
+}

@@ -1,16 +1,16 @@
 import * as THREE from 'three';
+import type { Track } from '../contracts';
 import { clamp, makeRandom, smoothstep } from '../sim/math';
-import { KICKER_BACK, KICKER_SHOULDER } from '../sim/terrain';
+import { KICKER_BACK, KICKER_SHOULDER, RUN_OUT, RUN_UP } from '../sim/terrain';
 import { FOG_FAR, SUN } from './atmosphere';
 import { fbm } from './noise';
-import type { Slope } from './slope';
 
 const ROW_STEP = 2.5;
 const ROWS_PER_CHUNK = 40;
 /** Metres of snow covered by one tile of the detail texture. */
 const TILE = 6;
-/** Out here nobody can ski any more, so the hills may differ from the physics. */
-const WILD = 62;
+/** This far beyond the edge nobody can ski any more, so the hills may differ from the physics. */
+const WILD = 49;
 
 /** Columns across the slope: fine where people ski, coarse on the hillsides. */
 const half = [2.5, 5, 7.5, 10, 12, 13.5, 15, 16.5, 18, 20, 22.5, 25.5, 29, 34, 40, 48, 57, 66, 74, 82, 92];
@@ -20,23 +20,24 @@ const COLUMNS = [...half.map((u) => -u).reverse(), 0, ...half];
 const SHADE = { width: 512, length: 4096, half: 64 };
 
 /** The snow. The returned function hides the parts that are lost in the haze. */
-export function addSnow(scene: THREE.Scene, slope: Slope): (camera: THREE.Camera) => void {
-  const material = snowMaterial(bakeShade(slope));
+export function addSnow(scene: THREE.Scene, track: Track): (camera: THREE.Camera) => void {
+  const material = snowMaterial(bakeShade(track));
   const columns = COLUMNS.length;
   const pad = 2;
-  const chunks = Math.ceil((slope.end - slope.start) / (ROW_STEP * ROWS_PER_CHUNK));
+  const chunks = Math.ceil((RUN_UP + track.length + RUN_OUT) / (ROW_STEP * ROWS_PER_CHUNK));
   const rows = chunks * ROWS_PER_CHUNK + 1;
 
   // Heights of the whole course first, with spare rows at both ends for the slopes there.
   const heights = new Float32Array((rows + pad * 2) * columns);
   const centers = new Float32Array(rows + pad * 2);
   for (let r = 0; r < rows + pad * 2; r++) {
-    const d = slope.start + (r - pad) * ROW_STEP;
-    centers[r] = slope.centerX(d);
+    const d = -RUN_UP + (r - pad) * ROW_STEP;
+    centers[r] = track.centerX(d);
+    const wildFrom = track.halfWidth(d) + WILD;
     COLUMNS.forEach((u, c) => {
-      const wild = smoothstep(WILD, 84, Math.abs(u));
+      const wild = smoothstep(wildFrom, wildFrom + 22, Math.abs(u));
       const hills = wild > 0 ? wild * (fbm(d / 34 + 50, u / 40 + 50, 3) * 26 - 15) : 0;
-      heights[r * columns + c] = slope.baseHeight(centers[r] + u, -d) + hills;
+      heights[r * columns + c] = track.baseHeight(centers[r] + u, -d) + hills;
     });
   }
 
@@ -61,8 +62,8 @@ export function addSnow(scene: THREE.Scene, slope: Slope): (camera: THREE.Camera
     let v = 0;
     for (let i = 0; i <= ROWS_PER_CHUNK; i++) {
       const r = chunk * ROWS_PER_CHUNK + i + pad;
-      const d = slope.start + (r - pad) * ROW_STEP;
-      const width = slope.halfWidth(d);
+      const d = -RUN_UP + (r - pad) * ROW_STEP;
+      const width = track.halfWidth(d);
       const shift = (centers[r + 1] - centers[r - 1]) / (2 * ROW_STEP);
       for (let c = 0; c < columns; c++, v++) {
         const at = r * columns + c;
@@ -74,7 +75,7 @@ export function addSnow(scene: THREE.Scene, slope: Slope): (camera: THREE.Camera
         // Slope across is dy/dx; slope down the course is -dy/dz.
         normal.set(-across, 1, down).normalize().toArray(normals, v * 3);
         positions.set([centers[r] + u, heights[at], -d], v * 3);
-        uvs.set([u / TILE, (d - slope.start) / TILE], v * 2);
+        uvs.set([u / TILE, (d + RUN_UP) / TILE], v * 2);
         const around = (heights[at - 2 * columns] + heights[at + 2 * columns]) / 2 - heights[at];
         lie.set([Math.abs(u) - width, clamp(around * 1.1, -1, 1)], v * 2);
       }
@@ -94,7 +95,7 @@ export function addSnow(scene: THREE.Scene, slope: Slope): (camera: THREE.Camera
   return (camera) => {
     const d = -camera.position.z;
     for (let i = 0; i < meshes.length; i++) {
-      const near = slope.start + i * span;
+      const near = -RUN_UP + i * span;
       meshes[i].visible = near < d + FOG_FAR && near + span > d - 40;
     }
   };
@@ -171,10 +172,10 @@ function detailTexture(): THREE.DataTexture {
 }
 
 /** Bakes soft shadows of everything that stands still into one map of the course. */
-function bakeShade(slope: Slope): THREE.DataTexture {
+function bakeShade(track: Track): THREE.DataTexture {
   const { width, length, half: side } = SHADE;
   const data = new Uint8Array(width * length).fill(255);
-  const metres = slope.end - slope.start;
+  const metres = RUN_UP + track.length + RUN_OUT;
   const flat = Math.hypot(SUN.x, SUN.z);
   const awayX = -SUN.x / flat;
   const awayZ = -SUN.z / flat;
@@ -184,14 +185,14 @@ function bakeShade(slope: Slope): THREE.DataTexture {
   /** Darkens the ground around a point. `depth` gets the offset along and across the light. */
   const cast = (x: number, z: number, reachOut: number, depth: (along: number, across: number) => number) => {
     const d = -z;
-    const u = x - slope.centerX(d);
+    const u = x - track.centerX(d);
     const x0 = Math.max(0, Math.floor((u - reachOut + side) * perX));
     const x1 = Math.min(width - 1, Math.ceil((u + reachOut + side) * perX));
-    const y0 = Math.max(0, Math.floor((d - reachOut - slope.start) * perD));
-    const y1 = Math.min(length - 1, Math.ceil((d + reachOut - slope.start) * perD));
+    const y0 = Math.max(0, Math.floor((d - reachOut + RUN_UP) * perD));
+    const y1 = Math.min(length - 1, Math.ceil((d + reachOut + RUN_UP) * perD));
     for (let j = y0; j <= y1; j++) {
-      const there = slope.start + (j + 0.5) / perD;
-      const bend = slope.centerX(there);
+      const there = -RUN_UP + (j + 0.5) / perD;
+      const bend = track.centerX(there);
       for (let i = x0; i <= x1; i++) {
         const dx = (i + 0.5) / perX - side + bend - x;
         const dz = -there - z;
@@ -201,7 +202,7 @@ function bakeShade(slope: Slope): THREE.DataTexture {
     }
   };
 
-  for (const o of slope.obstacles) {
+  for (const o of track.obstacles) {
     const tree = o.kind === 'tree';
     const long = (tree ? 5.2 : 1.7) * o.scale;
     const wide = (tree ? 1.2 : 0.95) * o.scale;
@@ -213,7 +214,7 @@ function bakeShade(slope: Slope): THREE.DataTexture {
       return Math.max(body * (1 - t * 0.35) * 0.85, foot);
     });
   }
-  for (const k of slope.kickers) {
+  for (const k of track.kickers) {
     // Lower than the edge of the deck means in its shadow, as long as the light allows.
     const rise = SUN.y / flat;
     cast(k.x, k.z, k.length + 7, (along, across) => {
@@ -249,7 +250,8 @@ function bakeShade(slope: Slope): THREE.DataTexture {
 }
 
 function snowMaterial(shade: THREE.DataTexture) {
-  const material = new THREE.MeshLambertMaterial({ map: detailTexture() });
+  // As a property of the material, the shade map is freed together with it.
+  const material = Object.assign(new THREE.MeshLambertMaterial({ map: detailTexture() }), { shadeMap: shade });
   const scale = shade.userData.scale as [number, number];
   material.onBeforeCompile = (shader) => {
     shader.uniforms.shadeMap = { value: shade };

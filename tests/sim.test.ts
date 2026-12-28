@@ -2,8 +2,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { RawInput } from '../src/sim/controls';
 import { makeRandom, wrapAngle } from '../src/sim/math';
 import { SkierSim, TICK } from '../src/sim/skier';
-import { KICKERS, centerX, courseYaw, height, normalAt } from '../src/sim/terrain';
+import { courseYaw as courseYawOf } from '../src/sim/terrain';
+import { createTrack } from '../src/sim/track';
 import { TUNING } from '../src/tuning';
+
+const track = createTrack(1);
+const { kickers: KICKERS, centerX, height, normalAt } = track;
+const courseYaw = (d: number) => courseYawOf(track, d);
 
 const defaults = { ...TUNING };
 afterEach(() => void Object.assign(TUNING, defaults));
@@ -35,7 +40,7 @@ const racer: Player = (sim) => {
 const cleanRacer: Player = (sim, t) => (sim.grounded ? racer(sim, t) : [false, false]);
 
 function run(player: Player, maxTime = 240) {
-  const sim = new SkierSim();
+  const sim = new SkierSim(track);
   const airs: number[] = [];
   const landings: string[] = [];
   let topSpeed = 0;
@@ -99,14 +104,14 @@ describe('a run', () => {
     expect(b.runTime).toBe(a.runTime);
     a.reset();
     for (let t = 0; t < 30; t += TICK) a.step(input(carver(a, t)));
-    const c = new SkierSim();
+    const c = new SkierSim(track);
     for (let t = 0; t < 30; t += TICK) c.step(input(carver(c, t)));
     expect(a.pose).toEqual(c.pose);
   });
 
   it('is faster when tucked', () => {
-    const relaxed = new SkierSim();
-    const tucked = new SkierSim();
+    const relaxed = new SkierSim(track);
+    const tucked = new SkierSim(track);
     hold(relaxed, [false, false], 4);
     hold(tucked, [true, true], 4);
     expect(tucked.distance).toBeGreaterThan(relaxed.distance + 1);
@@ -126,8 +131,8 @@ describe('a run', () => {
 
 describe('carving', () => {
   it('turns towards the held side', () => {
-    const left = new SkierSim();
-    const right = new SkierSim();
+    const left = new SkierSim(track);
+    const right = new SkierSim(track);
     hold(left, [true, false], 1);
     hold(right, [false, true], 1);
     expect(left.pose.x).toBeLessThan(-2);
@@ -135,7 +140,7 @@ describe('carving', () => {
   });
 
   it('without steering the skis keep pointing the same way', () => {
-    const sim = new SkierSim();
+    const sim = new SkierSim(track);
     hold(sim, [false, true], 0.3);
     hold(sim, [false, false], 1); // the steering fades out
     const yaw = sim.pose.yaw;
@@ -149,7 +154,7 @@ describe('carving', () => {
 describe('kickers', () => {
   /** Longest gap to the snow after riding over a kicker, starting `back` metres before the lip. */
   function launch(k: (typeof KICKERS)[number], speed: number, back: number, fingers: Fingers) {
-    const sim = new SkierSim();
+    const sim = new SkierSim(track);
     const p = sim.pose;
     p.yaw = courseYaw(k.d);
     p.x = k.x - k.dirX * back;
@@ -194,7 +199,7 @@ describe('getting stuck', () => {
 
   for (const [name, fingers] of [['left', [true, false]], ['right', [false, true]]] as [string, Fingers][]) {
     it(`does not happen when holding ${name} forever`, () => {
-      const sim = new SkierSim();
+      const sim = new SkierSim(track);
       let slowFor = 0;
       let slowest = 0;
       for (let t = 0; t < 60 && !sim.finished && !sim.outOfBounds; t += TICK) {
@@ -211,11 +216,11 @@ describe('getting stuck', () => {
 describe('jumping', () => {
   /** Tucks, then releases with the given gap between fingers; returns the sim right after. */
   function release(gap: number, first: 'left' | 'right' = 'left') {
-    const sim = new SkierSim();
+    const sim = new SkierSim(track);
     hold(sim, [true, true], 0.6);
     hold(sim, first === 'left' ? [false, true] : [true, false], gap);
     // The skis drift with the slope anyway, so compare with fingers that stay down.
-    const steady = new SkierSim();
+    const steady = new SkierSim(track);
     hold(steady, [true, true], 0.6);
     hold(steady, [true, true], gap);
     const turned = Math.abs(sim.pose.yaw - steady.pose.yaw);
@@ -236,7 +241,7 @@ describe('jumping', () => {
   }
 
   it('tapping the other side while carving jumps, and the turn goes on', () => {
-    const sim = new SkierSim();
+    const sim = new SkierSim(track);
     hold(sim, [true, false], 0.4);
     hold(sim, [true, true], 0.3);
     hold(sim, [true, false], 0.1);
@@ -248,12 +253,12 @@ describe('jumping', () => {
   });
 
   it('changing sides, or carving again after a long tuck, does not jump', () => {
-    const sides = new SkierSim();
+    const sides = new SkierSim(track);
     hold(sides, [true, false], 0.4);
     hold(sides, [true, true], 0.1);
     hold(sides, [false, true], 0.4);
     expect(sides.jumps).toBe(0);
-    const tuck = new SkierSim();
+    const tuck = new SkierSim(track);
     hold(tuck, [true, false], 0.4);
     hold(tuck, [true, true], 1);
     hold(tuck, [true, false], 0.4);
@@ -267,17 +272,17 @@ describe('jumping', () => {
   });
 
   it('fingers landing apart do not twitch the skis', () => {
-    const sim = new SkierSim();
+    const sim = new SkierSim(track);
     hold(sim, [true, false], 0.05);
     hold(sim, [true, true], 0.3);
-    const together = new SkierSim();
+    const together = new SkierSim(track);
     hold(together, [true, true], 0.35);
     expect(Math.abs(sim.pose.yaw - together.pose.yaw)).toBeLessThan(0.002);
     expect(sim.controls.tuck).toBe(true);
   });
 
   it('losing touches (cancel) never jumps', () => {
-    const sim = new SkierSim();
+    const sim = new SkierSim(track);
     hold(sim, [true, true], 0.6);
     sim.step({ left: false, right: false, cancel: true });
     hold(sim, [false, false], 0.2);
@@ -286,7 +291,7 @@ describe('jumping', () => {
 
   it('a longer tuck jumps higher, with fun airtimes', () => {
     const airtime = (tuck: number) => {
-      const sim = new SkierSim();
+      const sim = new SkierSim(track);
       hold(sim, [true, true], tuck);
       while (sim.landings === 0) sim.step(input([false, false]));
       return sim.airtime;
@@ -297,7 +302,7 @@ describe('jumping', () => {
   });
 
   it('works just after leaving the ground, but only once', () => {
-    const sim = new SkierSim();
+    const sim = new SkierSim(track);
     while (sim.grounded) sim.step(input([true, true]));
     hold(sim, [true, true], 0.05);
     hold(sim, [false, false], 2 * TICK);
@@ -308,12 +313,12 @@ describe('jumping', () => {
   });
 
   it('released just before landing jumps on touchdown', () => {
-    const probe = new SkierSim();
+    const probe = new SkierSim(track);
     while (probe.grounded || probe.airtime < 0.5) probe.step(input([true, true]));
     const before = probe.landings;
     while (probe.landings === before) probe.step(input([true, true]));
     const landAt = probe.runTime;
-    const sim = new SkierSim();
+    const sim = new SkierSim(track);
     while (sim.runTime < landAt - 0.08) sim.step(input([true, true]));
     expect(sim.grounded).toBe(false);
     hold(sim, [false, false], 0.15);
@@ -325,7 +330,7 @@ describe('jumping', () => {
 describe('tricks', () => {
   /** A full jump, then the fingers held from `from` for `length` seconds. */
   function trick(fingers: Fingers, from: number, length: number) {
-    const sim = new SkierSim();
+    const sim = new SkierSim(track);
     hold(sim, [true, true], 0.6);
     let turned = 0;
     let flipped = 0;

@@ -15,14 +15,19 @@ const KEYS: Record<string, 'left' | 'right' | 'both'> = {
 
 /** Collects fingers and keys into left/right flags. */
 export class Input {
-  readonly state: RawInput = { left: false, right: false, cancel: false };
+  readonly state: RawInput = { left: false, right: false, cancel: false, item: false };
   /** True once the player has touched anything. */
   used = false;
 
   private readonly pointers = new Map<number, 'left' | 'right'>();
   private readonly keys = new Set<string>();
 
-  constructor(private readonly surface: HTMLElement, onRestart: () => void) {
+  constructor(private readonly surface: HTMLElement, onRestart: () => void, itemButton: HTMLElement) {
+    itemButton.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.state.item = true;
+    });
+
     surface.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       e.preventDefault();
@@ -68,6 +73,7 @@ export class Input {
     window.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.code === 'KeyR' && !e.repeat) onRestart();
+      if (e.code === 'KeyE' && !e.repeat) this.state.item = true;
       if (!KEYS[e.code]) return;
       e.preventDefault();
       this.used = true;
@@ -79,9 +85,9 @@ export class Input {
     });
   }
 
-  /** Call after the simulation has seen the state, so a cancel lasts one tick. */
+  /** Call after the simulation has seen the state, so a cancel or an item press lasts one tick. */
   consumed() {
-    this.state.cancel = false;
+    this.state.cancel = this.state.item = false;
   }
 
   /** Drops everything without counting as a jump. */

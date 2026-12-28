@@ -1,3 +1,4 @@
+import type { ItemId } from './contracts';
 import type { SkierSim } from './sim/skier';
 
 const get = (id: string) => document.getElementById(id)!;
@@ -9,6 +10,8 @@ export class Hud {
   private readonly fps = get('fps');
   private readonly toast = get('toast');
   private readonly hint = get('hint');
+  private readonly item = get('item');
+  private shownItem: ItemId | null = null;
   private shownSpeed = -1;
   private shownAir = '';
   private frames = 0;
@@ -30,6 +33,14 @@ export class Hud {
       this.fps.textContent = `${Math.round(this.frames / this.since)} fps`;
       this.frames = this.since = 0;
     }
+  }
+
+  /** The button exists only while there is something to use. */
+  showItem(item: ItemId | null) {
+    if (item === this.shownItem) return;
+    this.shownItem = item;
+    this.item.hidden = item === null;
+    this.item.textContent = item;
   }
 
   /** Pops a short message; long ones stay until the next call. */

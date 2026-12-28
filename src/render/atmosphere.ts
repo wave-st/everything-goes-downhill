@@ -10,9 +10,9 @@ import { canvasTexture } from './shapes';
  * colours, so far things dissolve into exactly the sky behind them.
  */
 export const PALETTE = {
-  sun: 0xffe4b8,
+  sun: 0xffeac4,
   skyLight: 0xa9cbff,
-  bounce: 0xc3cfee,
+  bounce: 0xc0d8f2,
   fill: 0xd9e6ff,
   hazeCool: 0xcfe5fa,
   hazeWarm: 0xffe8cd,

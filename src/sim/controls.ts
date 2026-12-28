@@ -7,6 +7,8 @@ export interface RawInput {
   right: boolean;
   /** Touches were taken away (pointercancel, blur): let go without jumping. */
   cancel: boolean;
+  /** Use the held item. True for one tick per press. */
+  item?: boolean;
 }
 
 /**

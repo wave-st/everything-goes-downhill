@@ -1,10 +1,10 @@
 import * as THREE from 'three';
+import type { Track } from '../contracts';
 import { makeRandom, smoothstep } from '../sim/math';
-import { KICKER_BACK, KICKER_SHOULDER } from '../sim/terrain';
+import { KICKER_BACK, KICKER_SHOULDER, courseYaw } from '../sim/terrain';
 import { FOG_FAR } from './atmosphere';
 import { noise } from './noise';
 import { canvasTexture, merge, paint } from './shapes';
-import type { Slope } from './slope';
 
 /** Length of course covered by one batch of props, so that far ones are culled. */
 const PROP_CHUNK = 135;
@@ -27,12 +27,12 @@ interface Batch {
 }
 
 /** Everything that stands on the snow. The returned function hides or simplifies what is far away. */
-export function addProps(scene: THREE.Scene, slope: Slope): (camera: THREE.Camera) => void {
+export function addProps(scene: THREE.Scene, track: Track): (camera: THREE.Camera) => void {
   const batches: Batch[] = [];
-  addObstacles(scene, slope, batches);
-  addFlags(scene, slope, batches);
-  addKickers(scene, slope);
-  addGates(scene, slope);
+  addObstacles(scene, track, batches);
+  addFlags(scene, track, batches);
+  addKickers(scene, track);
+  addGates(scene, track);
   return (camera) => {
     const d = -camera.position.z;
     for (const b of batches) {
@@ -207,7 +207,7 @@ function rockGeometry(): THREE.BufferGeometry {
   ]);
 }
 
-function addObstacles(scene: THREE.Scene, slope: Slope, batches: Batch[]) {
+function addObstacles(scene: THREE.Scene, track: Track, batches: Batch[]) {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   const trees = TREES.map((style) => ({ near: treeGeometry(style), far: farTreeGeometry(style) }));
   const stone = rockGeometry();
@@ -222,7 +222,7 @@ function addObstacles(scene: THREE.Scene, slope: Slope, batches: Batch[]) {
     if (group) group.spots.push(spot);
     else groups.set(key, { kind, chunk, spots: [spot] });
   };
-  slope.obstacles.forEach((o) => {
+  track.obstacles.forEach((o) => {
     // The kind follows from the position, so that the order of the list does not matter.
     const pick = Math.floor(noise(o.x / 9, o.z / 9) * 3.6 + o.scale) % TREES.length;
     add(o.kind === 'tree' ? pick : TREES.length, { x: o.x, y: o.y - 0.15, z: o.z, scale: o.scale, turn: o.turn });
@@ -248,7 +248,7 @@ function addObstacles(scene: THREE.Scene, slope: Slope, batches: Batch[]) {
 }
 
 /** Coloured track markers: they show the edge, and make speed visible. */
-function addFlags(scene: THREE.Scene, slope: Slope, batches: Batch[]) {
+function addFlags(scene: THREE.Scene, track: Track, batches: Batch[]) {
   // A swallow-tailed cloth with a wave in it.
   const cloth = new THREE.PlaneGeometry(0.95, 0.55, 5, 2).toNonIndexed();
   const p = cloth.getAttribute('position');
@@ -267,13 +267,13 @@ function addFlags(scene: THREE.Scene, slope: Slope, batches: Batch[]) {
   const coral = new THREE.Color(CORAL);
   const blue = new THREE.Color(BLUE);
   const m = new THREE.Matrix4();
-  for (let start = 0; start < slope.length; start += PROP_CHUNK * 2) {
+  for (let start = 0; start < track.length; start += PROP_CHUNK * 2) {
     const spots: [number, number][] = [];
-    for (let d = start; d < Math.min(start + PROP_CHUNK * 2, slope.length); d += 20) spots.push([d, -1], [d, 1]);
+    for (let d = start; d < Math.min(start + PROP_CHUNK * 2, track.length); d += 20) spots.push([d, -1], [d, 1]);
     const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
     spots.forEach(([d, side], i) => {
-      const x = slope.centerX(d) + side * (slope.halfWidth(d) + 1.5);
-      m.makeRotationY(-slope.yaw(d) + (side < 0 ? Math.PI : 0)).setPosition(x, slope.baseHeight(x, -d), -d);
+      const x = track.centerX(d) + side * (track.halfWidth(d) + 1.5);
+      m.makeRotationY(-courseYaw(track, d) + (side < 0 ? Math.PI : 0)).setPosition(x, track.baseHeight(x, -d), -d);
       mesh.setMatrixAt(i, m);
       mesh.setColorAt(i, side < 0 ? coral : blue);
     });
@@ -283,7 +283,7 @@ function addFlags(scene: THREE.Scene, slope: Slope, batches: Batch[]) {
 }
 
 /** Kickers get their own fine mesh, sampled from the same height function as the physics. */
-function addKickers(scene: THREE.Scene, slope: Slope) {
+function addKickers(scene: THREE.Scene, track: Track) {
   // Left three quarters: the painted deck, lip at the top. Right quarter: cut snow for the sides.
   const texture = canvasTexture(256, 256, (ctx) => {
     const random = makeRandom(4);
@@ -330,7 +330,7 @@ function addKickers(scene: THREE.Scene, slope: Slope) {
 
   const steps = 16;
   const geometries: THREE.BufferGeometry[] = [];
-  for (const k of slope.kickers) {
+  for (const k of track.kickers) {
     const wide = k.halfWidth;
     const along: number[] = [];
     for (let i = 0; i <= steps; i++) along.push(-k.length + (k.length * i) / steps);
@@ -344,7 +344,7 @@ function addKickers(scene: THREE.Scene, slope: Slope) {
           const z = k.z + a * k.dirZ + s * k.dirX;
           // Outer edges sink in slightly so that they meet the snow without a gap.
           const outside = a === -k.length || Math.abs(s) > wide + 1 || a > KICKER_BACK - 0.05;
-          positions.push(x, slope.height(x, z) + (outside ? -0.06 : lift), z);
+          positions.push(x, track.height(x, z) + (outside ? -0.06 : lift), z);
           uvs.push(...uv(s, a));
           if (r > 0 && c > 0) {
             const i = r * across.length + c;
@@ -372,13 +372,13 @@ function addKickers(scene: THREE.Scene, slope: Slope) {
   }
   const mesh = new THREE.Mesh(merge(geometries), new THREE.MeshLambertMaterial({ map: texture }));
   scene.add(mesh);
-  scene.add(new THREE.Mesh(featherFlags(slope), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+  scene.add(new THREE.Mesh(featherFlags(track), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
 }
 
 /** Tall curved banners beside every lip: the first thing one sees of a jump. */
-function featherFlags(slope: Slope): THREE.BufferGeometry {
+function featherFlags(track: Track): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
-  for (const k of slope.kickers) {
+  for (const k of track.kickers) {
     for (const side of [-1, 1]) {
       const s = side * (k.halfWidth + KICKER_SHOULDER + 0.35);
       const x = k.x - s * k.dirZ;
@@ -414,7 +414,7 @@ function featherFlags(slope: Slope): THREE.BufferGeometry {
       const banner = merge([
         cloth, paint(new THREE.CylinderGeometry(0.03, 0.045, tall * 0.8, 5).translate(0, tall * 0.4 - 0.3, 0), NAVY),
       ]);
-      parts.push(banner.rotateY(Math.atan2(-k.dirX, -k.dirZ)).translate(x, slope.height(x, z), z));
+      parts.push(banner.rotateY(Math.atan2(-k.dirX, -k.dirZ)).translate(x, track.height(x, z), z));
     }
   }
   return merge(parts);
@@ -422,7 +422,7 @@ function featherFlags(slope: Slope): THREE.BufferGeometry {
 
 const START = 6;
 
-function addGates(scene: THREE.Scene, slope: Slope) {
+function addGates(scene: THREE.Scene, track: Track) {
   // Lettering for both gates, and a plain white patch for everything painted by vertex.
   const texture = canvasTexture(512, 256, (ctx) => {
     const banner = (y: number, back: string, text: string) => {
@@ -459,18 +459,18 @@ function addGates(scene: THREE.Scene, slope: Slope) {
   });
   texture.anisotropy = 4;
   const material = new THREE.MeshLambertMaterial({ map: texture, vertexColors: true });
-  for (const [d, finish] of [[START, false], [slope.length, true]] as const) {
-    const gate = new THREE.Mesh(gateGeometry(slope, d, finish), material);
-    gate.position.set(slope.centerX(d), slope.baseHeight(slope.centerX(d), -d), -d);
-    gate.rotation.y = -slope.yaw(d);
+  for (const [d, finish] of [[START, false], [track.length, true]] as const) {
+    const gate = new THREE.Mesh(gateGeometry(track, d, finish), material);
+    gate.position.set(track.centerX(d), track.baseHeight(track.centerX(d), -d), -d);
+    gate.rotation.y = -courseYaw(track, d);
     scene.add(gate);
   }
 }
 
-function gateGeometry(slope: Slope, d: number, finish: boolean): THREE.BufferGeometry {
-  const reach = slope.halfWidth(d) + 0.6;
-  const middle = slope.centerX(d);
-  const yaw = slope.yaw(d);
+function gateGeometry(track: Track, d: number, finish: boolean): THREE.BufferGeometry {
+  const reach = track.halfWidth(d) + 0.6;
+  const middle = track.centerX(d);
+  const yaw = courseYaw(track, d);
   const parts: THREE.BufferGeometry[] = [];
   /** Adds a part; without its own picture it uses the white patch of the texture. */
   const add = (g: THREE.BufferGeometry, color: number, uv?: (x: number, y: number) => [number, number]) => {
@@ -485,7 +485,7 @@ function gateGeometry(slope: Slope, d: number, finish: boolean): THREE.BufferGeo
   const ground = (x: number, z: number) => {
     const wx = middle + x * Math.cos(yaw) - z * Math.sin(yaw);
     const wz = -d + x * Math.sin(yaw) + z * Math.cos(yaw);
-    return slope.baseHeight(wx, wz) - slope.baseHeight(middle, -d);
+    return track.baseHeight(wx, wz) - track.baseHeight(middle, -d);
   };
 
   // A fat inflatable arch in coloured segments, like at a village race.
