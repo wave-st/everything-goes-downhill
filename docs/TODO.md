@@ -11,7 +11,7 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 |---|---|---|---|
 | S1 Feel prototype and connection test | done | – | `claude/inspiring-turing-085ojm` |
 | S2 Playtest on real phones | todo | S1 published | a person |
-| F1 Shared foundation | doing | S1 merged | `claude/inspiring-turing-085ojm` |
+| F1 Shared foundation | review | S1 merged | `claude/inspiring-turing-085ojm` |
 | V1 Art pass: models, textures, light | doing | S1 merged | local branch, merged after F1 |
 | A1 Tricks and boost | todo | F1 | |
 | A2 Crashes and ragdolls | todo | F1 | |
@@ -86,21 +86,40 @@ with no new gameplay. Blocks the A, B, C and D1 tasks, so keep it small.
 
 **Owns:** `src/contracts.ts`, `src/race/registry.ts`, `src/race/race.ts`, `src/main.ts`, and changes to existing `src/sim` and `src/render` files
 
-- [ ] `src/contracts.ts` as written in the plan, plus a simple `EventBus`
-- [ ] The current slope becomes a `Track` object passed to the sim, obstacles and
+- [x] `src/contracts.ts` as written in the plan, plus a simple `EventBus`
+- [x] The current slope becomes a `Track` object passed to the sim, obstacles and
       world renderer, instead of values imported directly
-- [ ] `Race` takes a `RaceSetup`, steps every local and bot racer with its
+- [x] `Race` takes a `RaceSetup`, steps every local and bot racer with its
       `Driver`, runs the systems, and can be created and disposed repeatedly
-- [ ] `RacerActions` work: push, a placeholder crash (short stop, then respawn),
+- [x] `RacerActions` work: push, a placeholder crash (short stop, then respawn),
       boost and give item. A hook lets remote racers' poses be set from outside
-- [ ] `SkierSim` emits jump and land events; `main.ts` reacts to those events
-- [ ] One character drawn per racer, sharing geometry
-- [ ] An item input (button and E key) that reaches systems as "use item"
-- [ ] Placeholder driver for bots: hold no input
-- [ ] Single-skier feel unchanged: existing sim tests still pass
-- [ ] Test: six racers, same seed and inputs, give the same result twice
+- [x] `SkierSim` emits jump and land events; `main.ts` reacts to those events
+- [x] One character drawn per racer, sharing geometry
+- [x] An item input (button and E key) that reaches systems as "use item"
+- [x] Placeholder driver for bots: hold no input
+- [x] Single-skier feel unchanged: existing sim tests still pass
+- [x] Test: six racers, same seed and inputs, give the same result twice
 
 **Notes:**
+- The feel is unchanged: 130 scripted rides, 1.2 million ticks, match the code from
+  before this task bit for bit, also when ridden through `Race`.
+- To add a feature, see "How a race runs" in the plan. `?racers=6` adds placeholder
+  bots; `?debug` exposes `game.race`, `game.restart()` and `game.startRace(setup)`.
+- Changes to the planned contracts, each because a feature could not work without it:
+  `RawInput.item`; `Track.baseHeight` for the terrain mesh; a `bump` event, as soft
+  hits stay; `RaceContext.system` so that views and sync can read a system's state;
+  `RacerActions.place` for the ragdoll and `setBoostMeter` for A1.
+- `boost` adds 35% downhill pull. Nothing triggers it yet.
+- A7: `Race` takes a `countdown` in seconds. `finish` places count who has crossed
+  the line; racers crossing in the same tick are placed by id.
+- A2: `crash` emits its event while the racer still has their speed, then stops them.
+  After that, `place` moves them until the race respawns them 1 s later.
+- B2: rider differences need a small change in `src/sim/skier.ts`. Name tags and
+  colours go through `Character`; equal characters share geometry and materials.
+- Only the local racer has a shadow, tracks and spray so far.
+- Six racers: at most 90 draw calls and 90,000 triangles in Chromium with phone
+  emulation. A character is 9 of those calls, which leaves little room below 100.
+- Not checked on a real phone.
 
 ### V1 Art pass: models, textures, light
 Make the game look polished and professional, still low-poly and cartoon-like,
@@ -162,7 +181,7 @@ their data, so V1 keeps exported names, parameters and terrain imports as they a
 ### A4 Track generator
 **Agent:** [track-builder](../.claude/agents/track-builder.md)
 
-**Owns:** `src/sim/trackGenerator.ts`, `src/render/trackDressing.ts`, `tests/trackGenerator.test.ts`
+**Owns:** `src/sim/trackGenerator.ts`, `src/render/trackDressing.ts`, `tests/trackGenerator.test.ts`, and the one line in `src/sim/track.ts`
 
 - [ ] `generateTrack(seed)` returns a `Track` of about 90 s
 - [ ] Built from sections: bends, rollers, kickers, narrows, tree fields and

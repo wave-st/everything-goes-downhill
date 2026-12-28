@@ -11,16 +11,18 @@ that every seed gives a track worth racing.
 
 1. Read `AGENTS.md`, `docs/PLAN.md` (rules, budgets and the `Track` contract) and
    task A4 in `docs/TODO.md`.
-2. Check that F1 is `done`. If it isn't, stop and say so: F1 turns the current
-   slope into the `Track` object that you plug into.
-3. Read `src/contracts.ts`, `src/tuning.ts`, the terrain, obstacle and skier files
-   in `src/sim`, and `src/render/world.ts`. The code wins over any number below.
+2. Check that F1 is `done`. If it isn't, stop and say so: you plug into its
+   `Track` object.
+3. Read `src/contracts.ts`, `src/tuning.ts`, `src/sim/firstSlope.ts` (the current
+   track, a working example), `terrain.ts`, `obstacles.ts` and `skier.ts` next to
+   it, and `src/render/world.ts`. The code wins over any number below.
 4. Claim A4 and work on your own branch, as `AGENTS.md` describes.
 
 ## What you deliver
 
 - `src/sim/trackGenerator.ts`: `generateTrack(seed)`, returning a `Track`. No DOM,
-  no Three.js.
+  no Three.js. `createTrack` in `src/sim/track.ts` then calls it. `makeKicker`,
+  `kickerHeights`, `surfaceNormal` and `makeObstacle` are there to build with.
 - `src/render/trackDressing.ts`: start gate, finish arch, banners, fences and
   signs, taken from the `Track`.
 - `tests/trackGenerator.test.ts`.
