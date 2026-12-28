@@ -58,7 +58,8 @@ export function openApp(game: Game) {
         lengthChoice(),
         button('Single player', solo, 'primary'),
         button('Multiplayer', () => multiplayer(null)),
-        el('div', { className: 'row' }, el('a', { href: 'net-test.html', className: 'button plain' }, 'Connection test'), logsButton()))));
+        el('div', { className: 'row' }, el('a', { href: 'net-test.html', className: 'button plain' }, 'Connection test'),
+          el('a', { href: 'map.html', className: 'button plain' }, 'Map builder'), logsButton()))));
     setup = newSetup();
     // The mountain behind the menu is the one that a single player gets. After the menu is on screen.
     setTimeout(() => {

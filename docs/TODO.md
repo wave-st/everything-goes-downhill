@@ -190,7 +190,7 @@ phone: frame rate, and how well snow, haze and the piste edge read in sunlight.
 rock at 9 m/s or more (`CRASH_BUMP`). Protected and finished racers don't crash that way.
 - `Crashes` in `src/sim/ragdoll.ts` decides and tumbles; `RagdollView` moves the bones.
   Debug: `?debug`, then `game.race.actions.crash(0, 'landing')` in the console.
-- A crash lasts 1.4 s. The racer gets up beside where the body ended, at 20 to 26 m/s.
+- A crash lasts 2.4 s (1.4 s at first). The racer gets up beside where the body ended, at 20 to 26 m/s.
   Sliding over the finish line counts as finishing.
 - Remote racers tumble locally as soon as their state says `crashed`, kept close to the
   position that is sent. A `crash` event before that only adds the cause.

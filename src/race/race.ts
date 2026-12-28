@@ -1,12 +1,16 @@
 import type {
   Driver, RaceContext, RaceSetup, RaceSystem, RacerActions, RacerId, Track,
 } from '../contracts';
+import { smoothstep } from '../sim/math';
 import { TICK } from '../sim/skier';
 import { Bus } from './eventBus';
 import { Racer, type RemoteState } from './racer';
 
 /** How long a crashed racer is out. */
-const CRASH_TIME = 1.4;
+const CRASH_TIME = 2.4;
+/** With `RaceSetup.elastic`: gaps (m) from which it can be felt, and at which it is strongest. */
+const ELASTIC_FROM = 10;
+const ELASTIC_FULL = 150;
 /** Speed after a tumble (m/s) stays within these: a crash costs about 1.5 seconds, not the whole race. */
 const RECOVERY_MIN = 20;
 const RECOVERY_MAX = 26;
@@ -52,7 +56,10 @@ export class Race implements RaceContext {
   private readonly drivers: readonly Driver[];
   private readonly systems: readonly RaceSystem[];
 
+  private readonly isElastic: boolean;
+
   constructor(setup: RaceSetup, options: RaceOptions) {
+    this.isElastic = !!setup.elastic && setup.racers.length > 1;
     this.track = options.track;
     this.localId = setup.localId;
     this.countdown = options.countdown ?? 0;
@@ -164,11 +171,30 @@ export class Race implements RaceContext {
       // Using it may have ended in a crash.
       if (racer.crashed) return;
     }
+    if (this.isElastic) racer.sim.elastic = this.elasticity(racer);
     racer.step(input, TICK);
     this.checkFinish(racer);
     racer.stuckFor = racer.finishTime === null && racer.sim.speed < STUCK_SPEED ? racer.stuckFor + TICK : 0;
     // Riding alone, leaving the track ends the run: main.ts restarts it.
     if ((racer.offTrackFor > OFF_TRACK_TIME || racer.stuckFor > STUCK_TIME) && this.putBack) this.respawn(racer);
+  }
+
+  /** Behind the leader: a push. Ahead of the others: held back. The further, the more. */
+  private elasticity(racer: Racer) {
+    let first = 0;
+    let sum = 0;
+    let count = 0;
+    for (const other of this.racers) {
+      const distance = Math.min(other.distance, this.track.length);
+      first = Math.max(first, distance);
+      // Whoever left the race, or lies in the snow, holds nobody back.
+      if (other === racer || (other.finishTime === null && other.sim.speed < STUCK_SPEED)) continue;
+      sum += distance;
+      count++;
+    }
+    const behind = smoothstep(ELASTIC_FROM, ELASTIC_FULL, first - racer.distance);
+    const ahead = count === 0 ? 0 : smoothstep(ELASTIC_FROM, ELASTIC_FULL, racer.distance - sum / count);
+    return behind - ahead;
   }
 
   private checkFinish(racer: Racer) {

@@ -29,6 +29,10 @@
 .choice { display: grid; place-items: center; min-height: 50px; padding: 4px; font-size: 17px; line-height: 1.1; background: #22315c14; color: var(--navy); box-shadow: none; }
 .choice small { font-size: 13px; font-weight: 700; }
 .choice[aria-pressed=true] { background: var(--sunny); box-shadow: inset 0 0 0 3px var(--navy); }
+.options { display: grid; gap: 10px; }
+.switch { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 4px 12px; border-radius: 16px; background: #22315c14; line-height: 1.15; }
+.switch small { display: block; font-size: 13px; }
+#ui .switch input { flex: none; width: 28px; height: 28px; margin: 0; accent-color: var(--coral); }
 a.button { display: grid; place-items: center; text-align: center; }
 .row > .plain { padding: 8px 4px; font-size: 16px; }
 .button:active { transform: translateY(4px); box-shadow: none; }

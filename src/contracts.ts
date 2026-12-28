@@ -113,6 +113,7 @@ export type TrackLength = 'quick' | 'normal';
 export interface RaceSetup {
   seed: number;
   length?: TrackLength; // without one: about 90 seconds
+  elastic?: boolean; // pushes those behind and holds the leader back
   localId: RacerId;
   racers: { name: string; kind: RiderKind; hat: string; control: RacerView['control'] }[];
 }

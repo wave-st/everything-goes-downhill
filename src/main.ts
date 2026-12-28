@@ -13,6 +13,7 @@ import { RaceView } from './render/raceView';
 import { botName, type BotLevel } from './sim/bots';
 import { clamp } from './sim/math';
 import { FIRST_SLOPE_SEED, createTrack } from './sim/track';
+import { readMix } from './sim/trackMix';
 import { COMBO, Tricks, trickPoints } from './sim/tricks';
 import { openApp } from './ui/app';
 import type { Game, RaceRules } from './ui/game';
@@ -37,6 +38,10 @@ setUpFullscreen(document.querySelector<HTMLElement>('#fullscreen')!);
 
 /** `?level=easy`, `normal` or `hard`. */
 const botLevel = (['easy', 'normal', 'hard'] as BotLevel[]).find((l) => l === params.get('level')) ?? 'normal';
+
+/** From the map builder. Only its test rides use this, so it never changes while the page is open. */
+const mapText = params.get('map');
+const mapMix = mapText === null ? undefined : readMix(mapText);
 
 let setup: RaceSetup;
 let view: RaceView | null = null;
@@ -69,7 +74,7 @@ function startRace(next: RaceSetup, nextRules: RaceRules = {}) {
   if (!view || view.track.seed !== setup.seed || builtLength !== setup.length || view.characters.length !== setup.racers.length) {
     view?.dispose();
     builtLength = setup.length;
-    view = new RaceView(createTrack(setup.seed, setup.length), setup.racers.length, viewParts);
+    view = new RaceView(createTrack(setup.seed, setup.length, mapMix), setup.racers.length, viewParts);
     resize();
   }
   restart();
@@ -238,6 +243,11 @@ function defaultSetup(): RaceSetup {
 
 // Follows the canvas itself: entering fullscreen and rotating change the window in several steps.
 new ResizeObserver(() => (resizeNeeded = true)).observe(canvas);
+if (mapMix) {
+  const back = document.createElement('a');
+  Object.assign(back, { id: 'editmap', href: './map.html', textContent: 'Edit map' });
+  document.body.append(back);
+}
 const game: Game = {
   startRace,
   restart,
@@ -248,7 +258,7 @@ const game: Game = {
   onceDrawn: (then) => void (onDrawn = then),
 };
 // These addresses are for testing and start riding at once.
-if (debug || params.has('racers') || params.has('seed')) startRace(defaultSetup());
+if (debug || params.has('racers') || params.has('seed') || mapMix) startRace(defaultSetup());
 else openApp(game);
 // For tuning and automated checks from the console. `?relay=` is for multiplayer tests on one computer.
 if (debug || params.has('relay')) {

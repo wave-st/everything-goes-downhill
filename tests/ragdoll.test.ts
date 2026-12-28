@@ -43,7 +43,7 @@ function watchCrash(race: Race, cause: CrashCause) {
   race.actions.crash(0, cause);
   expect(race.local.crashed).toBe(true);
   let time = 0;
-  while (race.local.crashed && time < 3) {
+  while (race.local.crashed && time < 4) {
     race.tick();
     time += TICK;
     if (!body.active) break;
@@ -57,7 +57,7 @@ function watchCrash(race: Race, cause: CrashCause) {
     expect(Math.hypot(body.vel.x, body.vel.y, body.vel.z)).toBeLessThan(Math.max(speed, 8) + 20);
     expect(race.local.pose.y).toBeGreaterThanOrEqual(track.height(race.local.pose.x, race.local.pose.z) - 1e-9);
   }
-  expect(time).toBeLessThan(1.5);
+  expect(time).toBeLessThan(2.5);
   const { sim } = race.local;
   expect(Math.abs(sim.pose.x - track.centerX(sim.distance))).toBeLessThan(track.halfWidth(sim.distance));
   expect(sim.vel.z).toBeLessThan(-10);
@@ -113,7 +113,7 @@ describe('a tumbling body', () => {
     race.actions.push(0, 8, 3, 0);
     race.tick();
     expect(sim.vel.x).toBeGreaterThan(before + 5);
-    seconds(race, 1.15);
+    seconds(race, 2.15);
     expect(race.local.crashed).toBe(false);
     expect(crashes(events)).toEqual(['landing']);
   });
@@ -211,7 +211,7 @@ describe('the view', () => {
     race.actions.crash(0, 'landing');
     ride(0.5);
     expect(attached()).toEqual([false, false]);
-    ride(1.2);
+    ride(2.2);
     expect(attached()).toEqual([true, true]);
     ride(1.5);
     race.actions.crash(0, 'landing');

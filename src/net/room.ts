@@ -153,12 +153,13 @@ export class Room {
   }
 
   /** Only the host can. Everyone who is in takes part. */
-  start(length: TrackLength = 'quick') {
+  start(length: TrackLength = 'quick', elastic = false) {
     if (this.closed || !this.isHost || this.race) return;
     this.race = {
       id: Math.floor(this.random() * 0xffffffff),
       seed: 1 + Math.floor(this.random() * MAX_SEED),
       length,
+      elastic,
       players: this.members.map((m) => ({ ...m })),
       at: null,
     };
@@ -287,7 +288,7 @@ export class Room {
   // ---------------------------------------------------------------- starting a race
 
   private plan(plan: RacePlan) {
-    log('race planned', { race: plan.id, seed: plan.seed, length: plan.length, players: plan.players.map((p) => tag(p.id)).join(',') });
+    log('race planned', { race: plan.id, seed: plan.seed, length: plan.length, elastic: plan.elastic, players: plan.players.map((p) => tag(p.id)).join(',') });
     this.planned = plan;
     this.goAt = null;
     this.options.events.onRace(plan);

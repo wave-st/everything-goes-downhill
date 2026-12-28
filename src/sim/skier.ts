@@ -10,6 +10,11 @@ const SKIER_RADIUS = 0.45;
 const TAU = Math.PI * 2;
 /** Extra downhill pull while boosting. */
 const BOOST_PULL = 0.7;
+/** Push for whoever is far behind (m/s²), and the speeds between which it fades: ramps are not made for more. */
+const HELP_PULL = 6;
+const HELP_FADE = [40, 50] as const;
+/** Extra air drag for whoever is far ahead. */
+const HOLD_DRAG = 0.8;
 /** Loss of climb speed within one tick (m/s) that means an edge, not a smooth crest. */
 const LIP_BREAK = 1;
 
@@ -48,6 +53,8 @@ export class SkierSim {
   finished = false;
   outOfBounds = false;
   boosting = false;
+  /** From -1, far ahead of the others and held back, to 1, far behind and pushed. */
+  elastic = 0;
 
   // Counters that the renderer watches for one-off effects. The same moments are also events.
   jumps = 0;
@@ -326,6 +333,7 @@ export class SkierSim {
 
     // Gravity pulls down the slope; the edges mostly resist being pushed sideways.
     along -= T.gravity * fy * dt;
+    if (this.elastic > 0 && fy < 0) along += HELP_PULL * this.elastic * (1 - smoothstep(HELP_FADE[0], HELP_FADE[1], this.speed)) * dt;
     if (this.boosting && fy < 0) along -= T.gravity * BOOST_PULL * fy * dt;
     across -= T.gravity * sy * 0.5 * dt;
 
@@ -334,7 +342,7 @@ export class SkierSim {
     const regained = Math.sqrt(Math.max(0, before * before - across * across));
     if (along > 0) along = lerp(along, regained, T.slideKeep);
 
-    const drag = lerp(T.drag, T.tuckDrag, p.tuck) * before * before;
+    const drag = lerp(T.drag, T.tuckDrag, p.tuck) * (1 + HOLD_DRAG * Math.max(0, -this.elastic)) * before * before;
     const brake = this.finished ? 9 : 0;
     const slowdown = drag + T.snowFriction + T.carveFriction * Math.abs(Math.sin(this.slip)) + brake;
     // Friction never stops the skier completely.

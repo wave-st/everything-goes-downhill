@@ -1,5 +1,6 @@
 import { MAX_PLAYERS } from '../net/messages';
 import { OUTFITS } from '../render/skierModel';
+import { elasticChoice } from './elasticChoice';
 import { lengthChoice } from './lengthChoice';
 import { button, el, logsButton, nameField, setText, swatch } from './dom';
 
@@ -53,7 +54,7 @@ export class Lobby {
   private readonly list = el('ol', { className: 'players' });
   private readonly status = el('p', { className: 'status' });
   private readonly startButton;
-  private readonly lengths = lengthChoice();
+  private readonly options = el('div', { className: 'options' }, lengthChoice(), elasticChoice());
   private shown = '';
 
   constructor(code: string, link: string, actions: LobbyActions) {
@@ -80,14 +81,14 @@ export class Lobby {
         el('p', {}, 'Room code'), el('h2', { className: 'roomcode' }, code),
         qr, el('div', { className: 'row' }, share, copy)),
       el('div', { className: 'card' },
-        this.list, this.status, this.lengths, this.startButton,
+        this.list, this.status, this.options, this.startButton,
         nameField(actions.name, actions.rename),
         el('div', { className: 'row' }, button('Leave', actions.leave, 'plain'), logsButton())));
   }
 
   update(state: LobbyState) {
     setText(this.status, state.status);
-    this.startButton.hidden = this.lengths.hidden = !state.isHost;
+    this.startButton.hidden = this.options.hidden = !state.isHost;
     this.startButton.disabled = !state.canStart;
     const key = JSON.stringify(state.rows);
     if (key === this.shown) return;

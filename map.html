@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#22315c" />
+    <title>Map builder - Everything Goes Downhill</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗺️</text></svg>" />
+    <link rel="stylesheet" href="/src/map/map.css" />
+  </head>
+  <body>
+    <header>
+      <a href="./index.html">Back to the game</a>
+      <h1>Map builder</h1>
+    </header>
+    <main>
+      <section class="card preview">
+        <canvas id="map" role="img" aria-label="The map from above, start at the top"></canvas>
+        <div>
+          <p class="legend">
+            <span><i class="jump"></i>Jump</span><span><i class="tree"></i>Tree</span><span><i class="rock"></i>Rock</span>
+          </p>
+          <dl id="facts"></dl>
+          <button id="new" type="button">New mountain</button>
+          <label class="seed">Map number <input id="seed" type="number" inputmode="numeric" min="2" step="1" /></label>
+        </div>
+      </section>
+      <section class="card" id="settings">
+        <div class="row" id="lengths" role="group" aria-label="Length"></div>
+      </section>
+      <section class="card">
+        <div class="row"><button id="reset" type="button">Reset</button><button id="copy" type="button">Copy settings</button></div>
+        <p id="note" aria-live="polite">Copy settings and paste them in the chat to make them the standard for every map.</p>
+      </section>
+    </main>
+    <footer>
+      <button id="alone" type="button" class="primary">Ride alone</button>
+      <button id="bots" type="button">With 5 bots</button>
+    </footer>
+    <script type="module" src="/src/map/page.ts"></script>
+  </body>
+</html>

@@ -12,6 +12,21 @@ Snapshot of 28 December 2026. [TODO.md](TODO.md) has the live task list, and
   links with `?seed=`.
 - `m1-multiplayer` and `a4-lengths` are merged and no longer needed.
 
+## Map builder
+
+`map.html`, linked in the menu: sliders for trees and rocks in the way, jumps, bumps,
+turns, narrow passages, quiet stretches, track width and forest, with a preview, the
+real counts and test rides. "Copy settings" gives a line such as `trees:20,jumps:1.5`.
+The ordinary game does not use the settings: to make some the standard, change them in
+`src/sim/trackMix.ts`. Ramps, landings and crests stay clear whatever is chosen.
+
+## Close races
+
+The host's switch "Keep the race close" (on at first) pushes racers who are far behind
+and gives the leader more air drag; see `elasticity` in `src/race/race.ts`. With six
+bots on quick tracks the field is about 150 m long instead of 900 m, and nobody was DNF.
+Single player does not use it.
+
 ## How a race ends
 
 The first racer down starts a countdown on every screen: 30 s on quick tracks, 60 s on
@@ -29,7 +44,7 @@ so logs of several phones can be matched. Code: `src/diagnostics/`.
 
 ## Checked
 
-- 146 tests and the build pass.
+- 152 tests and the build pass.
 - Three Chromium pages through a local relay: join by link and by code, race,
   countdown, DNF, the same results everywhere, logs, second race on a new mountain.
 - Single player with touch in portrait and landscape, up to the results.

@@ -50,6 +50,10 @@ html, body {
 }
 .round:active { transform: translateY(3px); box-shadow: 0 1px 0 #16213f59; }
 #fullscreen { margin-right: 62px; }
+#editmap {
+  position: fixed; right: max(10px, env(safe-area-inset-right)); top: calc(max(10px, env(safe-area-inset-top)) + 64px); padding: 12px 16px;
+  border-radius: 16px; background: var(--cream); color: var(--navy); font-size: 16px; font-weight: 900; text-decoration: none;
+}
 #fullscreen:not(.on) .exit, #fullscreen.on .enter { display: none; }
 #item {
   top: auto; bottom: max(24%, env(safe-area-inset-bottom)); width: 76px; height: 76px; padding: 0;
