@@ -130,7 +130,8 @@ export function planAvalanches(
         const enters = d - DRIFT * HILLSIDE;
         if (enters + DRIFT * across > zone.to - LEAD_OUT) break;
         const leaves = enters + DRIFT * (across - BEYOND);
-        if (![d, (d + leaves) / 2, leaves].every(isOpen)) {
+        // A little beyond both edges too, as the width changes on the way.
+        if (![-0.25, 0, 0.25, 0.5, 0.75, 1, 1.25].every((share) => isOpen(d + (leaves - d) * share))) {
           d += 4;
           continue;
         }

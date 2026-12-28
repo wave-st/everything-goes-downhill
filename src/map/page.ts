@@ -85,7 +85,7 @@ function describe(key: keyof TrackMix) {
     case 'rocks': return `+${mix[key]} per km`;
     case 'jumps': return String(track.kickers.length);
     case 'bumps': return count('rollers', 'drop');
-    case 'turns': return count('bend', 'esses');
+    case 'turns': return count('bend', 'sharp', 'sweep', 'esses');
     case 'tight': return count('narrows', 'trees');
     case 'quiet': return count('rest');
     case 'width': return `about ${Math.round(averageWidth())} m`;

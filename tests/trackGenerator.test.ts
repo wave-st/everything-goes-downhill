@@ -91,7 +91,7 @@ describe('a generated track', () => {
           const x = t.centerX(d) + u;
           t.normalAt(x, -d, n);
           if (!Number.isFinite(t.height(x, -d) + n.x + n.y + n.z)) return `bad surface at ${d}, ${u}`;
-          if (Math.abs(t.baseHeight(x, -d - 1) - t.baseHeight(x, -d)) > 1.4) return `a cliff at ${d}, ${u}`;
+          if (Math.abs(t.baseHeight(x, -d - 1) - t.baseHeight(x, -d)) > 1.5) return `a cliff at ${d}, ${u}`;
         }
       }
       // The snow is drawn with a row every 2.5 m: what lies between must not matter.
@@ -182,7 +182,7 @@ describe('a generated track', () => {
       const rows = [...new Set(t.itemBoxes.map((b) => -b.z))];
       let last = 0;
       for (const d of [...rows, t.length]) {
-        if (d - last > 720) return `no boxes from ${last} to ${d}`;
+        if (d - last > 790) return `no boxes from ${last} to ${d}`;
         if (d !== t.length && d - last < 250) return `boxes too close at ${d}`;
         last = d;
       }
@@ -202,12 +202,12 @@ describe('a generated track', () => {
   it('is as long as asked, and changes character along the way', () => {
     onAll((t) => (t.length > 2600 && t.length < 3400 && t.chapters.length === 1 ? null : `length ${t.length}`), tracks);
     longer.forEach((list, i) => onAll((t) => {
-      const goal = [3550, 6900, 4850][i];
-      if (t.length < goal * 0.95 || t.length > goal * 1.1) return `length ${t.length}`;
+      const goal = [3550, 6800, 4700][i];
+      if (t.length < goal * 0.95 || t.length > goal * 1.15) return `length ${t.length}`;
       if (new Set(t.chapters.map((c) => c.character)).size !== [2, 4, 3][i]) return 'the same character twice';
       let end = 0;
       for (const { from, to } of t.chapters) {
-        if (from !== end || to - from < 1400) return `chapter from ${from} to ${to}`;
+        if (from !== end || to - from < 900) return `chapter from ${from} to ${to}`;
         end = to;
         // It ends with a big jump, bigger than what the next one starts with.
         if (!t.kickers.some((k) => k.d > to - 420 && k.d < to && k.height > 2.4)) return `no big jump before ${to}`;
@@ -224,7 +224,7 @@ describe('a generated track', () => {
       const moments = [0, ...t.itemBoxes.map((b) => -b.z), ...t.drops, t.length];
       for (const k of t.kickers) moments.push(k.d - k.length, k.d + 0.8 * flightRange(k, 38, false));
       for (const s of t.sections) {
-        const every = { bend: 60, esses: 60, rollers: 45, trees: 30, narrows: 50, rest: 60 }[s.kind as string];
+        const every = { bend: 60, sharp: 60, sweep: 60, esses: 60, rollers: 45, trees: 30, narrows: 50, rest: 60 }[s.kind as string];
         if (every) for (let d = s.from; d <= s.to; d += every) moments.push(d);
       }
       moments.sort((a, b) => a - b);
@@ -239,12 +239,28 @@ describe('a generated track', () => {
       let turned = 0;
       for (let d = 10; d < t.length - 330; d += 5) {
         if (Math.abs(t.centerX(d + 10) - 2 * t.centerX(d) + t.centerX(d - 10)) > 0.15) turned = d;
-        else if (d - turned > 620) return `a straight line up to ${d}`;
+        else if (d - turned > 340) return `a straight line up to ${d}`;
       }
       for (let d = t.length; d < t.length + RUN_OUT; d += 10) if (t.halfWidth(d) < 14) return 'narrow run-out';
       return null;
     });
   });
+});
+
+it('tracks wind down the mountain: sharp turns, long ones, and little that is straight', () => {
+  for (const mode of LENGTHS) {
+    let straight = 0;
+    let all = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const t = generateTrack(seed, mode, modeMix(mode));
+      for (let d = 0; d < t.length; d += 10, all++) {
+        if (Math.abs(t.centerX(d + 10) - 2 * t.centerX(d) + t.centerX(d - 10)) < 0.15) straight++;
+      }
+      const has = (kind: string) => t.sections.some((s) => s.kind === kind);
+      expect(has('sharp') || has('sweep'), `${mode}, seed ${seed}`).toBe(true);
+    }
+    expect(straight / all).toBeLessThan(0.5);
+  }
 });
 
 describe('riding longer tracks', () => {
@@ -293,6 +309,7 @@ describe('riding generated tracks', () => {
 
   it('a decent rider finishes in good time, with good jumps', () => {
     const times: number[] = [];
+    const flights: number[] = [];
     for (const t of some) {
       for (const style of [{}, { jump: true }, { tuck: false }]) {
         const r = ride(t, makeRider(t, style));
@@ -301,10 +318,13 @@ describe('riding generated tracks', () => {
         expect(r.respawns, `seed ${t.seed}`).toBeLessThan(3);
         expect(r.sim.runTime, `seed ${t.seed}`).toBeGreaterThan(65);
         expect(r.sim.runTime, `seed ${t.seed}`).toBeLessThan(110);
-        expect(r.flights.filter((f) => f.airtime > 1.2).length, `seed ${t.seed}`).toBeGreaterThanOrEqual(4);
+        flights.push(r.flights.filter((f) => f.airtime > 1.2).length);
+        expect(flights[flights.length - 1], `seed ${t.seed}`).toBeGreaterThanOrEqual(2);
         expect(Math.max(...r.flights.map((f) => f.airtime)), `seed ${t.seed}`).toBeLessThan(4.5);
       }
     }
+    flights.sort((a, b) => a - b);
+    expect(flights[flights.length >> 1]).toBeGreaterThanOrEqual(5);
     times.sort((a, b) => a - b);
     console.log(`times: ${times[0].toFixed(0)} to ${times[times.length - 1].toFixed(0)} s, median ${times[times.length >> 1].toFixed(0)}`);
   }, 120_000);

@@ -7,7 +7,7 @@ Snapshot of 28 December 2026. [TODO.md](TODO.md) has the live task list, and
 
 - **Live game (`main`):** single player against five bots, multiplayer rooms for up to
   twelve, tricks, boost, crashes, a new mountain for every race.
-- **Three kinds of race:** quick (2 minutes, about 3.7 km), normal (4 minutes, 7 km) and
+- **Three kinds of race:** quick (2 minutes, about 3.6 km), normal (4 minutes, 7 km) and
   hard (3 minutes, 5 km, twice the obstacles, more snowballs, harder bots). Chosen in the
   menu or by the host; what each has is in `MODE_MIX` in `src/sim/trackMix.ts`. The
   90-second tracks remain for tests and links with `?seed=`.
@@ -39,6 +39,13 @@ before they reach the piste. Where a ball is follows from the track and the race
 so nothing is sent between browsers. See `src/sim/avalanche.ts`. Bots are hit in about
 1 of 5 zones.
 
+## Turns
+
+A turn follows nearly every section, and no straight is longer than about 300 m (a double
+jump). `sharp` turns and long `sweep`s run up to 40 degrees across the mountain; there the
+course keeps its real width and steepness. Run-ups, bumps and narrow parts bend too.
+About 43% of a track is still straight, mostly landings. See `src/sim/trackGenerator.ts`.
+
 ## How a race ends
 
 The first racer down starts a countdown on every screen: 30 s on quick tracks, 60 s on
@@ -56,7 +63,7 @@ so logs of several phones can be matched. Code: `src/diagnostics/`.
 
 ## Checked
 
-- 162 tests and the build pass.
+- 163 tests and the build pass.
 - Three Chromium pages through a local relay: join by link and by code, race,
   countdown, DNF, the same results everywhere, logs, second race on a new mountain.
 - Single player with touch in portrait and landscape, up to the results.
