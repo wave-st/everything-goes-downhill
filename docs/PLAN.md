@@ -173,6 +173,7 @@ export type GameEvent =
   | { type: 'land'; racer: RacerId; quality: Landing; airtime: number; impact: number }
   | { type: 'bump'; racer: RacerId; impact: number } // touched a tree or rock; m/s into it
   | { type: 'trick'; racer: RacerId; spins: number; flips: number; points: number }
+  | { type: 'style'; racer: RacerId; points: number } // points banked by one landing, after landing quality
   | { type: 'nearMiss'; racer: RacerId }
   | { type: 'crash'; racer: RacerId; cause: CrashCause }
   | { type: 'itemPickup' | 'itemUse'; racer: RacerId; item: ItemId }
@@ -220,7 +221,7 @@ export interface RaceSetup {
 
 export interface RaceResult {
   seed: number;
-  order: { id: RacerId; name: string; time: number | null }[]; // null: did not finish
+  order: { id: RacerId; name: string; time: number | null; style: number }[]; // null: did not finish
 }
 ```
 
