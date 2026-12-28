@@ -9,6 +9,7 @@ import { Effects } from './render/effects';
 import { buildWorld } from './render/world';
 import { lerp } from './sim/math';
 import { SkierSim, TICK, type SkierPose } from './sim/skier';
+import { createTrack } from './sim/track';
 
 const MAX_PIXEL_RATIO = 2;
 const MIN_PIXEL_RATIO = 1;
@@ -19,13 +20,14 @@ if (debug) openDebugPanel();
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 const scene = new THREE.Scene();
-const moveSky = buildWorld(scene);
-const chase = new ChaseCamera();
+const track = createTrack(1);
+const moveSky = buildWorld(scene, track);
+const chase = new ChaseCamera(track);
 const character = new Character();
 scene.add(character.root);
-const effects = new Effects(scene);
+const effects = new Effects(scene, track);
 
-const sim = new SkierSim();
+const sim = new SkierSim(track);
 const pose: SkierPose = { ...sim.pose };
 const hud = new Hud(restart);
 const input = new Input(canvas, restart);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp } from '../sim/math';
 import type { SkierPose, SkierSim } from '../sim/skier';
-import { height, normalAt, type Vec3 } from '../sim/terrain';
+import type { Track, Vec3 } from '../contracts';
 import { canvasTexture } from './shapes';
 
 const PARTICLES = 320;
@@ -34,7 +34,7 @@ export class Effects {
   private landings = 0;
   private bumps = 0;
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, private readonly track: Track) {
     const dot = canvasTexture(64, 64, (ctx) => {
       const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
       g.addColorStop(0, 'rgba(255,255,255,1)');
@@ -224,14 +224,14 @@ export class Effects {
       const z = pose.z + sin * across;
       const k = point * 12 + v * 3;
       a[k] = x;
-      a[k + 1] = height(x, z) + 0.05;
+      a[k + 1] = this.track.height(x, z) + 0.05;
       a[k + 2] = z;
     }
   }
 
   private updateShadow(pose: SkierPose) {
-    const ground = height(pose.x, pose.z);
-    const n = normalAt(pose.x, pose.z, this.normal);
+    const ground = this.track.height(pose.x, pose.z);
+    const n = this.track.normalAt(pose.x, pose.z, this.normal);
     const up = clamp((pose.y - ground) / 9, 0, 1);
     this.shadow.position.set(pose.x + n.x * 0.08, ground + n.y * 0.08, pose.z + n.z * 0.08);
     this.shadow.quaternion.setFromUnitVectors(UP, this.normalVector.set(n.x, n.y, n.z));

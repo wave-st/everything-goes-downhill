@@ -1,5 +1,4 @@
-import { makeRandom } from './math';
-import { COURSE_END, COURSE_START, KICKERS, TRACK_HALF_WIDTH, baseHeight, centerX } from './terrain';
+import type { Track } from '../contracts';
 
 export interface Obstacle {
   kind: 'tree' | 'rock';
@@ -14,45 +13,34 @@ export interface Obstacle {
   top: number;
 }
 
-const BUCKET = 20;
-const buckets = new Map<number, Obstacle[]>();
-export const OBSTACLES: Obstacle[] = [];
-
-function add(kind: Obstacle['kind'], d: number, u: number, scale: number, turn: number) {
-  const x = centerX(d) + u;
-  const y = baseHeight(x, -d);
+export function makeObstacle(
+  kind: Obstacle['kind'], x: number, y: number, z: number, scale: number, turn: number,
+): Obstacle {
   const tree = kind === 'tree';
-  const o: Obstacle = {
-    kind, x, y, z: -d, scale, turn,
-    radius: (tree ? 0.45 : 0.9) * scale,
-    top: y + (tree ? 3.2 : 0.8) * scale,
-  };
-  OBSTACLES.push(o);
-  const key = Math.floor(d / BUCKET);
-  const list = buckets.get(key);
-  if (list) list.push(o);
-  else buckets.set(key, [o]);
+  return { kind, x, y, z, scale, turn, radius: (tree ? 0.45 : 0.9) * scale, top: y + (tree ? 3.2 : 0.8) * scale };
 }
 
-const random = makeRandom(20240);
-for (let d = COURSE_START; d < COURSE_END; d += 5) {
-  for (const side of [-1, 1]) {
-    // Trees thicken away from the track.
-    if (random() < 0.75) {
-      const u = TRACK_HALF_WIDTH + 5 + 44 * random() ** 0.8;
-      add('tree', d + random() * 5, side * u, 0.8 + random() * 0.9, random() * 6.3);
-    }
+const BUCKET = 20;
+/** Obstacles of each track, filed by distance on first use. */
+const filed = new WeakMap<Track, Map<number, Obstacle[]>>();
+
+function bucketsOf(track: Track) {
+  let buckets = filed.get(track);
+  if (buckets) return buckets;
+  buckets = new Map();
+  for (const o of track.obstacles) {
+    const key = Math.floor(-o.z / BUCKET);
+    const list = buckets.get(key);
+    if (list) list.push(o);
+    else buckets.set(key, [o]);
   }
-}
-for (let d = 200; d < COURSE_END; d += 55) {
-  const at = d + random() * 20;
-  const u = (random() < 0.5 ? -1 : 1) * (9.5 + random() * 5);
-  const nearKicker = KICKERS.some((k) => at > k.d - 30 && at < k.d + 75);
-  if (!nearKicker) add('rock', at, u, 0.7 + random() * 0.7, random() * 6.3);
+  filed.set(track, buckets);
+  return buckets;
 }
 
 /** Returns the obstacle that a skier at this point is touching, if any. */
-export function hitObstacle(x: number, y: number, z: number, skierRadius: number): Obstacle | null {
+export function hitObstacle(track: Track, x: number, y: number, z: number, skierRadius: number): Obstacle | null {
+  const buckets = bucketsOf(track);
   const key = Math.floor(-z / BUCKET);
   for (let k = key - 1; k <= key + 1; k++) {
     const list = buckets.get(k);

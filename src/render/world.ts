@@ -1,10 +1,7 @@
 import * as THREE from 'three';
 import { makeRandom, smoothstep } from '../sim/math';
-import { OBSTACLES, type Obstacle } from '../sim/obstacles';
-import {
-  COURSE_END, COURSE_LENGTH, COURSE_START, KICKERS, KICKER_BACK, KICKER_SHOULDER, TRACK_HALF_WIDTH,
-  baseHeight, centerX, courseYaw, height,
-} from '../sim/terrain';
+import type { Obstacle, Track } from '../contracts';
+import { KICKER_BACK, KICKER_SHOULDER, RUN_OUT, RUN_UP, courseYaw } from '../sim/terrain';
 import { canvasTexture, merge, paint } from './shapes';
 
 const HORIZON = 0xd3ebff;
@@ -18,23 +15,23 @@ const half = [2.5, 5, 7.5, 10, 12.5, 15, 17.5, 20, 23, 27, 32, 39, 48, 60, 78];
 const COLUMNS = [...half.map((u) => -u).reverse(), 0, ...half];
 
 /** Builds everything static. The returned function keeps the sky around the camera. */
-export function buildWorld(scene: THREE.Scene): (camera: THREE.Camera) => void {
+export function buildWorld(scene: THREE.Scene, track: Track): (camera: THREE.Camera) => void {
   scene.fog = new THREE.Fog(HORIZON, 130, 520);
   scene.add(new THREE.HemisphereLight(0xe4f3ff, 0x9fb8e8, 1.75));
   const sun = new THREE.DirectionalLight(0xfff0d2, 2.3);
   sun.position.set(-7, 6, -3);
   scene.add(sun);
 
-  addTerrain(scene);
-  addKickers(scene);
-  addObstacles(scene);
-  addPoles(scene);
-  addGate(scene, 6, 0x2f7df6, 0xffffff);
-  addGate(scene, COURSE_LENGTH, 0x20242e, 0xffffff);
+  addTerrain(scene, track);
+  addKickers(scene, track);
+  addObstacles(scene, track);
+  addPoles(scene, track);
+  addGate(scene, track, 6, 0x2f7df6, 0xffffff);
+  addGate(scene, track, track.length, 0x20242e, 0xffffff);
   return addSky(scene);
 }
 
-function addTerrain(scene: THREE.Scene) {
+function addTerrain(scene: THREE.Scene, track: Track) {
   const random = makeRandom(7);
   const texture = canvasTexture(256, 256, (ctx) => {
     ctx.fillStyle = '#fff';
@@ -53,7 +50,7 @@ function addTerrain(scene: THREE.Scene) {
   texture.anisotropy = 4;
   const material = new THREE.MeshLambertMaterial({ map: texture, vertexColors: true });
 
-  const track = new THREE.Color(0xffffff);
+  const flat = new THREE.Color(0xffffff);
   const wall = new THREE.Color(0xc4dcfb);
   const color = new THREE.Color();
   const normal = new THREE.Vector3();
@@ -68,7 +65,7 @@ function addTerrain(scene: THREE.Scene) {
     }
   }
 
-  for (let start = COURSE_START; start < COURSE_END; start += chunkLength) {
+  for (let start = -RUN_UP; start < track.length + RUN_OUT; start += chunkLength) {
     const positions: number[] = [];
     const normals: number[] = [];
     const colors: number[] = [];
@@ -76,15 +73,15 @@ function addTerrain(scene: THREE.Scene) {
     for (let r = 0; r <= ROWS_PER_CHUNK; r++) {
       const d = start + r * ROW_STEP;
       for (const u of COLUMNS) {
-        const x = centerX(d) + u;
+        const x = track.centerX(d) + u;
         const z = -d;
-        positions.push(x, baseHeight(x, z), z);
+        positions.push(x, track.baseHeight(x, z), z);
         normal
-          .set(baseHeight(x - 1, z) - baseHeight(x + 1, z), 2, baseHeight(x, z - 1) - baseHeight(x, z + 1))
+          .set(track.baseHeight(x - 1, z) - track.baseHeight(x + 1, z), 2, track.baseHeight(x, z - 1) - track.baseHeight(x, z + 1))
           .normalize();
         normals.push(normal.x, normal.y, normal.z);
-        const edge = smoothstep(TRACK_HALF_WIDTH - 2, TRACK_HALF_WIDTH + 9, Math.abs(u));
-        color.lerpColors(track, wall, edge);
+        const edge = smoothstep(track.halfWidth(d) - 2, track.halfWidth(d) + 9, Math.abs(u));
+        color.lerpColors(flat, wall, edge);
         colors.push(color.r, color.g, color.b);
         uvs.push(u / 9, d / 22);
       }
@@ -100,7 +97,8 @@ function addTerrain(scene: THREE.Scene) {
 }
 
 /** Kickers get their own fine mesh, sampled from the same height function as the physics. */
-function addKickers(scene: THREE.Scene) {
+function addKickers(scene: THREE.Scene, track: Track) {
+  if (track.kickers.length === 0) return;
   const texture = canvasTexture(128, 256, (ctx) => {
     ctx.fillStyle = '#ff8a3d';
     ctx.fillRect(0, 0, 128, 256);
@@ -119,7 +117,7 @@ function addKickers(scene: THREE.Scene) {
   texture.anisotropy = 4;
 
   const steps = 14;
-  const geometries = KICKERS.map((k) => {
+  const geometries = track.kickers.map((k) => {
     const width = k.halfWidth + KICKER_SHOULDER;
     const across = [-width, -k.halfWidth, -k.halfWidth / 2, 0, k.halfWidth / 2, k.halfWidth, width];
     const along: number[] = [];
@@ -133,7 +131,7 @@ function addKickers(scene: THREE.Scene) {
         const x = k.x + a * k.dirX - s * k.dirZ;
         const z = k.z + a * k.dirZ + s * k.dirX;
         // The front edge sinks in slightly so that it meets the snow without a gap.
-        positions.push(x, height(x, z) + (r === 0 ? -0.05 : 0.03), z);
+        positions.push(x, track.height(x, z) + (r === 0 ? -0.05 : 0.03), z);
         uvs.push((s / width + 1) / 2, Math.min(1, 1 + a / k.length));
         if (r > 0 && c > 0) {
           const i = r * across.length + c;
@@ -172,11 +170,11 @@ function rockGeometry() {
   return merge([paint(rock, 0x6f7d95), paint(snow, 0xffffff)]);
 }
 
-function addObstacles(scene: THREE.Scene) {
+function addObstacles(scene: THREE.Scene, track: Track) {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const geometry = { tree: treeGeometry(), rock: rockGeometry() };
   const groups = new Map<string, Obstacle[]>();
-  for (const o of OBSTACLES) {
+  for (const o of track.obstacles) {
     const key = `${o.kind}${Math.floor(-o.z / PROP_CHUNK)}`;
     const group = groups.get(key);
     if (group) group.push(o);
@@ -197,7 +195,7 @@ function addObstacles(scene: THREE.Scene) {
 }
 
 /** Coloured track markers: they show the edge, and make speed visible. */
-function addPoles(scene: THREE.Scene) {
+function addPoles(scene: THREE.Scene, track: Track) {
   const geometry = merge([
     paint(new THREE.CylinderGeometry(0.07, 0.07, 1.7, 5).translate(0, 0.75, 0), 0xffffff),
     paint(new THREE.BoxGeometry(0.7, 0.45, 0.06).translate(0.35, 1.35, 0), 0xffffff),
@@ -206,13 +204,13 @@ function addPoles(scene: THREE.Scene) {
   const orange = new THREE.Color(0xff5a36);
   const blue = new THREE.Color(0x2f7df6);
   const m = new THREE.Matrix4();
-  for (let start = 0; start < COURSE_LENGTH; start += PROP_CHUNK) {
+  for (let start = 0; start < track.length; start += PROP_CHUNK) {
     const spots: [number, number][] = [];
-    for (let d = start; d < Math.min(start + PROP_CHUNK, COURSE_LENGTH); d += 20) spots.push([d, -1], [d, 1]);
+    for (let d = start; d < Math.min(start + PROP_CHUNK, track.length); d += 20) spots.push([d, -1], [d, 1]);
     const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
     spots.forEach(([d, side], i) => {
-      const x = centerX(d) + side * (TRACK_HALF_WIDTH + 1.5);
-      m.makeRotationY(-courseYaw(d) + (side < 0 ? Math.PI : 0)).setPosition(x, baseHeight(x, -d), -d);
+      const x = track.centerX(d) + side * (track.halfWidth(d) + 1.5);
+      m.makeRotationY(-courseYaw(track, d) + (side < 0 ? Math.PI : 0)).setPosition(x, track.baseHeight(x, -d), -d);
       mesh.setMatrixAt(i, m);
       mesh.setColorAt(i, side < 0 ? orange : blue);
     });
@@ -220,8 +218,8 @@ function addPoles(scene: THREE.Scene) {
   }
 }
 
-function addGate(scene: THREE.Scene, d: number, a: number, b: number) {
-  const width = TRACK_HALF_WIDTH * 2;
+function addGate(scene: THREE.Scene, track: Track, d: number, a: number, b: number) {
+  const width = track.halfWidth(d) * 2;
   const parts: THREE.BufferGeometry[] = [];
   for (const side of [-1, 1]) {
     parts.push(paint(new THREE.CylinderGeometry(0.25, 0.25, 9, 6).translate((side * width) / 2, 3.5, 0), 0xff5a36));
@@ -235,8 +233,8 @@ function addGate(scene: THREE.Scene, d: number, a: number, b: number) {
     }
   }
   const gate = new THREE.Mesh(merge(parts), new THREE.MeshLambertMaterial({ vertexColors: true }));
-  gate.position.set(centerX(d), baseHeight(centerX(d), -d), -d);
-  gate.rotation.y = -courseYaw(d);
+  gate.position.set(track.centerX(d), track.baseHeight(track.centerX(d), -d), -d);
+  gate.rotation.y = -courseYaw(track, d);
   scene.add(gate);
 }
 

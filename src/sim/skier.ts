@@ -1,8 +1,9 @@
+import type { EventBus, RacerId, Track } from '../contracts';
 import { TUNING as T } from '../tuning';
 import { Controls, type RawInput } from './controls';
 import { clamp, ease, lerp, smoothstep, wrapAngle } from './math';
 import { hitObstacle } from './obstacles';
-import { COURSE_LENGTH, OUT_OF_BOUNDS, centerX, courseYaw, height, normalAt, type Vec3 } from './terrain';
+import { courseYaw, isOutOfBounds, type Vec3 } from './terrain';
 
 export const TICK = 1 / 120;
 const SKIER_RADIUS = 0.45;
@@ -45,12 +46,15 @@ export class SkierSim {
   finished = false;
   outOfBounds = false;
 
-  // Counters that the renderer watches for one-off effects.
+  // Counters that the renderer watches for one-off effects. The same moments are also events.
   jumps = 0;
   landings = 0;
   bumps = 0;
   lastLanding: Landing = 'clean';
   lastImpact = 0;
+  /** Length of the last flight; `airtime` restarts when a jump follows the landing at once. */
+  private lastAirtime = 0;
+  private lastBump = 0;
 
   private landingIn = 0;
   /** Direction of the spin in progress; chosen when steering starts in the air. */
@@ -63,7 +67,11 @@ export class SkierSim {
   private bufferCharge = 0;
   private bumpCooldown = 0;
 
-  constructor() {
+  constructor(
+    readonly track: Track,
+    private readonly events: EventBus | null = null,
+    private readonly id: RacerId = 0,
+  ) {
     this.reset();
   }
 
@@ -76,22 +84,41 @@ export class SkierSim {
     return -this.pose.z;
   }
 
-  reset() {
+  /** Back to the start: `distance` down the course and `offset` to the right of its centre. */
+  reset(distance = 0, offset = 0) {
+    this.standAt(distance, offset, 0, -1);
+    this.runTime = 0;
+    this.finished = false;
+  }
+
+  /** Puts the skier back on the track near where they are now, and the run goes on. */
+  respawn() {
+    const track = this.track;
+    let d = Math.max(0, this.distance);
+    while (d > 0 && hitObstacle(track, track.centerX(d), -Infinity, -d, 2)) d = Math.max(0, d - 5);
+    const yaw = courseYaw(track, d);
+    this.standAt(d, 0, Math.sin(yaw), -Math.cos(yaw));
+  }
+
+  /** Stands on the snow, moving at starting speed in a direction. */
+  private standAt(d: number, u: number, dirX: number, dirZ: number) {
     const p = this.pose;
-    p.x = centerX(0);
-    p.z = 0;
-    p.y = height(p.x, p.z);
-    p.yaw = courseYaw(0);
+    const n = this.normal;
+    const v = this.vel;
+    p.x = this.track.centerX(d) + u;
+    p.z = 0 - d;
+    p.y = this.track.height(p.x, p.z);
+    p.yaw = courseYaw(this.track, d);
     p.pitch = p.steer = p.tuck = p.wobble = 0;
-    normalAt(p.x, p.z, this.normal);
-    this.vel.x = 0;
-    this.vel.z = -T.startSpeed;
-    this.vel.y = (this.normal.z * T.startSpeed) / this.normal.y;
+    this.track.normalAt(p.x, p.z, n);
+    v.x = dirX * T.startSpeed;
+    v.z = dirZ * T.startSpeed;
+    v.y = -(n.x * v.x + n.z * v.z) / n.y;
     this.controls.reset();
     this.grounded = true;
-    this.airtime = this.slip = this.runTime = 0;
+    this.airtime = this.slip = 0;
     this.spinSpeed = this.flipSpeed = this.buffer = this.bumpCooldown = 0;
-    this.finished = this.outOfBounds = this.jumped = false;
+    this.outOfBounds = this.jumped = false;
     Object.assign(this.prev, p);
   }
 
@@ -100,6 +127,7 @@ export class SkierSim {
     const dt = TICK;
     const p = this.pose;
     const c = this.controls;
+    const { jumps, landings, bumps } = this;
     Object.assign(this.prev, p);
 
     this.landingIn = this.grounded ? 0 : this.timeToLanding();
@@ -124,8 +152,18 @@ export class SkierSim {
     this.collide();
 
     if (!this.finished) this.runTime += dt;
-    if (this.distance >= COURSE_LENGTH) this.finished = true;
-    if (Math.abs(p.x - centerX(-p.z)) > OUT_OF_BOUNDS) this.outOfBounds = true;
+    if (this.distance >= this.track.length) this.finished = true;
+    if (isOutOfBounds(this.track, p.x, p.z)) this.outOfBounds = true;
+
+    // Told at the end of the step, so that a listener may change the racer.
+    if (this.events === null) return;
+    if (this.landings !== landings) {
+      this.events.emit({
+        type: 'land', racer: this.id, quality: this.lastLanding, airtime: this.lastAirtime, impact: this.lastImpact,
+      });
+    }
+    if (this.jumps !== jumps) this.events.emit({ type: 'jump', racer: this.id });
+    if (this.bumps !== bumps) this.events.emit({ type: 'bump', racer: this.id, impact: this.lastBump });
   }
 
   private jump(charge: number) {
@@ -146,7 +184,7 @@ export class SkierSim {
   private stepGround(dt: number) {
     const p = this.pose;
     const v = this.vel;
-    const n = normalAt(p.x, p.z, this.normal);
+    const n = this.track.normalAt(p.x, p.z, this.normal);
 
     // Right at a kicker's lip the normal is a blend of the ramp and the drop
     // behind it. Following it would swallow the jump, so take off instead.
@@ -158,7 +196,7 @@ export class SkierSim {
     }
 
     // --- Heading ---
-    const course = courseYaw(-p.z);
+    const course = courseYaw(this.track, -p.z);
     if (Math.abs(p.steer) > 0.001) {
       const away = wrapAngle(p.yaw - course) * Math.sign(p.steer);
       const room = 1 - smoothstep(T.maxTurn * 0.6, T.maxTurn, away);
@@ -214,13 +252,13 @@ export class SkierSim {
     // --- Move, and leave the ground if it falls away faster than gravity can follow ---
     const nx = p.x + v.x * dt;
     const nz = p.z + v.z * dt;
-    const ground = height(nx, nz);
+    const ground = this.track.height(nx, nz);
     const flying = p.y + v.y * dt - 0.5 * T.gravity * dt * dt;
     const e = 0.05;
     const h = Math.hypot(v.x, v.z) || 1;
     const ax = (v.x / h) * e;
     const az = (v.z / h) * e;
-    const nextClimb = ((height(nx + ax, nz + az) - height(nx - ax, nz - az)) / (2 * e)) * h;
+    const nextClimb = ((this.track.height(nx + ax, nz + az) - this.track.height(nx - ax, nz - az)) / (2 * e)) * h;
     const crest = (v.y - nextClimb) / dt;
     p.x = nx;
     p.z = nz;
@@ -264,7 +302,7 @@ export class SkierSim {
     p.y += v.y * dt;
     p.z += v.z * dt;
 
-    const ground = height(p.x, p.z);
+    const ground = this.track.height(p.x, p.z);
     if (p.y <= ground) this.land(ground);
   }
 
@@ -272,10 +310,10 @@ export class SkierSim {
   private timeToLanding() {
     const p = this.pose;
     const v = this.vel;
-    const gap = Math.max(0, p.y - height(p.x, p.z));
+    const gap = Math.max(0, p.y - this.track.height(p.x, p.z));
     // Measured over a stretch ahead, so that a kicker's edge does not count as the slope.
     const ahead = 0.4;
-    const fall = (height(p.x + v.x * ahead, p.z + v.z * ahead) - height(p.x, p.z)) / ahead;
+    const fall = (this.track.height(p.x + v.x * ahead, p.z + v.z * ahead) - this.track.height(p.x, p.z)) / ahead;
     const rise = v.y - fall;
     const g = T.gravity * T.airGravity;
     return (rise + Math.sqrt(rise * rise + 2 * g * gap)) / g;
@@ -293,8 +331,9 @@ export class SkierSim {
     p.y = ground;
     this.grounded = true;
     this.landings++;
+    this.lastAirtime = this.airtime;
 
-    const n = normalAt(p.x, p.z, this.normal);
+    const n = this.track.normalAt(p.x, p.z, this.normal);
     const into = v.x * n.x + v.y * n.y + v.z * n.z;
     this.lastImpact = Math.max(0, -into);
     if (into < 0) {
@@ -335,7 +374,7 @@ export class SkierSim {
 
   private collide() {
     const p = this.pose;
-    const o = hitObstacle(p.x, p.y, p.z, SKIER_RADIUS);
+    const o = hitObstacle(this.track, p.x, p.y, p.z, SKIER_RADIUS);
     if (!o) return;
     // Slide around the obstacle, on the side the skier is already on.
     let ox = p.x - o.x;
@@ -346,7 +385,7 @@ export class SkierSim {
     const r = o.radius + SKIER_RADIUS;
     p.x = o.x + ox * r;
     p.z = o.z + oz * r;
-    const ground = height(p.x, p.z);
+    const ground = this.track.height(p.x, p.z);
     if (this.grounded || p.y < ground) p.y = ground;
     const into = this.vel.x * ox + this.vel.z * oz;
     if (into < 0) {
@@ -355,6 +394,7 @@ export class SkierSim {
     }
     if (this.bumpCooldown > 0) return;
     this.bumpCooldown = 0.5;
+    this.lastBump = Math.max(0, -into);
     this.scaleVelocity(T.bumpKeep);
     p.wobble = 1;
     this.bumps++;

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { TUNING as T } from '../tuning';
 import { clamp, ease, smoothstep } from '../sim/math';
 import type { SkierPose, SkierSim } from '../sim/skier';
-import { height } from '../sim/terrain';
+import type { Track } from '../contracts';
 
 const CLEARANCE = 1.3;
 
@@ -25,6 +25,8 @@ export class ChaseCamera {
   /** 0 up to a square screen, 1 on a clearly wide one. */
   private wide = 0;
   private readonly target = new THREE.Vector3();
+
+  constructor(private readonly track: Track) {}
 
   resize(width: number, height: number) {
     this.camera.aspect = width / height;
@@ -52,7 +54,7 @@ export class ChaseCamera {
 
   private wantedY(pose: SkierPose) {
     // Follow most of a jump but not all of it, so the skier visibly rises and the ground stays in view.
-    const ground = height(pose.x, pose.z);
+    const ground = this.track.height(pose.x, pose.z);
     // Lowered less than it moves closer, so that the skier does not hide the slope ahead.
     const zoom = this.zoom;
     return ground + (pose.y - ground) * 0.85 - (this.slope * T.camDistance) / zoom + T.camHeight / Math.sqrt(zoom);
@@ -68,13 +70,13 @@ export class ChaseCamera {
       this.dirX /= n;
       this.dirZ /= n;
       const ahead = 10;
-      const behind = height(pose.x - this.dirX * ahead, pose.z - this.dirZ * ahead);
-      const front = height(pose.x + this.dirX * ahead, pose.z + this.dirZ * ahead);
+      const behind = this.track.height(pose.x - this.dirX * ahead, pose.z - this.dirZ * ahead);
+      const front = this.track.height(pose.x + this.dirX * ahead, pose.z + this.dirZ * ahead);
       this.slope += (clamp((front - behind) / (2 * ahead), -0.8, 0.2) - this.slope) * ease(3, dt);
     }
     this.fast += (smoothstep(12, 48, sim.speed) - this.fast) * ease(3, dt);
 
-    const gap = pose.y - height(pose.x, pose.z);
+    const gap = pose.y - this.track.height(pose.x, pose.z);
     this.high += (Math.min(gap, 14) - this.high) * ease(5, dt);
 
     // A damped spring in y smooths rollers; matching the vertical speed avoids lag.
@@ -94,7 +96,7 @@ export class ChaseCamera {
     const distance = (T.camDistance * (1 + portrait * 0.12)) / this.zoom + this.high * 0.45;
     const x = pose.x - this.dirX * distance;
     const z = pose.z - this.dirZ * distance;
-    const floor = height(x, z) + CLEARANCE;
+    const floor = this.track.height(x, z) + CLEARANCE;
     if (this.y < floor) {
       this.y = floor;
       this.ySpeed = Math.max(this.ySpeed, sim.vel.y);
