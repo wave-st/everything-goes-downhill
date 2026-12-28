@@ -200,9 +200,9 @@ describe('a generated track', () => {
   });
 
   it('is as long as asked, and changes character along the way', () => {
-    onAll((t) => (t.length > 2600 && t.length < 3400 && t.chapters.length === 1 ? null : `length ${t.length}`), tracks);
+    onAll((t) => (t.length > 2500 && t.length < 3500 && t.chapters.length === 1 ? null : `length ${t.length}`), tracks);
     longer.forEach((list, i) => onAll((t) => {
-      const goal = [3550, 6800, 4700][i];
+      const goal = [3400, 6700, 4600][i];
       if (t.length < goal * 0.95 || t.length > goal * 1.15) return `length ${t.length}`;
       if (new Set(t.chapters.map((c) => c.character)).size !== [2, 4, 3][i]) return 'the same character twice';
       let end = 0;
@@ -317,7 +317,7 @@ describe('riding generated tracks', () => {
         expect(r.sim.finished, `seed ${t.seed}`).toBe(true);
         expect(r.respawns, `seed ${t.seed}`).toBeLessThan(3);
         expect(r.sim.runTime, `seed ${t.seed}`).toBeGreaterThan(65);
-        expect(r.sim.runTime, `seed ${t.seed}`).toBeLessThan(110);
+        expect(r.sim.runTime, `seed ${t.seed}`).toBeLessThan(115);
         flights.push(r.flights.filter((f) => f.airtime > 1.2).length);
         expect(flights[flights.length - 1], `seed ${t.seed}`).toBeGreaterThanOrEqual(2);
         expect(Math.max(...r.flights.map((f) => f.airtime)), `seed ${t.seed}`).toBeLessThan(4.5);

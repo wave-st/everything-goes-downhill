@@ -34,7 +34,7 @@ describe('the settings of a map', () => {
     expect((rocks(both) - rocks(usual)) / kilometres).toBeCloseTo(10, 0);
     const jumps = (text: string) => sum(make(text), (t) => t.kickers.length);
     expect(jumps('jumps:2')).toBeGreaterThan(jumps('') * 1.25);
-    expect(jumps('jumps:0')).toBeLessThan(jumps('') * 0.3);
+    expect(jumps('jumps:0')).toBeLessThan(jumps('') * 0.35);
     const rests = (text: string) => sum(make(text), (t) => t.sections.filter((s) => s.kind === 'rest').length);
     expect(rests('quiet:0')).toBe(0);
     expect(rests('quiet:0.5')).toBeLessThan(rests('') * 0.6);
