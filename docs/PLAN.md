@@ -154,7 +154,7 @@ export interface RacerActions {
   giveItem(id: RacerId, item: ItemId | null): void;
 }
 
-/** A track is a pure function of its seed. */
+/** A track is a pure function of its seed and `TrackLength`. */
 export interface Track {
   readonly seed: number;
   readonly length: number; // finish line distance
@@ -214,9 +214,13 @@ export interface RaceViewPart {
 /** Supplies input for a racer: fingers, a bot, or nothing. Also asked during the countdown. */
 export type Driver = (ctx: RaceContext, id: RacerId, dt: number) => Readonly<RawInput>;
 
+/** How long it takes to come down: 3 to 4 minutes, or 5 to 7. */
+export type TrackLength = 'quick' | 'normal';
+
 /** What the menu hands over to start a race. */
 export interface RaceSetup {
   seed: number;
+  length?: TrackLength; // without one: about 90 seconds
   localId: RacerId;
   racers: { name: string; kind: RiderKind; hat: string; control: RacerView['control'] }[];
 }
@@ -248,7 +252,7 @@ be the only shared file most tasks touch.
   emits for remote racers, and moves them with `race.setRemote`.
 - **Leaving the track:** the race puts the racer back. Riding alone is the
   exception: there `main.ts` restarts the run.
-- `createTrack(seed)` in `src/sim/track.ts` is the one place that picks a track.
+- `createTrack(seed, length?)` in `src/sim/track.ts` is the one place that picks a track.
 
 ### Multiplayer design
 
@@ -264,7 +268,7 @@ be the only shared file most tasks touch.
 - **Events** (item use, crashes, finishes): sent reliably, each with an id so a
   repeat is ignored.
 - **Being hit:** the browser that owns the victim decides.
-- **Same track:** only the seed is sent. Tiny height differences between
+- **Same track:** only the seed and the track length are sent. Tiny height differences between
   browsers do no harm, because positions come from each racer's owner.
 - **Untrusted data:** other browsers can send anything. Check type, length and
   range of every message, and show names as text, never as HTML.
