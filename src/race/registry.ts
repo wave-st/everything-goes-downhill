@@ -1,5 +1,6 @@
 import type { RaceSystem, RaceViewPart } from '../contracts';
 import { BoostEffects } from '../render/boostEffects';
+import { NameTags } from '../render/nameTags';
 import { RagdollView } from '../render/ragdollView';
 import type { Stage } from '../render/raceView';
 import { Crashes } from '../sim/ragdoll';
@@ -19,6 +20,7 @@ export const systems: (new () => RaceSystem)[] = [
 export const viewParts: ((stage: Stage) => RaceViewPart)[] = [
   (stage) => new RagdollView(stage),
   (stage) => new BoostEffects(stage),
+  (stage) => new NameTags(stage),
 ];
 
 /** Called once per bot per race. */

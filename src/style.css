@@ -69,11 +69,6 @@ html, body {
 #hint .on { fill: var(--coral); }
 #hint .flip { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 #hint.gone { opacity: 0; }
-#nettest {
-  position: fixed; right: max(12px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 64px);
-  width: 52px; padding: 6px 0; text-align: center; font-size: 11px; font-weight: 600; line-height: 1.2; color: #fff; opacity: .85;
-  text-decoration: none; text-shadow: 0 1px 3px var(--navy), 0 0 6px #22315c99;
-}
 #debug {
   position: fixed; left: max(8px, env(safe-area-inset-left)); top: calc(max(10px, env(safe-area-inset-top)) + 112px); width: 232px; max-height: 62%; overflow: auto; z-index: 5;
   background: #1a274ce8; border-radius: 12px; padding: 8px 10px; font-size: 12px; font-weight: 600;

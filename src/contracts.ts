@@ -115,5 +115,5 @@ export interface RaceSetup {
 
 export interface RaceResult {
   seed: number;
-  order: { id: RacerId; name: string; time: number | null }[]; // null: did not finish
+  order: { id: RacerId; name: string; time: number | null; style: number }[]; // null: did not finish
 }

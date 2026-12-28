@@ -2,7 +2,7 @@
 
 A lightweight 3D downhill game for the browser, made for Chrome on Android. Slide, carve, launch off kickers, flip, repeat.
 
-This is step 1: one slope and one skier, to get the feel right, plus a separate page that tests phone-to-phone connections for the later multiplayer mode.
+Race against bots, or against up to five friends: one creates a room, the others open its link or type its code, and the host starts the race. There is no game server.
 
 ## Run it
 
@@ -18,7 +18,7 @@ npm run preview    # serve the build
 
 To play on a phone on the same Wi-Fi, open the "Network" address that `npm run dev` prints.
 
-**HTTPS:** the game itself works over a plain `http://192.168...` address, but the connection test does not. Browsers only allow the encryption, sharing and clipboard features it needs on `https://` or `localhost`, so test it from a hosted build.
+**HTTPS:** the game itself works over a plain `http://192.168...` address, but multiplayer and the connection test do not. Browsers only allow the encryption, sharing and clipboard features they need on `https://` or `localhost`, so test it from a hosted build.
 
 ## Controls
 
@@ -39,11 +39,11 @@ Let go of a trick and the skier tries to finish it upright. Landing far off cost
 
 Add `?debug` to the address for sliders over the main constants. They apply instantly and are remembered on that device, but only used while `?debug` is there. "Copy changes" puts the changed values on the clipboard; paste them into `src/tuning.ts` to make them permanent.
 
-With `?debug`, the console also has `game.race`, `game.restart()` and `game.startRace(setup)`. Add `?racers=6` to race against placeholder bots, which do not steer yet.
+With `?debug`, the console also has `game.race`, `game.restart()` and `game.startRace(setup)`. `?debug`, `?racers=6` and `?seed=7` skip the menu and start at once.
 
 ## Connection test
 
-`net-test.html`, also linked under the restart button, checks whether two phones can talk directly:
+`net-test.html`, also linked from the menu, checks whether two phones can talk directly:
 
 1. Tap **Start a test** on one phone.
 2. Open the link on the other one: scan the QR code, share the link, or type the code.
@@ -51,7 +51,7 @@ With `?debug`, the console also has `game.race`, `game.restart()` and `game.star
 
 It uses [Trystero](https://github.com/dmotz/trystero). Public Nostr relays introduce the two browsers to each other, and public STUN servers help them find a path; after that, data goes directly between the phones over WebRTC. There is no server of ours and no TURN relay, so some networks (certain mobile carriers, company or hotel Wi-Fi) will refuse. Same Wi-Fi is the easiest case. It sends 15 position packets per second over an unreliable channel, like the game will, so the loss figure is real.
 
-For automated tests, `net-test.html?relay=ws://localhost:PORT` uses a local Nostr relay. Only localhost addresses are accepted.
+For automated tests, `?relay=ws://localhost:PORT` makes the test page and the game use a local Nostr relay. Only localhost addresses are accepted.
 
 ## Hosting
 
@@ -67,15 +67,17 @@ src/tuning.ts          every constant that shapes the feel
 src/sim/               physics and tracks; no DOM or rendering, runs in tests
   skier.ts             skier physics at a fixed 120 Hz
   controls.ts          two fingers -> carve, tuck, jump, flip
-  track.ts             turns a seed into a track; for now always firstSlope.ts
+  track.ts             turns a seed into a track; seed 1 is the hand-made firstSlope.ts
   terrain.ts           helpers for any track: direction, bounds, kickers
   obstacles.ts         trees and rocks
 src/race/              a race of 1 to 6 racers, without drawing
   race.ts              ticks, actions, crashes, respawns, finish
   registry.ts          where features plug in
+  flow.ts              countdown, places and results
 src/render/            Three.js: raceView.ts draws a race with world, characters,
                        camera and effects
 src/input.ts hud.ts fullscreen.ts debugPanel.ts main.ts
-src/net/               the connection test, separate from the game bundle
+src/ui/                menus, lobby, results and progress bar
+src/net/               multiplayer and the connection test, loaded only when opened
 tests/                 headless tests
 ```
