@@ -9,7 +9,7 @@ export const TICK = 1 / 120;
 const SKIER_RADIUS = 0.45;
 const TAU = Math.PI * 2;
 /** Extra downhill pull while boosting. */
-const BOOST_PULL = 0.35;
+const BOOST_PULL = 0.7;
 /** Loss of climb speed within one tick (m/s) that means an edge, not a smooth crest. */
 const LIP_BREAK = 1;
 

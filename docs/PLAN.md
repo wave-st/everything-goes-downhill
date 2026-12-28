@@ -40,7 +40,7 @@ These are first guesses to tune by playing, not fixed requirements.
   jump multiplies that jump by 1.5.
 - A clean landing banks the score, a sketchy one banks half, a bad one banks none.
 - Banked points become a boost at once, longer for more points: 1.5 s per 100
-  points, at least 0.8 s. A boost gives about 35% more acceleration and a higher
+  points, at least 0.8 s. A boost gives about 70% more acceleration and a higher
   top speed. Another trick while boosting adds to it, up to 6 s.
 - The boost meter shows how much boost is left.
 - Later, perhaps: a reward for passing a tree or rock closely without touching it.
