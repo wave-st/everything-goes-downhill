@@ -17,7 +17,7 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 | A2 Crashes and ragdolls | doing | F1 | local `a2-crashes` |
 | A3 Racers bumping into each other | todo | F1 | |
 | A4 Track generator | doing | F1 | local `a4-tracks` |
-| A5 Bots | doing | F1 | local `a5-bots` |
+| A5 Bots | review | F1 | local `a5-bots` |
 | A6 Items | todo | F1 | |
 | A7 Race flow and results | todo | F1 | |
 | B1 Menus and HUD | todo | F1 | |
@@ -201,14 +201,29 @@ phone: frame rate, and how well snow, haze and the piste edge read in sunlight.
 ### A5 Bots
 **Owns:** `src/sim/bots.ts`, `tests/bots.test.ts`
 
-- [ ] A `Driver` that uses the same inputs as a player, with no speed cheats
-- [ ] Follows the track, avoids obstacles, jumps on kickers, sometimes does tricks
-- [ ] Three skill levels and visibly different personalities, including mistakes
-- [ ] Uses items at sensible moments, when it has any
-- [ ] Mild catch-up through skill, not extra speed
-- [ ] Tests: each level finishes on several tracks, and better levels are faster
+- [x] A `Driver` that uses the same inputs as a player, with no speed cheats
+- [x] Follows the track, avoids obstacles, jumps on kickers, sometimes does tricks
+- [x] Three skill levels and visibly different personalities, including mistakes
+- [x] Uses items at sensible moments, when it has any
+- [x] Mild catch-up through skill, not extra speed
+- [x] Tests: each level finishes on several tracks, and better levels are faster
 
 **Notes:**
+- `makeBot(seed, slot, level = 'normal')` and `botName(seed, slot)` in `src/sim/bots.ts`.
+  Five personalities, each a row of numbers in one table; every race of five has each once.
+- To try them: `?racers=6`, with `&level=easy`, `normal` or `hard`. The default stays one racer.
+- Average on the first slope, counting bad landings and hard bumps as crashes: easy 91 s,
+  normal 77 s, hard 68 s. A tidy scripted run takes 78 s, a timid one 92 s.
+- Catch-up changes only skill, by at most 0.15 of 1, and is strongest 160 m from the nearest human.
+- Items: used after 1 to 5 s, at the next quiet moment. Tested with a fake; A6 may want
+  something smarter per item.
+- Outside the owned files: `RaceOptions.makeBot` gets the seed and slot, and with several
+  racers the race puts back anyone who is held up below 4 m/s for 3 s. Without that, a racer
+  could stay wedged between two trees for good. Riding alone is unchanged.
+- Bots know the track only through `centerX` and `halfWidth`, so they take a shortcut only
+  if it lies within the track width.
+- Not checked: real tricks, boost, crashes and generated tracks, which were made at the same
+  time, and how hard the levels feel to a person.
 
 ### A6 Items
 **Owns:** `src/sim/items.ts`, `src/render/itemView.ts`, `tests/items.test.ts`
