@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Kicker, Track } from '../contracts';
+import { isInLane } from '../sim/avalanche';
 import { makeRandom, smoothstep } from '../sim/math';
 import { type Obstacle, obstaclesBetween } from '../sim/obstacles';
 import { KICKER_BACK, KICKER_SHOULDER, RUN_OUT, RUN_UP, courseYaw } from '../sim/terrain';
@@ -350,6 +351,8 @@ function addFlags(scene: THREE.Scene, track: Track): Scenery {
       let count = 0;
       for (let d = from; d < Math.min(from + FLAG_CHUNK, track.length); d += 20) {
         for (const side of [-1, 1]) {
+          // Snowballs would run it over.
+          if (isInLane(track.avalanches, d, side * (track.halfWidth(d) + 1.5), 0.6)) continue;
           const x = track.centerX(d) + side * (track.halfWidth(d) + 1.5);
           m.makeRotationY(-courseYaw(track, d) + (side < 0 ? Math.PI : 0))
             .setPosition(x - x0, track.baseHeight(x, -d) - y0, -d - z0);

@@ -2,7 +2,7 @@ import type { CrashCause, SkierPose, TrackLength, Vec3 } from '../contracts';
 import { cleanName } from '../ui/playerName';
 
 /** Raise this whenever messages, tracks or rules change. Different versions don't race each other. */
-export const PROTOCOL = 4;
+export const PROTOCOL = 5;
 export const MAX_PLAYERS = 6;
 /** Seeds are whole numbers from 1 to this. */
 export const MAX_SEED = 0x7fffffff;
@@ -12,7 +12,7 @@ const MAX_SPEED = 120;
 const MAX_RACE_TIME = 3600;
 const MAX_DISTANCE = 1e5;
 const CAUSES: readonly string[] = [
-  'landing', 'obstacle', 'racer', 'rocket', 'snowball', 'banana', 'spring', 'megaball', 'goat',
+  'landing', 'obstacle', 'racer', 'avalanche', 'rocket', 'snowball', 'banana', 'spring', 'megaball', 'goat',
 ] satisfies CrashCause[];
 
 export interface Player {
@@ -26,6 +26,7 @@ export interface RacePlan {
   seed: number;
   length: TrackLength;
   elastic: boolean;
+  avalanches: boolean;
   players: Player[];
   /** The moment of "go" on the host's clock; null until everyone has built the track. */
   at: number | null;
@@ -74,10 +75,10 @@ function readPlayers(v: unknown): Player[] | null {
 function readPlan(v: unknown): RacePlan | null {
   if (!isObject(v) || !isInt(v.id, 0xffffffff) || !isInt(v.seed, MAX_SEED) || v.seed < 1) return null;
   if (v.length !== 'quick' && v.length !== 'normal') return null;
-  if (typeof v.elastic !== 'boolean') return null;
+  if (typeof v.elastic !== 'boolean' || typeof v.avalanches !== 'boolean') return null;
   if (v.at !== null && !isNumber(v.at)) return null;
   const players = readPlayers(v.players);
-  return players && { id: v.id, seed: v.seed, length: v.length, elastic: v.elastic, players, at: v.at };
+  return players && { id: v.id, seed: v.seed, length: v.length, elastic: v.elastic, avalanches: v.avalanches, players, at: v.at };
 }
 
 /** Rebuilds a message from its known fields, or returns null. Anybody may send anything. */

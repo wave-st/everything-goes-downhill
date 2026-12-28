@@ -6,6 +6,7 @@ import { button, el, isShown, logsButton, messageScreen, nameField, showScreen }
 import type { Game } from './game';
 import { lengthChoice, loadLength } from './lengthChoice';
 import { cleanName, loadName, saveName } from './playerName';
+import { avalanches } from './switches';
 import { Results, watchRace } from './raceScreen';
 
 const BOTS = 5;
@@ -56,6 +57,7 @@ export function openApp(game: Game) {
       el('div', { className: 'card' },
         nameField(app.name, (name) => app.rename(name)),
         lengthChoice(),
+        avalanches.node(),
         button('Single player', solo, 'primary'),
         button('Multiplayer', () => multiplayer(null)),
         el('div', { className: 'row' }, el('a', { href: 'net-test.html', className: 'button plain' }, 'Connection test'),
@@ -74,6 +76,7 @@ export function openApp(game: Game) {
     return {
       seed,
       length: loadLength(),
+      avalanches: avalanches.isOn,
       localId: 0,
       racers: Array.from({ length: BOTS + 1 }, (_, i) => ({
         name: i === 0 ? app.name : botName(seed, i), kind: 'ski', hat: 'none', control: i === 0 ? 'local' : 'bot',
@@ -90,6 +93,7 @@ export function openApp(game: Game) {
   function solo() {
     setup.racers[0].name = app.name;
     setup.length = loadLength();
+    setup.avalanches = avalanches.isOn;
     isSolo = true;
     stopWatching();
     app.onPause = pause;

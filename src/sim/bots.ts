@@ -1,4 +1,5 @@
 import type { Driver, RaceContext, RacerId, RacerView, RawInput, Track } from '../contracts';
+import { ballAt, laneAt, makeBall } from './avalanche';
 import { TUNING as T } from '../tuning';
 import { clamp, lerp, makeRandom, wrapAngle } from './math';
 import { courseYaw } from './terrain';
@@ -182,6 +183,8 @@ class Bot {
   private lipIn = Infinity;
   private pop = false;
   private kickerAt = -1;
+
+  private readonly ball = makeBall();
 
   // --- Air ---
   private wasGrounded = true;
@@ -376,6 +379,7 @@ class Bot {
         const gap = Math.abs(this.pathAt(u, slope, to, length, s) - h.u) - h.r - 0.45;
         if (gap < margin) pressure += (1 - Math.max(0, gap) / margin + (gap < 0.2 ? 1 : 0)) * (1.5 - s / horizon);
       }
+      pressure += this.snowballs(ctx, d, u, slope, to, length, speed, horizon);
       cost += pressure * 6;
       for (const o of ctx.racers) {
         const s = o.distance - d;
@@ -418,6 +422,27 @@ class Bot {
     }
     this.kickerAt = -1;
     this.lipIn = Infinity;
+  }
+
+  /** How close this path comes to the snowballs, each at the moment when the bot gets there. */
+  private snowballs(
+    ctx: RaceContext, d: number, u: number, slope: number, to: number, length: number, speed: number, horizon: number,
+  ) {
+    const { ball } = this;
+    const { track } = ctx;
+    const margin = lerp(1, 2.5, this.skill);
+    let pressure = 0;
+    for (let z = 0; z < track.avalanches.length; z++) {
+      const zone = track.avalanches[z];
+      if (zone.to < d || zone.from > d + horizon) continue;
+      for (let i = 0; i < zone.lanes.length; i++) {
+        const s = laneAt(zone.lanes[i], u) - d;
+        if (s < 0 || s > horizon || !ballAt(track, zone.lanes[i], ctx.time + s / speed, ball)) continue;
+        const gap = Math.abs(this.pathAt(u, slope, to, length, s) - ball.u) - ball.radius - 0.45;
+        if (gap < margin) pressure += (1 - Math.max(0, gap) / margin + (gap < 0.2 ? 1 : 0)) * (1.5 - s / horizon);
+      }
+    }
+    return pressure;
   }
 
   /** How far the skis have to turn for the motion to swing onto the planned path. */

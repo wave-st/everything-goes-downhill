@@ -5,7 +5,6 @@ import { tag } from './mesh';
 import {
   MAX_PLAYERS, MAX_SEED, PROTOCOL, readMessage, type Message, type Player, type RaceMessage, type RacePlan,
 } from './messages';
-import type { TrackLength } from '../contracts';
 import type { Transport } from './transport';
 
 /** The host repeats the room's state this often, so that nobody is left behind. */
@@ -153,13 +152,14 @@ export class Room {
   }
 
   /** Only the host can. Everyone who is in takes part. */
-  start(length: TrackLength = 'quick', elastic = false) {
+  start({ length = 'quick', elastic = false, avalanches = false }: Partial<Pick<RacePlan, 'length' | 'elastic' | 'avalanches'>> = {}) {
     if (this.closed || !this.isHost || this.race) return;
     this.race = {
       id: Math.floor(this.random() * 0xffffffff),
       seed: 1 + Math.floor(this.random() * MAX_SEED),
       length,
       elastic,
+      avalanches,
       players: this.members.map((m) => ({ ...m })),
       at: null,
     };
@@ -288,7 +288,7 @@ export class Room {
   // ---------------------------------------------------------------- starting a race
 
   private plan(plan: RacePlan) {
-    log('race planned', { race: plan.id, seed: plan.seed, length: plan.length, elastic: plan.elastic, players: plan.players.map((p) => tag(p.id)).join(',') });
+    log('race planned', { race: plan.id, seed: plan.seed, length: plan.length, elastic: plan.elastic, avalanches: plan.avalanches, players: plan.players.map((p) => tag(p.id)).join(',') });
     this.planned = plan;
     this.goAt = null;
     this.options.events.onRace(plan);

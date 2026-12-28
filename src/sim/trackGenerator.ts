@@ -1,5 +1,6 @@
 import type { Kicker, Obstacle, Track, TrackLength } from '../contracts';
 import { clamp, lerp, makeRandom, smoothstep } from './math';
+import { HILLSIDE, isInLane, planAvalanches } from './avalanche';
 import { makeObstacle } from './obstacles';
 import { type TrackMix, standardMix } from './trackMix';
 import { RUN_OUT, RUN_UP, kickerHeights, makeKicker, surfaceNormal } from './terrain';
@@ -507,6 +508,15 @@ export function generateTrack(seed: number, size?: TrackLength, mix: TrackMix = 
 
   const itemBoxes = plan.boxes.flatMap((d) => BOX_ROW.map((u) => ({ x: centerX(d) + u, z: -d })));
   const shape: Shape = { centerX, halfWidth, baseHeight, kickers, length };
+  const avalanches = planAvalanches(seed, shape, mix.avalanches, (d) => canDodge(d, plan, shape));
+  /** Avalanches have swept the hillsides bare, so that the snowballs can be seen, and their paths. */
+  const isSwept = (o: Obstacle) => {
+    const d = -o.z;
+    const u = o.x - centerX(d);
+    const beside = Math.abs(u) - halfWidth(d);
+    return avalanches.some((zone) => d > zone.from && d < zone.to && beside > 0 && beside < HILLSIDE + 4)
+      || isInLane(avalanches, d, u, o.radius + 0.7);
+  };
   return {
     seed,
     character,
@@ -515,8 +525,9 @@ export function generateTrack(seed: number, size?: TrackLength, mix: TrackMix = 
     sections: plan.sections,
     drops: plan.drops.map((drop) => drop.d),
     kickers,
-    obstacles: placeObstacles(seed, plan, chapters, shape, mix),
+    obstacles: placeObstacles(seed, plan, chapters, shape, mix).filter((o) => !isSwept(o)),
     itemBoxes,
+    avalanches,
     centerX,
     halfWidth,
     height,
@@ -537,6 +548,20 @@ export function isSeenComing(track: Pick<Track, 'centerX' | 'baseHeight'>, x: nu
     if (track.baseHeight(lerp(eyeX, x, t), lerp(-from, z, t)) > lerp(eye, top, t)) return false;
   }
   return true;
+}
+
+/** Is everybody on the snow here, with room to move and a view of the whole width? */
+function canDodge(d: number, plan: Plan, shape: Shape): boolean {
+  const { centerX, halfWidth, kickers } = shape;
+  if (plan.sections.some((s) => TIGHT.includes(s.kind) && d > s.from - 10 && d < s.to + 10)) return false;
+  if (plan.drops.some((drop) => d > drop.d - 25 && d < drop.d + DROP_LANDING)) return false;
+  if (plan.rollers.some((r) => d > r.from && d < r.to + 45)) return false;
+  const edge = halfWidth(d);
+  for (let u = -edge; u <= edge; u += edge / 4) {
+    const x = centerX(d) + u;
+    if (kickers.some((k) => inFlightPath(k, x, -d))) return false;
+  }
+  return [-0.8, 0, 0.8].every((share) => isSeenComing(shape, centerX(d) + share * edge, -d));
 }
 
 function placeObstacles(seed: number, plan: Plan, chapters: readonly Chapter[], shape: Shape, mix: TrackMix): Obstacle[] {

@@ -3,8 +3,8 @@ import { log } from '../diagnostics/log';
 import { COUNTDOWN } from '../race/flow';
 import type { App } from '../ui/app';
 import { button, isShown, messageScreen, showScreen } from '../ui/dom';
-import { isElastic } from '../ui/elasticChoice';
 import { loadLength } from '../ui/lengthChoice';
+import { avalanches, elastic } from '../ui/switches';
 import { Lobby, joinScreen } from '../ui/lobby';
 import { Results, watchRace } from '../ui/raceScreen';
 import { relayCounts } from './connection';
@@ -86,7 +86,7 @@ async function enter(app: App, code: string, hostKey: string | null) {
       room?.rename(name);
       return name;
     },
-    start: () => room?.start(loadLength(), isElastic()),
+    start: () => room?.start({ length: loadLength(), elastic: elastic.isOn, avalanches: avalanches.isOn }),
     leave,
   });
   showScreen(lobby.node);
@@ -187,6 +187,7 @@ async function enter(app: App, code: string, hostKey: string | null) {
       seed: plan.seed,
       length: plan.length,
       elastic: plan.elastic,
+      avalanches: plan.avalanches,
       localId,
       racers: players.map((p, i) => ({ name: p.name, kind: 'ski', hat: 'none', control: i === localId ? 'local' : 'remote' })),
     };

@@ -12,7 +12,7 @@ export type { Kicker, Landing, Obstacle, RawInput, SkierPose, Vec3 };
 export type RacerId = number; // 0..5, a slot in the race
 export type RiderKind = 'ski' | 'board';
 export type ItemId = 'rocket' | 'snowball' | 'banana' | 'spring' | 'megaball' | 'goat';
-export type CrashCause = 'landing' | 'obstacle' | 'racer' | ItemId;
+export type CrashCause = 'landing' | 'obstacle' | 'racer' | 'avalanche' | ItemId;
 
 /** Where a racer is and what state they are in, as every system sees it. */
 export interface RacerView {
@@ -46,6 +46,24 @@ export interface RacerActions {
   giveItem(id: RacerId, item: ItemId | null): void;
 }
 
+/** One path across the piste, down which snowballs roll. See src/sim/avalanche.ts. */
+export interface AvalancheLane {
+  readonly d: number; // distance down the course where the balls set off
+  readonly side: number; // they come from the left (-1) or the right (1)
+  readonly start: number; // offset from the middle where they set off
+  readonly across: number; // metres they roll
+  readonly radius: number;
+  readonly speed: number;
+  readonly lasts: number; // seconds one ball rolls
+  readonly period: number; // seconds from one ball to the next
+  readonly phase: number;
+}
+export interface AvalancheZone {
+  readonly from: number; // distance down the course
+  readonly to: number;
+  readonly lanes: readonly AvalancheLane[];
+}
+
 /** A track is a pure function of its seed and `TrackLength`. */
 export interface Track {
   readonly seed: number;
@@ -53,6 +71,7 @@ export interface Track {
   readonly obstacles: readonly Obstacle[];
   readonly kickers: readonly Kicker[];
   readonly itemBoxes: readonly { x: number; z: number }[];
+  readonly avalanches: readonly AvalancheZone[];
   centerX(distance: number): number;
   halfWidth(distance: number): number;
   height(x: number, z: number): number;
@@ -114,6 +133,7 @@ export interface RaceSetup {
   seed: number;
   length?: TrackLength; // without one: about 90 seconds
   elastic?: boolean; // pushes those behind and holds the leader back
+  avalanches?: boolean; // snowballs roll across parts of the track
   localId: RacerId;
   racers: { name: string; kind: RiderKind; hat: string; control: RacerView['control'] }[];
 }

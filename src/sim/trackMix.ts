@@ -11,6 +11,8 @@ export interface TrackMix {
   /** Per kilometre, spread over the whole piste, on top of the usual ones. */
   trees: number;
   rocks: number;
+  /** Zones with rolling snowballs: 1 for one about every 1800 m. */
+  avalanches: number;
 }
 
 type Range = readonly [min: number, max: number, step: number, standard: number];
@@ -25,10 +27,14 @@ export const MIX_RANGES: Readonly<Record<keyof TrackMix, Range>> = {
   quiet: [0, 1, 0.1, 1],
   width: [0.6, 2, 0.05, 1],
   forest: [0, 1.6, 0.1, 1],
+  avalanches: [0, 3, 0.5, 0],
 };
 export const MIX_KEYS = Object.keys(MIX_RANGES) as (keyof TrackMix)[];
 
 export const standardMix = () => Object.fromEntries(MIX_KEYS.map((key) => [key, MIX_RANGES[key][3]])) as unknown as TrackMix;
+
+/** The normal tracks, with avalanches. */
+export const avalancheMix = (): TrackMix => ({ ...standardMix(), avalanches: 1 });
 
 /** `jumps:2,trees:20`: only what differs from the standard. */
 export const writeMix = (mix: TrackMix) =>

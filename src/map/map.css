@@ -16,6 +16,7 @@ main { display: grid; gap: 14px; padding-bottom: 110px; }
 .legend i { display: inline-block; width: 11px; height: 11px; margin-right: 5px; border-radius: 50%; }
 .jump { background: var(--coral); border-radius: 2px !important; }
 .tree { background: #1d7a55; }
+.slide { background: var(--sunny); border-radius: 2px !important; }
 .rock { background: #4b5170; }
 dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; margin: 0 0 14px; font-size: 15px; }
 dd { margin: 0; text-align: right; font-weight: 900; font-variant-numeric: tabular-nums; }

@@ -153,3 +153,10 @@ body.menu :is(.hud, .round) { visibility: hidden; }
   #closing { left: 50%; top: 29%; }
   body.managed #hint { padding-left: max(124px, calc(env(safe-area-inset-left) + 112px)); }
 }
+
+/* A phone on its side: everything in the menu has to fit. */
+@media (max-height: 400px) {
+  .main .switch { min-height: 36px; }
+  .main .switch small { display: none; }
+  #ui .main .switch input { width: 22px; height: 22px; }
+}

@@ -18,6 +18,7 @@ const TEXTS: Record<keyof TrackMix, [name: string, about: string]> = {
   quiet: ['Quiet stretches', 'Calm parts kept free for item boxes, which are not in the game yet'],
   width: ['Track width', ''],
   forest: ['Forest beside the track', ''],
+  avalanches: ['Avalanche zones', 'Snowballs roll across. Placed at random where nobody is in the air'],
 };
 
 const get = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -82,6 +83,7 @@ function describe(key: keyof TrackMix) {
     case 'tight': return count('narrows', 'trees');
     case 'quiet': return count('rest');
     case 'width': return `about ${Math.round(averageWidth())} m`;
+    case 'avalanches': return String(track.avalanches.length);
     case 'forest': return `${Math.round(mix.forest * 100)}%`;
   }
 }
@@ -151,6 +153,13 @@ function draw() {
   ctx.closePath();
   ctx.fillStyle = '#fff';
   ctx.fill();
+  ctx.fillStyle = '#ffc42b';
+  for (const zone of track.avalanches) {
+    ctx.beginPath();
+    for (let d = zone.from; d <= zone.to; d += 5) ctx.lineTo(x(d, -track.halfWidth(d)), y(d));
+    for (let d = zone.to; d >= zone.from; d -= 5) ctx.lineTo(x(d, track.halfWidth(d)), y(d));
+    ctx.fill();
+  }
   const dot = length === '' ? 1.6 : 1.1;
   for (const o of track.obstacles) {
     const d = -o.z;

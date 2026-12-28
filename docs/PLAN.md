@@ -120,7 +120,7 @@ It also passes on `RawInput`, `SkierPose`, `Landing`, `Vec3`, `Obstacle` and
 export type RacerId = number; // 0..5, a slot in the race
 export type RiderKind = 'ski' | 'board';
 export type ItemId = 'rocket' | 'snowball' | 'banana' | 'spring' | 'megaball' | 'goat';
-export type CrashCause = 'landing' | 'obstacle' | 'racer' | ItemId;
+export type CrashCause = 'landing' | 'obstacle' | 'racer' | 'avalanche' | ItemId;
 
 /** Where a racer is and what state they are in, as every system sees it. */
 export interface RacerView {

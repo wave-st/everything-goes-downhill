@@ -1,8 +1,10 @@
 import type { RaceSystem, RaceViewPart } from '../contracts';
+import { AvalancheView } from '../render/avalancheView';
 import { BoostEffects } from '../render/boostEffects';
 import { NameTags } from '../render/nameTags';
 import { RagdollView } from '../render/ragdollView';
 import type { Stage } from '../render/raceView';
+import { Avalanches } from '../sim/avalanche';
 import { Crashes } from '../sim/ragdoll';
 import { Tricks } from '../sim/tricks';
 
@@ -13,6 +15,7 @@ import { Tricks } from '../sim/tricks';
  * View parts are made once per track and start again with every race.
  */
 export const systems: (new () => RaceSystem)[] = [
+  Avalanches,
   Crashes,
   Tricks,
 ];
@@ -20,6 +23,7 @@ export const systems: (new () => RaceSystem)[] = [
 export const viewParts: ((stage: Stage) => RaceViewPart)[] = [
   (stage) => new RagdollView(stage),
   (stage) => new BoostEffects(stage),
+  (stage) => new AvalancheView(stage),
   (stage) => new NameTags(stage),
 ];
 

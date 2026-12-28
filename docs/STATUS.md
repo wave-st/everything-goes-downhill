@@ -27,6 +27,16 @@ and gives the leader more air drag; see `elasticity` in `src/race/race.ts`. With
 bots on quick tracks the field is about 150 m long instead of 900 m, and nobody was DNF.
 Single player does not use it.
 
+## Avalanche zones
+
+A switch in the menu and in the host's lobby (on at first), and a slider in the map
+builder. Quick tracks get about 3 zones and normal ones 6, each 140 to 280 m (4 to 8
+seconds), at random where nobody is in the air. Yellow signs on both sides mark them.
+Balls follow fixed lanes, seen as grooves in the snow, always from the same side; they
+are in sight for over 2 seconds before they reach the piste. Where a ball is follows
+from the track and the race time, so nothing is sent between browsers. See
+`src/sim/avalanche.ts`. Bots are hit in about 1 of 10 zones.
+
 ## How a race ends
 
 The first racer down starts a countdown on every screen: 30 s on quick tracks, 60 s on
@@ -44,7 +54,7 @@ so logs of several phones can be matched. Code: `src/diagnostics/`.
 
 ## Checked
 
-- 152 tests and the build pass.
+- 158 tests and the build pass.
 - Three Chromium pages through a local relay: join by link and by code, race,
   countdown, DNF, the same results everywhere, logs, second race on a new mountain.
 - Single player with touch in portrait and landscape, up to the results.
