@@ -6,6 +6,7 @@ Chrome on Android, with single player and browser-to-browser multiplayer.
 **Read first**
 - [docs/PLAN.md](docs/PLAN.md): game rules, budgets, architecture, shared contracts
 - [docs/TODO.md](docs/TODO.md): tasks, their status, and how to claim one
+- [docs/STATUS.md](docs/STATUS.md): what is live, built, checked and next
 
 ## Commands
 
