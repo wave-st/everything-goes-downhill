@@ -13,11 +13,11 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 | S2 Playtest on real phones | todo | S1 published | a person |
 | F1 Shared foundation | done | S1 merged | `claude/inspiring-turing-085ojm` |
 | V1 Art pass: models, textures, light | done | S1 merged | merged |
-| A1 Tricks and boost | todo | F1 | |
-| A2 Crashes and ragdolls | todo | F1 | |
+| A1 Tricks and boost | doing | F1 | local `a1-tricks` |
+| A2 Crashes and ragdolls | doing | F1 | local `a2-crashes` |
 | A3 Racers bumping into each other | todo | F1 | |
-| A4 Track generator | todo | F1 | |
-| A5 Bots | todo | F1 | |
+| A4 Track generator | doing | F1 | local `a4-tracks` |
+| A5 Bots | doing | F1 | local `a5-bots` |
 | A6 Items | todo | F1 | |
 | A7 Race flow and results | todo | F1 | |
 | B1 Menus and HUD | todo | F1 | |
