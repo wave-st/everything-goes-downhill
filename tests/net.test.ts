@@ -11,6 +11,7 @@ import { Race } from '../src/race/race';
 import { makeBot, systems } from '../src/race/registry';
 import { makeRandom } from '../src/sim/math';
 import { createTrack } from '../src/sim/track';
+import { MAX_NAME } from '../src/ui/playerName';
 import { BAD, FakeNet, GOOD, type Conditions } from './fakeNet';
 
 const track = createTrack(1);
@@ -25,6 +26,7 @@ class Player {
   flow: RaceFlow | null = null;
   sync: RaceSync | null = null;
   events: GameEvent[] = [];
+  landings: { racer: number; airtime: number; at: number }[] = [];
   /** Real time at go, for comparing players. */
   wentAt: number | null = null;
   /** Neither draws nor simulates, like a hidden tab. */
@@ -64,6 +66,7 @@ class Player {
     this.wentAt = null;
     race.events.on((e) => {
       this.events.push(e);
+      if (e.type === 'land') this.landings.push({ racer: e.racer, airtime: e.airtime, at: this.net.now });
       if (e.type === 'countdown' && e.left === 0) this.wentAt = this.net.now;
     });
     this.sync = new RaceSync({
@@ -109,6 +112,9 @@ function makeRoom(conditions: Conditions, guests: number, skews: number[] = []) 
 const count = (p: Player, type: GameEvent['type'], racer: number) =>
   p.events.filter((e) => e.type === type && 'racer' in e && e.racer === racer).length;
 
+/** Longer flights than the time between a few packets. */
+const flights = (p: Player, racer: number) => p.landings.filter((l) => l.racer === racer && l.airtime > 0.5);
+
 describe('messages', () => {
   it('drop garbage of every kind', () => {
     const player = { id: 'a', name: 'A' };
@@ -122,6 +128,8 @@ describe('messages', () => {
       { t: 'room', members: Array.from({ length: 7 }, (_, i) => ({ id: `${i}`, name: 'x' })), race: null },
       { t: 'room', members: [player], race: { ...plan, seed: -1 } },
       { t: 'room', members: [player], race: { ...plan, seed: 1.5 } },
+      { t: 'room', members: [player], race: { ...plan, seed: 0 } },
+      { t: 'room', members: [player], race: { ...plan, seed: 2 ** 31 } },
       { t: 'room', members: [player], race: { ...plan, at: 'now' } },
       { t: 'room', members: [player], race: { ...plan, players: [{ id: 'a' }] } },
       { t: 'ready', race: 'x' }, { t: 'away', away: 1 }, { t: 'ping', at: NaN }, { t: 'pong', at: 1, now: Infinity },
@@ -136,7 +144,7 @@ describe('messages', () => {
   it('make names short and plain', () => {
     const nameOf = (name: string) => (readMessage({ t: 'hello', v: PROTOCOL, name, host: null, since: 1 }) as { name: string }).name;
     expect(nameOf('  Al\n\tBob\u202e ')).toBe('Al Bob');
-    expect(nameOf('x'.repeat(5000))).toHaveLength(14);
+    expect(nameOf('x'.repeat(5000))).toHaveLength(MAX_NAME);
     expect(nameOf('\u200b')).toBe('Mystery Skier');
   });
 
@@ -191,7 +199,9 @@ describe('a room', () => {
   it('lists everyone, and only the host can start', () => {
     const { net, players, host } = makeRoom(GOOD, 2);
     for (const p of players) {
-      expect(p.room.members.map((m) => m.name)).toEqual(['host', 'guest1', 'guest2']);
+      expect(p.room.members).toEqual(host.room.members);
+      expect(p.room.members[0].name).toBe('host');
+      expect(p.room.members.length).toBe(3);
       expect(p.room.isHost).toBe(p === host);
     }
     players[1].room.start();
@@ -206,6 +216,14 @@ describe('a room', () => {
     play(net, players, 1);
     for (const p of players) expect(p.plans.length).toBe(1);
     expect(new Set(players.map((p) => p.plans[0].seed)).size).toBe(1);
+  });
+
+  it('is open for its host at once, also when nobody else ever comes', () => {
+    const host = new Player(new FakeNet(GOOD), 'host', 'key');
+    expect([host.room.isHost, host.room.isIn]).toEqual([true, true]);
+    host.room.start();
+    expect(host.plans.length).toBe(1);
+    expect(host.room.raceTime()).toBeLessThan(-COUNTDOWN);
   });
 
   it('is full with six', () => {
@@ -289,6 +307,7 @@ describe('a race over a bad connection', () => {
   let sum = 0;
   let samples = 0;
   let step = 0;
+  let shows = 0;
   let late: Player | null = null;
   let latePlans = -1;
   let time = 0;
@@ -300,6 +319,16 @@ describe('a race over a bad connection', () => {
     }
     if (players.slice(0, 3).some((p) => !p.flow)) return;
     if (host.flow!.race.time > 40) latePlans = Math.max(latePlans, late!.plans.length);
+    // Something for everyone to hear about, whatever the bots do by themselves.
+    const { race } = players[1].flow!;
+    if (shows < 3 && race.time > 20 + shows * 5) {
+      shows++;
+      race.events.emit({ type: 'style', racer: race.localId, points: 150 });
+      race.actions.boost(race.localId, 1);
+    } else if (shows > 0 && shows < 4 && race.time > 22 + shows * 5) {
+      shows = 4;
+      race.actions.crash(race.localId, 'obstacle');
+    }
     for (const p of players.slice(0, 3)) {
       const { local } = p.flow!.race;
       history[local.id].push({ at: net.now, pose: { ...local.pose }, crashed: local.crashed });
@@ -335,18 +364,27 @@ describe('a race over a bad connection', () => {
 
   it('tells everyone about crashes, jumps, landings and style of the others', () => {
     let crashes = 0;
+    let jumps = 0;
     let style = 0;
     for (const [id, owner] of racers.entries()) {
       for (const other of racers) {
         if (other === owner) continue;
         for (const type of ['crash', 'respawn', 'finish'] as const) expect(count(other, type, id), type).toBe(count(owner, type, id));
-        expect(Math.abs(count(other, 'land', id) - count(owner, 'land', id))).toBeLessThanOrEqual(count(owner, 'land', id) * 0.4);
+        // One that follows at once may look like the same one going on.
+        expect(count(other, 'boost', id)).toBeLessThanOrEqual(count(owner, 'boost', id));
+        expect(count(other, 'boost', id) > 0).toBe(count(owner, 'boost', id) > 0);
+        for (const real of flights(owner, id)) {
+          const same = (l: { at: number }) => l.at >= real.at && l.at < real.at + 1000;
+          expect(other.landings.some((l) => l.racer === id && same(l) && Math.abs(l.airtime - real.airtime) < 0.2)).toBe(true);
+          jumps++;
+        }
       }
       crashes += count(owner, 'crash', id);
       style += owner.flow!.standings().find((r) => r.id === id)!.style;
     }
     expect(crashes).toBeGreaterThan(0);
-    expect(style).toBeGreaterThan(0);
+    expect(jumps).toBeGreaterThan(5);
+    expect(style).toBeGreaterThanOrEqual(450);
   });
 
   it('ends with the same result for everyone', () => {

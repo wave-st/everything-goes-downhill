@@ -1,6 +1,6 @@
 /** The player's name: remembered on this device, and shown to others in a race. */
 const STORAGE = 'downhill-name';
-export const MAX_NAME = 14;
+export const MAX_NAME = 16;
 
 const FIRST = ['Wobbly', 'Turbo', 'Soggy', 'Sir', 'Captain', 'Icy', 'Crispy', 'Dizzy', 'Mighty', 'Sneaky'];
 const LAST = ['Yeti', 'Pompom', 'Waffle', 'Penguin', 'Fondue', 'Mitten', 'Goat', 'Pretzel', 'Noodle', 'Splat'];

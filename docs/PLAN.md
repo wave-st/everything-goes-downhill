@@ -256,9 +256,9 @@ be the only shared file most tasks touch.
   then data goes directly between them. Each player connects to every other.
 - **Ownership:** each browser simulates only its own racer, so controls never
   lag. The host also simulates the bots.
-- **Host:** the connected player with the lowest peer id. The host decides the
-  seed, slots, start time, item pickups and final results. If the host leaves,
-  the next lowest id takes over.
+- **Host:** whoever created the room. The host decides the seed, slots and start
+  time, and later item pickups. Each browser works out the results from the
+  finish messages. If the host leaves, the room closes; takeover comes later.
 - **Positions:** sent 15 times a second on an unordered channel that drops lost
   packets. Others are drawn about 120 ms in the past and smoothed.
 - **Events** (item use, crashes, finishes): sent reliably, each with an id so a

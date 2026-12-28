@@ -1,12 +1,15 @@
 import type { RaceSetup } from '../contracts';
 import { COUNTDOWN } from '../race/flow';
 import { botName } from '../sim/bots';
+import { FIRST_SLOPE_SEED } from '../sim/track';
 import { button, el, isShown, messageScreen, nameField, showScreen } from './dom';
 import type { Game } from './game';
 import { cleanName, loadName, saveName } from './playerName';
 import { Results, watchRace } from './raceScreen';
 
 const BOTS = 5;
+const MAX_SEED = 0x7fffffff;
+const PLAYED_STORAGE = 'downhill-played';
 
 /** What the multiplayer screens need from the menu. */
 export interface App {
@@ -65,7 +68,7 @@ export function openApp(game: Game) {
   }
 
   const newSetup = (): RaceSetup => {
-    const seed = crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
+    const seed = hasPlayed() ? 1 + Math.floor(Math.random() * MAX_SEED) : FIRST_SLOPE_SEED;
     return {
       seed,
       localId: 0,
@@ -84,11 +87,13 @@ export function openApp(game: Game) {
   function solo() {
     setup.racers[0].name = app.name;
     isSolo = true;
+    stopWatching();
+    rememberPlaying();
     app.onPause = pause;
     showScreen(null);
     game.startRace(setup, { countdown: COUNTDOWN, managed: true });
     stopWatching = watchRace(game, {
-      results: new Results(button('Race again', again, 'primary'), button('Menu', menu)),
+      results: new Results(button('Race again', another, 'primary'), button('Menu', menu)),
       isCovered: () => isShown(pauseScreen),
     });
   }
@@ -96,6 +101,12 @@ export function openApp(game: Game) {
   function again() {
     showScreen(null);
     game.restart();
+  }
+
+  /** The next race is on a new mountain. The restart button keeps the old one. */
+  function another() {
+    setup = newSetup();
+    solo();
   }
 
   function pause() {
@@ -125,4 +136,21 @@ export function openApp(game: Game) {
   menu();
   const code = new URLSearchParams(location.hash.slice(1)).get('room');
   if (code) void multiplayer(code);
+}
+
+/** The first race on a device is on the hand-made slope. */
+function hasPlayed() {
+  try {
+    return localStorage.getItem(PLAYED_STORAGE) !== null;
+  } catch {
+    return true;
+  }
+}
+
+function rememberPlaying() {
+  try {
+    localStorage.setItem(PLAYED_STORAGE, '1');
+  } catch {
+    // Then every visit starts on a random mountain.
+  }
 }

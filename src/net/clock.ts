@@ -1,5 +1,5 @@
-/** Samples kept, about one a second. */
-const KEEP = 12;
+/** Samples kept, about one a second. Many, because a busy phone delays most answers. */
+const KEEP = 120;
 /** Questions that may still be answered. */
 const MAX_OPEN = 40;
 /** Slower answers say little about the time. */

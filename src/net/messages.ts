@@ -4,6 +4,8 @@ import { cleanName } from '../ui/playerName';
 /** Raise this whenever messages or tracks change. Different versions don't race each other. */
 export const PROTOCOL = 1;
 export const MAX_PLAYERS = 6;
+/** Seeds are whole numbers from 1 to this. */
+export const MAX_SEED = 0x7fffffff;
 /** Far more than anybody can score in one run. */
 export const MAX_STYLE = 100_000;
 const MAX_SPEED = 120;
@@ -65,7 +67,7 @@ function readPlayers(v: unknown): Player[] | null {
 }
 
 function readPlan(v: unknown): RacePlan | null {
-  if (!isObject(v) || !isInt(v.id, 0xffffffff) || !isInt(v.seed, 0xffffffff)) return null;
+  if (!isObject(v) || !isInt(v.id, 0xffffffff) || !isInt(v.seed, MAX_SEED) || v.seed < 1) return null;
   if (v.at !== null && !isNumber(v.at)) return null;
   const players = readPlayers(v.players);
   return players && { id: v.id, seed: v.seed, players, at: v.at };

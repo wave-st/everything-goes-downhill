@@ -137,6 +137,7 @@ async function enter(app: App, code: string, hostKey: string | null) {
       if (!isHost) return 'Waiting for the host to start';
       const { open } = relayCounts();
       if (open === 0) return Date.now() - enteredAt < 10_000 ? 'Opening the room...' : 'No connection to the internet meeting points. Friends can\'t join right now.';
+      if (mesh!.blocked) return 'Someone found the room, but one of the networks blocks direct connections. Try the same Wi-Fi.';
       return members.length > 1 ? 'Everybody here? Off you go!' : 'Waiting for friends. You can also start alone.';
     }
     if (hostMissing) return 'Lost the host. Waiting for them to come back...';

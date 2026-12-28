@@ -331,7 +331,8 @@ class Remote {
     pose.steer = lerp(a.pose.steer, b.pose.steer, t);
     pose.tuck = lerp(a.pose.tuck, b.pose.tuck, t);
     pose.wobble = lerp(a.pose.wobble, b.pose.wobble, t);
-    this.setState(a, at - a.time);
+    // At the very start, the oldest packet may still lie ahead.
+    this.setState(a, Math.max(0, at - a.time));
     // The fall starts from the last pose before it, not from halfway to lying down.
     shown.crashed ||= b.crashed;
     if (b.grounded) this.landing = b.landing;

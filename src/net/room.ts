@@ -1,7 +1,7 @@
 import { COUNTDOWN } from '../race/flow';
 import { HostClock } from './clock';
 import {
-  MAX_PLAYERS, PROTOCOL, readMessage, type Message, type Player, type RaceMessage, type RacePlan,
+  MAX_PLAYERS, MAX_SEED, PROTOCOL, readMessage, type Message, type Player, type RaceMessage, type RacePlan,
 } from './messages';
 import type { Transport } from './transport';
 
@@ -9,7 +9,7 @@ import type { Transport } from './transport';
 const REPEAT_MS = 2000;
 const PING_MS = 1000;
 /** Quick questions at first, so that the clock is good before the first race. */
-const FIRST_PINGS = 6;
+const FIRST_PINGS = 12;
 /** The race starts without those who are still building the track after this. */
 const READY_WAIT_MS = 10_000;
 /** Time for the start message to reach everybody before the countdown. */
@@ -104,6 +104,7 @@ export class Room {
     transport.onReliable((from, data) => this.receive(from, data));
     transport.onPeers((peers) => this.follow(peers));
     this.updateHost();
+    this.updateMembers();
   }
 
   get isHost() {
@@ -153,7 +154,7 @@ export class Room {
     if (this.closed || !this.isHost || this.race) return;
     this.race = {
       id: Math.floor(this.random() * 0xffffffff),
-      seed: Math.floor(this.random() * 0x7fffffff),
+      seed: 1 + Math.floor(this.random() * MAX_SEED),
       players: this.members.map((m) => ({ ...m })),
       at: null,
     };

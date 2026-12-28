@@ -28,7 +28,7 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 | C2 Multiplayer race sync | doing | F1 | first small version in M1 |
 | D1 Automatic quality and speed | todo | F1 | |
 | D2 Install and play offline | todo | S1 merged | |
-| M1 Multiplayer prototype | doing | F1 | local `m1-multiplayer` |
+| M1 Multiplayer prototype | review | F1 | local `m1-multiplayer` |
 | Z1 Integration and balance | todo | all above | |
 | Z2 Ponytail review | blocked | owner's go-ahead | |
 
@@ -282,13 +282,15 @@ rock at 9 m/s or more (`CRASH_BUMP`). Protected and finished racers don't crash 
 **Owns:** `src/race/flow.ts`, `tests/flow.test.ts`
 
 - [ ] 3-2-1-go countdown with input locked, and a small boost for good timing
-- [ ] Live placings by distance, then by finish time
+- [x] Live placings by distance, then by finish time
 - [ ] Ends when all finish, or 20 s after the first person does
 - [ ] Produces a `RaceResult`; instant restart works at any point
-- [ ] Start time can be supplied from outside, for C2
+- [x] Start time can be supplied from outside, for C2
 - [ ] Tests: ties, racers who don't finish, restart during countdown and finish
 
 **Notes:**
+- M1: the race ends 30 s after the first finisher, because runs take 75 to 130 s.
+  Still missing: the boost for good timing, and tests for ties and restarts.
 
 ---
 
@@ -299,14 +301,15 @@ rock at 9 m/s or more (`CRASH_BUMP`). Protected and finished racers don't crash 
 
 - [ ] Title → choose rider → race → results → race again, in at most two taps
 - [ ] HUD: place, progress, speed, boost meter, item button, trick messages
-- [ ] Results with placings and times
-- [ ] Pause, and automatic pause in single player when the tab is hidden
+- [x] Results with placings and times
+- [x] Pause, and automatic pause in single player when the tab is hidden
 - [ ] Settings: sound, vibration, quality
 - [ ] Buttons at least 48 px, clear of notches and of the steering area
 - [ ] Entry points for multiplayer and the daily track (hidden until they exist)
-- [ ] Names shown as text, never as HTML
+- [x] Names shown as text, never as HTML
 
 **Notes:**
+- M1: no rider choice, item button, settings or daily track yet.
 
 ### B2 Skiers, snowboarders and hats
 **Owns:** `src/render/character.ts`, `src/render/hats.ts`, `src/sim/riderKinds.ts`
@@ -370,49 +373,58 @@ export interface Transport {
 The owner's priority: the smallest version of A7, B1, C1 and C2 that friends can
 really play. Those tasks keep whatever is left.
 
-- [ ] Menu: single player or multiplayer
-- [ ] Create a room, share by link or QR code, join by link or code
-- [ ] Lobby that shows who is there; only the host can start
+- [x] Menu: single player or multiplayer
+- [x] Create a room, share by link or QR code, join by link or code
+- [x] Lobby that shows who is there; only the host can start
 - [ ] Up to 6 people race on the same track, with a shared countdown
 - [ ] Everyone sees the others move, jump, crash and finish smoothly
-- [ ] Results, then back to the same lobby
-- [ ] A player leaving doesn't break the race; the host leaving ends it with a clear message
-- [ ] Every message from other browsers is checked
-- [ ] Not in this version: collisions between players, items, host takeover, chat
+- [x] Results, then back to the same lobby
+- [x] A player leaving doesn't break the race; the host leaving ends it with a clear message
+- [x] Every message from other browsers is checked
+- [x] Not in this version: collisions between players, items, host takeover, chat
 
 **Notes:**
+- Tested with three Chromium pages on one computer through a local relay, and
+  headless with delay, jitter and loss. Nothing was tested on real networks or
+  phones, nor with more than four pages, so those two boxes stay open.
+- The host is whoever created the room, also after a reload. Each browser works out
+  the results from the finish messages, so a sleeping host can't hold them up.
+- There is no TURN relay: two players whose networks refuse direct connections
+  can't join each other. The lobby says so.
 
 ### C1 Multiplayer rooms
 **Owns:** `src/net/transport.ts`, `src/net/room.ts`, `src/net/lobby.ts`, `tests/lobby.test.ts`; builds on `src/net/connection.ts`
 
 - [ ] `Transport` over Trystero for up to 6 people, fully meshed
-- [ ] Create a room, share by link or QR code, join by link
+- [x] Create a room, share by link or QR code, join by link
 - [ ] Lobby: names, rider, hat, ready, and the host's start button
 - [ ] Host choice and takeover; a full room and a late joiner get a clear message
 - [ ] The host sends one `RaceSetup`, with bots filling free slots
-- [ ] Plain-language connection problems with a useful hint
-- [ ] Not in the first download: loaded when multiplayer is opened
-- [ ] Tested with three Chromium pages through a local relay. Real networks
+- [x] Plain-language connection problems with a useful hint
+- [x] Not in the first download: loaded when multiplayer is opened
+- [x] Tested with three Chromium pages through a local relay. Real networks
       need a person, so say so in the notes
 
 **Notes:**
+- M1: no rider, hat or ready button, bots or host takeover. Six pages at once are untested.
 
 ### C2 Multiplayer race sync
 Can be built entirely against a fake in-memory `Transport` with delay and loss.
 
 **Owns:** `src/net/sync.ts`, `src/net/messages.ts`, `src/net/clock.ts`, `tests/sync.test.ts`
 
-- [ ] Clock sync, so that "go" happens together within about 50 ms
-- [ ] Compact position packets 15 times a second, with a sequence number
-- [ ] Smooth remote racers from about 120 ms in the past; brief prediction in gaps
+- [x] Clock sync, so that "go" happens together within about 50 ms
+- [x] Compact position packets 15 times a second, with a sequence number
+- [x] Smooth remote racers from about 120 ms in the past; brief prediction in gaps
 - [ ] Reliable events for crashes, items and finishes, with repeats ignored
 - [ ] Host decides pickups and results, and simulates bots; a new host takes over
       all three
-- [ ] A leaver or a hidden tab doesn't stall the race
-- [ ] Every incoming message is checked; bad ones are dropped
+- [x] A leaver or a hidden tab doesn't stall the race
+- [x] Every incoming message is checked; bad ones are dropped
 - [ ] Tests: 150 ms delay, 40 ms jitter, 5% loss, a leaver, a host change, garbage data
 
 **Notes:**
+- M1: no items, bots or host takeover.
 
 ---
 

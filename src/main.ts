@@ -84,6 +84,7 @@ function restart() {
   view.start(race);
   restartIn = null;
   offTrack = paused = false;
+  stillFrames = 0;
   hud.hush();
 }
 
@@ -150,6 +151,7 @@ function adaptResolution(frame: number) {
 }
 
 let last = performance.now();
+let stillFrames = 0;
 function frame(now: number) {
   requestAnimationFrame(frame);
   // After a pause or a long hitch, continue instead of catching up.
@@ -157,6 +159,9 @@ function frame(now: number) {
   const dt = Math.min(elapsed, 0.1);
   last = now;
   if (!race || !flow || !view) return;
+  // Nothing moves behind the menu and the lobby. Drawing it once saves battery, and time for the network.
+  if (!flow.waiting || resizeNeeded) stillFrames = 0;
+  else if (stillFrames++ > 2) return;
 
   for (let due = paused ? 0 : flow.advance(dt); due > 0; due--) {
     flow.tick();

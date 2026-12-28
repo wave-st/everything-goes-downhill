@@ -1,12 +1,15 @@
-import type { RaceFlow, Standing } from '../race/flow';
+import type { RaceFlow } from '../race/flow';
 import { mostStylish } from '../race/flow';
 import { OUTFITS } from '../render/skierModel';
 import { el, isShown, setText, showScreen, swatch } from './dom';
 import type { Game } from './game';
+import { ProgressBar } from './progressBar';
 
 /** Seconds between one's own finish and the results. */
 const ENJOY = 1.8;
-const REFRESH_MS = 200;
+const REFRESH_MS = 100;
+/** A new place shows after holding for this many refreshes, so that it doesn't flicker when racers are level. */
+const PLACE_HOLD = 3;
 
 export function formatTime(seconds: number) {
   const hundredths = Math.round(seconds * 100);
@@ -47,14 +50,12 @@ export class Results {
           swatch(OUTFITS[r.id % OUTFITS.length].jacket),
           el('span', { className: 'player' }, r.name),
           r.id === stylish && el('small', { className: 'badge' }, 'Most style'))),
-        el('td', {}, timeText(r)),
+        el('td', {}, r.time !== null ? formatTime(r.time)
+          : el('span', { className: 'late' }, r.state === 'racing' ? 'racing...' : 'did not finish')),
         el('td', {}, String(r.style)));
     }));
   }
 }
-
-const timeText = (r: Standing) =>
-  r.time !== null ? formatTime(r.time) : r.state === 'racing' ? 'racing...' : 'did not finish';
 
 const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n] ?? 'th'}`;
 
@@ -70,13 +71,36 @@ export interface WatchOptions {
 
 /** Shows the live place during a race and the results after it, until the returned function is called. */
 export function watchRace(game: Game, { results, note, onRefresh, isCovered }: WatchOptions): () => void {
-  const place = document.getElementById('place')!;
+  const box = document.getElementById('place')!;
+  const [placeText, countText] = box.children as unknown as HTMLElement[];
+  const bar = new ProgressBar(document.getElementById('progress')!);
+  let watched: RaceFlow | null = null;
+  let place = 0;
+  let held = 0;
+  const showPlace = (flow: RaceFlow) => {
+    const { racers, localId } = flow.race;
+    const now = flow.place(localId);
+    if (now === place) held = 0;
+    else if (place === 0 || ++held >= PLACE_HOLD) {
+      place = now;
+      held = 0;
+    }
+    box.hidden = racers.length < 2;
+    setText(placeText, ordinal(place));
+    setText(countText, `/ ${racers.length}`);
+  };
   const refresh = () => {
     const { flow } = game;
     if (!flow) return;
     onRefresh?.(flow);
-    const { racers, local, localId, time } = flow.race;
-    setText(place, racers.length > 1 ? `${flow.place(localId)}/${racers.length}` : '');
+    if (flow !== watched) {
+      watched = flow;
+      place = 0;
+      bar.start(flow.race);
+    }
+    showPlace(flow);
+    bar.update();
+    const { local, time } = flow.race;
     const done = flow.over || (local.finishTime !== null && time > local.finishTime + ENJOY);
     if (isCovered?.()) return;
     if (done) {

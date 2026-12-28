@@ -1,3 +1,5 @@
+import { MAX_NAME } from './playerName';
+
 type Child = Node | string | null | false;
 
 /** Makes an element. Strings become text, never HTML. */
@@ -44,7 +46,7 @@ export const messageScreen = (headline: string, text: string, ...buttons: HTMLEl
 
 /** The field for the player's name. Calls back when a name is complete. */
 export function nameField(value: string, onName: (name: string) => string) {
-  const input = el('input', { value, maxLength: 14, autocomplete: 'off', spellcheck: false, enterKeyHint: 'done' });
+  const input = el('input', { value, maxLength: MAX_NAME, autocomplete: 'off', spellcheck: false, enterKeyHint: 'done' });
   input.addEventListener('change', () => (input.value = onName(input.value)));
   input.addEventListener('keydown', (e) => e.key === 'Enter' && input.blur());
   return el('label', { className: 'name' }, 'Your name', input);

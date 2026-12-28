@@ -98,7 +98,7 @@ describe('race flow', () => {
     // Heard of late, but in time.
     setRemote(race, 2, track.length, 50 + FINISH_WAIT - 0.1);
     race.local.finishTime = 50 + FINISH_WAIT + 0.1;
-    expect(flow.result().order.map((r) => [r.id, r.time])).toEqual([[1, 50], [2, 69.9], [0, null]]);
+    expect(flow.result().order.map((r) => [r.id, r.time])).toEqual([[1, 50], [2, 79.9], [0, null]]);
   });
 
   it('follows a shared clock, and neither freezes nor replays time after standing still', () => {

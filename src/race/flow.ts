@@ -5,8 +5,8 @@ import type { Race } from './race';
 
 /** Seconds of 3-2-1 before go. */
 export const COUNTDOWN = 3;
-/** The race ends this long after the first racer finished. */
-export const FINISH_WAIT = 20;
+/** The race ends this long after the first racer finished. Runs take 75 to 130 seconds. */
+export const FINISH_WAIT = 30;
 /** And after this in any case. */
 export const TIME_LIMIT = 300;
 /** A browser that fell further behind than this skips the time instead of simulating it. */
@@ -63,10 +63,8 @@ export class RaceFlow {
     const { race } = this;
     const shared = this.options.clock;
     if (shared) {
+      if (this.waiting) return 0;
       const now = shared();
-      // Once started, time never stands still, whatever happens to the shared clock.
-      const waiting = race.time <= -this.countdown;
-      if (waiting && (now === null || now < race.time)) return 0;
       this.clock += dt;
       const off = (now ?? this.clock) - this.clock;
       if (Math.abs(off) < SMOOTH) this.clock += off * 0.1;
@@ -77,6 +75,14 @@ export class RaceFlow {
       this.clock += dt;
     }
     return Math.max(0, Math.floor((this.clock - race.time) / TICK + 1e-6));
+  }
+
+  /** True until a shared clock says that the countdown begins. After that, time never stands still again. */
+  get waiting(): boolean {
+    const { clock } = this.options;
+    if (!clock || this.race.time > -this.countdown) return false;
+    const now = clock();
+    return now === null || now < this.race.time;
   }
 
   /** How far the present lies between the last two ticks, 0..1. */
