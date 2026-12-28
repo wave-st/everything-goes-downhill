@@ -66,16 +66,17 @@ export const BODY = {
 
 /** The bones, in the order of the skin indices. */
 export const BONES = [
-  'torso', 'head', 'pom',
+  'torso', 'head', 'hat', 'pom',
   'upperArmL', 'upperArmR', 'foreArmL', 'foreArmR', 'poleL', 'poleR',
-  'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR',
+  'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR', 'skiL', 'skiR',
   'scarf0', 'scarf1', 'scarf2', 'scarf3',
 ] as const;
 export type BoneName = (typeof BONES)[number];
 export const SCARF: readonly BoneName[] = ['scarf0', 'scarf1', 'scarf2', 'scarf3'];
 
 const PARENTS: Partial<Record<BoneName, BoneName>> = {
-  head: 'torso', pom: 'head', scarf0: 'torso', scarf1: 'scarf0', scarf2: 'scarf1', scarf3: 'scarf2',
+  // The hat and skis have bones of their own so that they can fly off.
+  head: 'torso', hat: 'head', pom: 'hat', skiL: 'footL', skiR: 'footR', scarf0: 'torso', scarf1: 'scarf0', scarf2: 'scarf1', scarf3: 'scarf2',
 };
 
 /** Rest position of every bone in the space of the whole figure, feet on the origin. */
@@ -87,11 +88,12 @@ function restPosition(name: BoneName): [number, number, number] {
   if (name.startsWith('pole')) return [side * BODY.shoulderSide, shoulder - BODY.upperArm - BODY.foreArm, 0];
   if (name.startsWith('thigh')) return [side * BODY.hipSide, BODY.hipHeight, 0];
   if (name.startsWith('shin')) return [side * BODY.hipSide, BODY.hipHeight - BODY.thigh, 0];
-  if (name.startsWith('foot')) return [side * BODY.hipSide, 0, 0];
+  if (name.startsWith('foot') || name.startsWith('ski')) return [side * BODY.hipSide, 0, 0];
   if (name.startsWith('scarf')) {
     return [-0.07, BODY.hipHeight + BODY.neck - 0.03, 0.2 + Number(name[5]) * BODY.scarfStep];
   }
   if (name === 'head') return [0, BODY.hipHeight + BODY.neck, 0];
+  if (name === 'hat') return [0, BODY.hipHeight + BODY.neck + 0.33, 0];
   if (name === 'pom') return [0, BODY.hipHeight + BODY.neck + 0.6, 0.035];
   return [0, BODY.hipHeight, 0];
 }
@@ -270,7 +272,8 @@ function legParts(side: 'L' | 'R'): Part[] {
   ], 'pants').translate(x, 0, 0);
   return [
     blend(leg, `shin${side}`, `thigh${side}`, (p) => (p.y - knee + 0.06) / 0.12),
-    attach(merge([skiPart(), bootPart()]).translate(x, 0, 0), `foot${side}`),
+    attach(bootPart().translate(x, 0, 0), `foot${side}`),
+    attach(skiPart().translate(x, 0, 0), `ski${side}`),
   ];
 }
 
@@ -385,6 +388,9 @@ function headParts(): Part[] {
   // Hair peeking out from under the hat.
   const hair = dress(new THREE.SphereGeometry(0.278, 12, 3, 0, Math.PI, Math.PI * 0.42, Math.PI * 0.27), 'hair')
     .translate(0, c, 0.008);
+  // Only seen when the hat has flown off.
+  const mop = dress(new THREE.SphereGeometry(0.272, 9, 3, 0, Math.PI * 2, 0, Math.PI * 0.37), 'hair')
+    .translate(0, c, 0);
   const lens = new THREE.SphereGeometry(0.29, 12, 3, Math.PI * 1.12, Math.PI * 0.76, Math.PI * 0.39, Math.PI * 0.17);
   const frame = new THREE.SphereGeometry(0.282, 12, 3, Math.PI * 1.06, Math.PI * 0.88, Math.PI * 0.35, Math.PI * 0.25);
   const goggles = merge([
@@ -394,7 +400,7 @@ function headParts(): Part[] {
     // The strap runs round the back of the head, just under the hat.
     dress(new THREE.CylinderGeometry(0.289, 0.285, 0.055, 16, 1, true), 'accent').translate(0, c - 0.022, 0.004),
   ]);
-  return [face, hair, goggles].map((p) => attach(p.translate(0, BODY.hipHeight + BODY.neck, 0), 'head'));
+  return [face, hair, mop, goggles].map((p) => attach(p.translate(0, BODY.hipHeight + BODY.neck, 0), 'head'));
 }
 
 /** The default hat. Others can replace it: anything that covers the head from here up. */
@@ -431,7 +437,7 @@ function beanieParts(): Part[] {
   }
   const y = BODY.hipHeight + BODY.neck;
   return [
-    attach(beanie.translate(0, y, 0), 'head'),
+    attach(beanie.translate(0, y, 0), 'hat'),
     attach(dress(pom, 'white').translate(0, y + 0.66, 0.035), 'pom'),
   ];
 }

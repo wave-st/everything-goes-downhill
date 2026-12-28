@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../sim/math';
 import type { SkierPose, SkierSim } from '../sim/skier';
-import type { Track } from '../contracts';
+import type { Track, Vec3 } from '../contracts';
 import { canvasTexture } from './shapes';
 
 const PARTICLES = 320;
@@ -162,10 +162,29 @@ void main() {
     this.trailOn = false;
   }
 
-  update(pose: SkierPose, sim: SkierSim, camera: THREE.Camera, dt: number) {
+  /** `skis` is false while the racer tumbles, which leaves no ski tracks. */
+  update(pose: SkierPose, sim: SkierSim, camera: THREE.Camera, dt: number, skis = true) {
     this.updateSpray(pose, sim, dt);
-    this.updateTrail(pose, sim);
+    this.updateTrail(pose, sim, sim.grounded && skis);
     this.updateFlakes(sim, camera);
+  }
+
+  /** A cloud of snow anywhere: big soft puffs with crumbs in between. */
+  burst(at: Readonly<Vec3>, vel: Readonly<Vec3>, count: number, spread: number) {
+    const position = this.points.array as Float32Array;
+    for (let n = 0; n < count; n++) {
+      const i = this.nextParticle;
+      this.nextParticle = (i + 1) % PARTICLES;
+      const k = i * 3;
+      position[k] = at.x + Math.random() - 0.5;
+      position[k + 1] = at.y + Math.random() * 0.5;
+      position[k + 2] = at.z + Math.random() - 0.5;
+      this.speeds[k] = vel.x * 0.5 + (Math.random() - 0.5) * spread * 2;
+      this.speeds[k + 1] = vel.y * 0.3 + (0.2 + Math.random()) * spread;
+      this.speeds[k + 2] = vel.z * 0.5 + (Math.random() - 0.5) * spread * 2;
+      this.life[i] = this.fullLife[i] = 0.4 + Math.random() * 0.45;
+      this.sizes[i] = (n % 3 ? 0.85 : 0.3) * (0.7 + Math.random() * 0.6);
+    }
   }
 
   private updateSpray(pose: SkierPose, sim: SkierSim, dt: number) {
@@ -238,16 +257,16 @@ void main() {
    * The trail is a ring of cross-sections. Zero-width sections at take-off,
    * touchdown and the ring's end make the pieces between them invisible.
    */
-  private updateTrail(pose: SkierPose, sim: SkierSim) {
-    if (sim.grounded !== this.trailOn) {
+  private updateTrail(pose: SkierPose, sim: SkierSim, touching: boolean) {
+    if (touching !== this.trailOn) {
       this.advanceTrail();
       this.writeTrail(pose, 0, sim.slip);
-      this.trailOn = sim.grounded;
-      if (sim.grounded) this.advanceTrail();
+      this.trailOn = touching;
+      if (touching) this.advanceTrail();
       this.trailX = pose.x;
       this.trailZ = pose.z;
     }
-    if (!sim.grounded) return;
+    if (!touching) return;
     this.writeTrail(pose, 1, sim.slip);
     const moved = Math.hypot(pose.x - this.trailX, pose.z - this.trailZ);
     if (moved < TRAIL_STEP) return;

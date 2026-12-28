@@ -13,6 +13,8 @@ import { createTrack } from './sim/track';
 
 const MAX_PIXEL_RATIO = 2;
 const MIN_PIXEL_RATIO = 1;
+const CRASH_WORDS = ['YARD SALE!', 'Nailed it!', 'Snow angel!', 'Meant to do that!'];
+const TREE_WORDS = ['TIMBER!', 'Hug a tree!', 'SPLAT!'];
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const params = new URLSearchParams(location.search);
@@ -77,6 +79,9 @@ function announce(e: GameEvent) {
     else if (e.airtime > 1) hud.say(`${e.airtime.toFixed(1)}s air!`);
   } else if (e.type === 'bump') {
     hud.say('BONK!');
+  } else if (e.type === 'crash') {
+    const words = e.cause === 'obstacle' ? TREE_WORDS : CRASH_WORDS;
+    hud.say(words[Math.floor(Math.random() * words.length)]);
   } else if (e.type === 'finish' && restartIn === null) {
     hud.say(`Down in ${e.time.toFixed(1)}s!`, true);
     restartIn = 2.5;

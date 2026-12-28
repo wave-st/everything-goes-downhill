@@ -17,6 +17,7 @@ export interface Stage {
   readonly camera: THREE.PerspectiveCamera;
   /** One for every racer, by id. */
   readonly characters: readonly Character[];
+  readonly effects: Effects;
 }
 
 /** Draws races with a fixed number of racers on one track. Restarting reuses everything. */
@@ -26,7 +27,7 @@ export class RaceView implements Stage {
 
   private readonly moveSky: (camera: THREE.Camera) => void;
   private readonly chase: ChaseCamera;
-  private readonly effects: Effects;
+  readonly effects: Effects;
   private readonly shadows: Shadows;
   private readonly parts: readonly RaceViewPart[];
 
@@ -58,7 +59,7 @@ export class RaceView implements Stage {
     this.drawn = Object.create(race, { racers: { value: racers } });
     for (const racer of race.racers) this.reset(racer);
     race.events.on((e) => {
-      if (e.type === 'respawn') this.reset(race.racers[e.racer]);
+      if (e.type === 'respawn') this.reset(race.racers[e.racer], true);
     });
     for (const part of this.parts) part.start(this.drawn);
   }
@@ -81,9 +82,9 @@ export class RaceView implements Stage {
       this.shadows.update(racer.id, drawn);
     }
     const { pose } = this.drawn.racers[localId];
-    const { sim } = racers[localId];
-    this.chase.update(pose, sim, dt);
-    this.effects.update(pose, sim, this.camera, dt);
+    const { sim, crashed } = racers[localId];
+    this.chase.update(pose, sim, dt, crashed);
+    this.effects.update(pose, sim, this.camera, dt, !crashed);
     this.moveSky(this.camera);
     for (const part of this.parts) part.frame(this.drawn, dt);
   }
@@ -94,10 +95,11 @@ export class RaceView implements Stage {
   }
 
   /** After a jump in position: nothing may glide or draw a line to the new place. */
-  private reset(racer: Racer) {
+  private reset(racer: Racer, respawn = false) {
     this.characters[racer.id].reset(racer.sim);
     if (racer.id !== this.race.localId) return;
-    this.chase.reset(racer.sim);
+    // After a tumble the camera glides back by itself.
+    if (!respawn || !this.chase.crashed) this.chase.reset(racer.sim);
     this.effects.reset(racer.sim);
   }
 }
