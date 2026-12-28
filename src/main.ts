@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { GameEvent, RaceSetup } from './contracts';
+import type { GameEvent, RaceSetup, TrackLength } from './contracts';
 import { openDebugPanel } from './debugPanel';
 import { setUpFullscreen } from './fullscreen';
 import { Hud } from './hud';
@@ -49,7 +49,7 @@ function startRace(next: RaceSetup) {
   race = null;
   view?.dispose();
   setup = next;
-  view = new RaceView(createTrack(setup.seed), setup.racers.length, viewParts);
+  view = new RaceView(createTrack(setup.seed, setup.length), setup.racers.length, viewParts);
   resize();
   restart();
 }
@@ -159,12 +159,13 @@ function frame(now: number) {
   if (elapsed < 0.25) adaptResolution(elapsed);
 }
 
-/** One local skier. `?racers=6` adds bots and `?seed=7` picks another track, for testing. */
+/** One local skier. `?racers=6` adds bots, `?seed=7` and `?length=quick` or `normal` pick another track, for testing. */
 function defaultSetup(): RaceSetup {
   const count = clamp(Math.floor(Number(params.get('racers'))) || 1, 1, 6);
   const seed = Math.trunc(Number(params.get('seed'))) || FIRST_SLOPE_SEED;
   return {
     seed,
+    length: (['quick', 'normal'] as TrackLength[]).find((l) => l === params.get('length')),
     localId: 0,
     racers: Array.from({ length: count }, (_, i) => ({
       name: i === 0 ? 'You' : botName(seed, i), kind: 'ski', hat: 'none', control: i === 0 ? 'local' : 'bot',
