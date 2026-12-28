@@ -58,9 +58,9 @@ const BOX_ROW = [-8, -4, 0, 4, 8];
 
 /** Metres before the last stretch, and chapters, for each length. Without one: about 90 seconds. */
 const LENGTHS: Record<TrackLength, { goal: number; chapters: number }> = {
-  quick: { goal: 4000, chapters: 2 }, // 2 minutes
-  normal: { goal: 8300, chapters: 4 }, // 4 minutes
-  hard: { goal: 5600, chapters: 3 }, // 3 minutes, as there is more to steer around
+  quick: { goal: 3550, chapters: 2 }, // 2 minutes
+  normal: { goal: 6900, chapters: 4 }, // 4 minutes
+  hard: { goal: 4850, chapters: 3 }, // 3 minutes, as there is more to steer around
 };
 
 type Mix = Partial<Record<SectionKind, number>>;

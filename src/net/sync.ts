@@ -84,6 +84,8 @@ export class RaceSync implements Remotes {
     if (e.type === 'crash') {
       this.options.tell({ t: 'crash', race, cause: e.cause });
     } else if (e.type === 'style') {
+      // Tricks after the finish or the end don't count.
+      if (this.last) return;
       this.style += e.points;
       this.options.tell({ t: 'style', race, total: this.style });
     } else if (e.type === 'finish') {

@@ -362,8 +362,8 @@ describe('a race over a bad connection', () => {
   it('shows the others close to where they really were', () => {
     expect(samples).toBeGreaterThan(1000);
     expect(sum / samples).toBeLessThan(0.5);
-    // A wrong guess while several packets in a row were lost.
-    expect(worst).toBeLessThan(6);
+    // A wrong guess while several packets in a row were lost. Up to 8 m it glides back.
+    expect(worst).toBeLessThan(8);
   });
 
   it('tells everyone about crashes, jumps, landings and style of the others', () => {

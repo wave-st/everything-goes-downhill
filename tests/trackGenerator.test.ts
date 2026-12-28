@@ -202,7 +202,7 @@ describe('a generated track', () => {
   it('is as long as asked, and changes character along the way', () => {
     onAll((t) => (t.length > 2600 && t.length < 3400 && t.chapters.length === 1 ? null : `length ${t.length}`), tracks);
     longer.forEach((list, i) => onAll((t) => {
-      const goal = [4000, 8300, 5600][i];
+      const goal = [3550, 6900, 4850][i];
       if (t.length < goal * 0.95 || t.length > goal * 1.1) return `length ${t.length}`;
       if (new Set(t.chapters.map((c) => c.character)).size !== [2, 4, 3][i]) return 'the same character twice';
       let end = 0;
@@ -248,7 +248,7 @@ describe('a generated track', () => {
 });
 
 describe('riding longer tracks', () => {
-  it.each(LENGTHS.map((size, i) => ({ size, list: longer[i].slice(0, 6), from: [95, 200, 140][i], to: [150, 290, 220][i] })))(
+  it.each(LENGTHS.map((size, i) => ({ size, list: longer[i].slice(0, 6), from: [85, 165, 120][i], to: [150, 290, 220][i] })))(
     'a decent rider needs the time that $size promises, and six bots all finish',
     ({ size, list, from, to }) => {
       const middle = (times: number[]) => times.sort((a, b) => a - b)[times.length >> 1];

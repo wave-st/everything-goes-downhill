@@ -67,7 +67,10 @@ export class RaceFlow {
     this.count = Math.ceil(this.countdown) + 1;
     this.style = race.racers.map(() => 0);
     race.events.on((e) => {
-      if (e.type === 'style') this.style[e.racer] += e.points;
+      if (e.type !== 'style') return;
+      // Tricks after the finish or the end don't count. News of others may come late, but they follow the same rule.
+      const { control, finishTime } = race.racers[e.racer];
+      if (control === 'remote' || (finishTime === null && !this.ended)) this.style[e.racer] += e.points;
     });
   }
 

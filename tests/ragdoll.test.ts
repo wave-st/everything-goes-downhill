@@ -43,7 +43,7 @@ function watchCrash(race: Race, cause: CrashCause) {
   race.actions.crash(0, cause);
   expect(race.local.crashed).toBe(true);
   let time = 0;
-  while (race.local.crashed && time < 5) {
+  while (race.local.crashed && time < 7) {
     race.tick();
     time += TICK;
     if (!body.active) break;
@@ -57,7 +57,7 @@ function watchCrash(race: Race, cause: CrashCause) {
     expect(Math.hypot(body.vel.x, body.vel.y, body.vel.z)).toBeLessThan(Math.max(speed, 8) + 20);
     expect(race.local.pose.y).toBeGreaterThanOrEqual(track.height(race.local.pose.x, race.local.pose.z) - 1e-9);
   }
-  expect(time).toBeLessThan(3.5);
+  expect(time).toBeLessThan(5.5);
   const { sim } = race.local;
   expect(Math.abs(sim.pose.x - track.centerX(sim.distance))).toBeLessThan(track.halfWidth(sim.distance));
   expect(sim.vel.z).toBeLessThan(-10);
@@ -113,7 +113,7 @@ describe('a tumbling body', () => {
     race.actions.push(0, 8, 3, 0);
     race.tick();
     expect(sim.vel.x).toBeGreaterThan(before + 5);
-    seconds(race, 3.15);
+    seconds(race, 5.15);
     expect(race.local.crashed).toBe(false);
     expect(crashes(events)).toEqual(['landing']);
   });
@@ -128,6 +128,25 @@ describe('a tumbling body', () => {
     seconds(race, 2);
     expect(events.filter((e) => e.type === 'finish').length).toBe(1);
   });
+});
+
+it('a crash ends in two seconds of lying still, however fast it was', () => {
+  for (const [speed, cause] of [[12, 'landing'], [25, 'obstacle'], [40, 'landing'], [40, 'avalanche']] as const) {
+    for (const d of [300, 700, 1500]) {
+      const { race, sim } = makeRace();
+      put(race, d, 0, speed);
+      race.actions.crash(0, cause);
+      let still = 0;
+      while (race.local.crashed) {
+        const { x, z } = sim.pose;
+        race.tick();
+        if (race.local.crashed && sim.pose.x === x && sim.pose.z === z) still += TICK;
+      }
+      expect(still).toBeGreaterThan(1.7);
+      expect(still).toBeLessThan(2.1);
+      expect(sim.speed).toBeLessThan(15);
+    }
+  }
 });
 
 describe('what crashes', () => {
@@ -211,7 +230,7 @@ describe('the view', () => {
     race.actions.crash(0, 'landing');
     ride(0.5);
     expect(attached()).toEqual([false, false]);
-    ride(3.2);
+    ride(5.2);
     expect(attached()).toEqual([true, true]);
     ride(1.5);
     race.actions.crash(0, 'landing');

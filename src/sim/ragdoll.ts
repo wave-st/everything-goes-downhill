@@ -22,6 +22,12 @@ const SOFT_HIT = 1.5;
 /** Friction on snow. It also makes a fast body roll. */
 const SNOW_GRIP = 0.3;
 const AIR_KEEP = 0.9985;
+/** Seconds after which the snow slows the body down, more and more, and when it lies still at the earliest. */
+const DIG_IN = 1.6;
+export const TUMBLE_TIME = 3.4;
+/** How fast the braking grows (1/s for every second), and a speed that is as good as none (m/s). */
+const DIG = 3;
+const STILL = 1.5;
 /** No part moves faster than this compared with the whole body (m/s). */
 const MAX_FLAIL = 15;
 /** The body never gets faster than at the crash by more than this (m/s). */
@@ -112,6 +118,7 @@ export class Ragdoll {
   /** Where every point was a tick ago: the difference is its velocity. */
   private readonly old = new Float64Array(POINTS * 3);
   private topSpeed = 0;
+  private age = 0;
   private hitPause = 0;
 
   constructor(private readonly track: Track) {}
@@ -120,6 +127,7 @@ export class Ragdoll {
   start(from: Readonly<Motion>, cause: CrashCause, random: () => number) {
     const { pose, vel } = from;
     this.active = true;
+    this.age = 0;
     this.cause = cause;
     this.hitPause = 0;
 
@@ -226,11 +234,20 @@ export class Ragdoll {
   /** Advances one fixed tick. */
   step() {
     const { points: p, old } = this;
+    this.age += TICK;
+    // Exhausted: nothing moves any more, until somebody else knocks it.
+    if (this.age > TUMBLE_TIME && Math.hypot(this.vel.x, this.vel.y, this.vel.z) < STILL) {
+      old.set(p);
+      this.vel.x = this.vel.y = this.vel.z = 0;
+      return;
+    }
+    const slide = 1 - Math.max(0, this.age - DIG_IN) * DIG * TICK;
     const fall = T.gravity * T.airGravity * TICK * TICK;
     for (let k = 0; k < POINTS * 3; k++) {
-      const v = (p[k] - old[k]) * AIR_KEEP;
+      const isUp = k % 3 === 1;
+      const v = (p[k] - old[k]) * AIR_KEEP * (isUp ? 1 : slide);
       old[k] = p[k];
-      p[k] += v - (k % 3 === 1 ? fall : 0);
+      p[k] += v - (isUp ? fall : 0);
     }
     for (let round = 0; round < SOLVER_ROUNDS; round++) {
       for (const s of STICKS) {

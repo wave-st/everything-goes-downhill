@@ -62,9 +62,10 @@ describe('the settings of a map', () => {
 
 describe('an elastic race', () => {
   it('stays together, and an ordinary one does not', () => {
+    const SEEDS = [2, 3, 4, 5, 6, 7, 8, 9];
     const spread = (elastic: boolean) => {
       let gaps = 0;
-      for (const seed of [2, 3]) {
+      for (const seed of SEEDS) {
         const racers: RaceSetup['racers'] = Array.from({ length: 6 }, (_, i) => ({ name: `${i}`, kind: 'ski', hat: 'none', control: 'bot' }));
         const race = new Race({ seed, elastic, localId: 0, racers }, {
           track: createTrack(seed), localDriver: () => ({ left: false, right: false, cancel: false }), makeBot, systems,
@@ -73,10 +74,11 @@ describe('an elastic race', () => {
         const distances = race.racers.map((r) => r.distance);
         gaps += Math.max(...distances) - Math.min(...distances);
       }
-      return gaps / 2;
+      return gaps / SEEDS.length;
     };
     const [close, ordinary] = [spread(true), spread(false)];
-    expect(close).toBeLessThan(250);
+    // One crash is worth about 150 m.
+    expect(close).toBeLessThan(400);
     expect(close).toBeLessThan(ordinary * 0.6);
   }, 60_000);
 

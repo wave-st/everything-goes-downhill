@@ -56,6 +56,17 @@ describe('race flow', () => {
     expect(flow.standings().map((r) => r.id)).toEqual([3, 2, 4, 1, 0]);
   });
 
+  it('counts no style after a finish, but still hears late news about others', () => {
+    const { race, flow } = makeFlow(['local', 'remote']);
+    race.events.emit({ type: 'style', racer: 0, points: 100 });
+    race.local.finishTime = 50;
+    race.events.emit({ type: 'style', racer: 0, points: 100 });
+    setRemote(race, 1, track.length, 60);
+    race.tick();
+    race.events.emit({ type: 'style', racer: 1, points: 300 });
+    expect(flow.standings().map((r) => r.style)).toEqual([100, 300]);
+  });
+
   it('sums style points, which never change the places', () => {
     const { race, flow } = makeFlow(['local', 'remote', 'remote']);
     setRemote(race, 1, 900);

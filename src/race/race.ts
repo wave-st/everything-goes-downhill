@@ -2,20 +2,19 @@ import type {
   Driver, RaceContext, RaceSetup, RaceSystem, RacerActions, RacerId, Track,
 } from '../contracts';
 import { smoothstep } from '../sim/math';
+import { TUMBLE_TIME } from '../sim/ragdoll';
 import { TICK } from '../sim/skier';
 import { Bus } from './eventBus';
 import { Racer, type RemoteState } from './racer';
 
-/** How long a crashed racer is out. */
-const CRASH_TIME = 3.4;
+/** A crashed racer tumbles until they lie still, and then stays down for this long. */
+const REST_TIME = 2;
+const CRASH_TIME = TUMBLE_TIME + REST_TIME;
 /** Racers side by side at the start. */
 const START_ROW = 6;
 /** With `RaceSetup.elastic`: gaps (m) from which it can be felt, and at which it is strongest. */
 const ELASTIC_FROM = 10;
 const ELASTIC_FULL = 150;
-/** Speed after a tumble (m/s) stays within these: a crash costs about 1.5 seconds, not the whole race. */
-const RECOVERY_MIN = 20;
-const RECOVERY_MAX = 26;
 /** Safe time after coming back. */
 const PROTECTION = 1.5;
 /** Time beyond the edge of the course before being put back. */
@@ -213,7 +212,7 @@ export class Race implements RaceContext {
     racer.crashed = false;
     racer.offTrackFor = racer.stuckFor = 0;
     racer.protectedFor = PROTECTION;
-    if (tumbled) racer.sim.recover(RECOVERY_MIN, RECOVERY_MAX);
+    if (tumbled) racer.sim.recover();
     else racer.sim.respawn();
     this.events.emit({ type: 'respawn', racer: racer.id });
   }

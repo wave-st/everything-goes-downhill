@@ -112,11 +112,10 @@ export class SkierSim {
 
   /**
    * Back on the skis after a tumble: on the track, next to where the body ended,
-   * heading down the course with what is left of its speed, between these limits.
+   * heading down the course as slowly as at the start.
    */
-  recover(minSpeed: number, maxSpeed: number) {
+  recover() {
     const track = this.track;
-    const speed = clamp(this.speed, minSpeed, maxSpeed);
     const from = Math.max(0, this.distance);
     const room = track.halfWidth(from) * 0.85;
     const side = clamp(this.pose.x - track.centerX(from), -room, room);
@@ -125,7 +124,6 @@ export class SkierSim {
         if (this.isClear(d, u)) {
           const yaw = courseYaw(track, d);
           this.standAt(d, u, Math.sin(yaw), -Math.cos(yaw));
-          this.scaleVelocity(speed / T.startSpeed);
           return;
         }
         if (u === 0) break;
