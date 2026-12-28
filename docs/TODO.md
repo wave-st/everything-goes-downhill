@@ -131,6 +131,8 @@ with no new gameplay. Blocks the A, B, C and D1 tasks, so keep it small.
 **Notes:**
 
 ### A4 Track generator
+**Agent:** [track-builder](../.claude/agents/track-builder.md)
+
 **Owns:** `src/sim/trackGenerator.ts`, `src/render/trackDressing.ts`, `tests/trackGenerator.test.ts`
 
 - [ ] `generateTrack(seed)` returns a `Track` of about 90 s
