@@ -16,7 +16,7 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 | A1 Tricks and boost | doing | F1 | local `a1-tricks` |
 | A2 Crashes and ragdolls | doing | F1 | local `a2-crashes` |
 | A3 Racers bumping into each other | todo | F1 | |
-| A4 Track generator | doing | F1 | local `a4-tracks` |
+| A4 Track generator | review | F1 | local `a4-tracks` |
 | A5 Bots | doing | F1 | local `a5-bots` |
 | A6 Items | todo | F1 | |
 | A7 Race flow and results | todo | F1 | |
@@ -186,17 +186,30 @@ phone: frame rate, and how well snow, haze and the piste edge read in sunlight.
 
 **Owns:** `src/sim/trackGenerator.ts`, `src/render/trackDressing.ts`, `tests/trackGenerator.test.ts`, and the one line in `src/sim/track.ts`
 
-- [ ] `generateTrack(seed)` returns a `Track` of about 90 s
-- [ ] Built from sections: bends, rollers, kickers, narrows, tree fields and
-      a shortcut that is riskier but faster
-- [ ] Easier at the start, wilder towards the end, a wide run-out after the finish
-- [ ] Item boxes in rows across the track, about every 12 s
-- [ ] Always beatable: no blocked line, no kicker aimed into trees
+- [x] `generateTrack(seed)` returns a `Track` of about 90 s
+- [x] Built from sections: bends, rollers, kickers, narrows and tree fields
+- [ ] A shortcut that is riskier but faster
+- [x] Easier at the start, wilder towards the end, a wide run-out after the finish
+- [x] Item boxes in rows across the track, about every 12 s
+- [x] Always beatable: no blocked line, no kicker aimed into trees
 - [ ] Banners, fences, start gate and finish arch
-- [ ] Tests: same seed gives the same track; 200 seeds all have a clear path and
+- [x] Tests: same seed gives the same track; 200 seeds all have a clear path and
       a sensible run time; generation under 200 ms here
 
 **Notes:**
+- `?seed=7` picks a track. Seed 1 stays the hand-made first slope, which tests and
+  recordings use. `characterOf(seed)` tells jumpy, bendy, forest, bumpy or wild.
+- Left out to keep the first version small: the shortcut and new signs, so there is no
+  `trackDressing.ts`. Gates, flags and barriers were already there; there are no fences.
+- A shortcut needs finer snow columns beside the piste, as those are 6 to 9 m apart there.
+- Over 200 seeds: 2.8 to 3.4 km, item rows about 400 m apart, clear landings for a full
+  jump at 46 m/s. On 40 seeds a scripted rider takes 71 to 99 s, median 82 s.
+- Scenery needs at most 103,000 triangles and 43 draw calls (first slope: 110,000 and 43),
+  worked out for 200 seeds without racers and effects.
+- Item boxes are positions only; A6 draws them.
+- For A3 or Z1: someone who comes to a stop exactly uphill of a rock slides around it
+  only slowly, up to 9 s. That is in `skier.ts` and rare.
+- Not checked: how fun the tracks are, and loading time, on a real phone.
 
 ### A5 Bots
 **Owns:** `src/sim/bots.ts`, `tests/bots.test.ts`
