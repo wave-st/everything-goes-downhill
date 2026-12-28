@@ -53,9 +53,11 @@ class Gear {
   }
 
   /** Flies off from where it was last drawn. */
-  release(vel: Readonly<Vec3>) {
+  release(vel: Readonly<Vec3>, scene: THREE.Scene) {
     const { side } = this;
     this.bone.matrixWorld.decompose(this.at, this.turned, a);
+    // From where it was drawn to where that is on the track.
+    this.at.sub(a.setFromMatrixPosition(scene.matrixWorld));
     this.figure.add(this.bone);
     this.lying = false;
     this.vel.set(vel.x, 0, vel.z);
@@ -158,7 +160,7 @@ export class RagdollView implements RaceViewPart {
     show.down = true;
     show.hits = body.hits;
     show.character.root.visible = true;
-    for (const gear of show.gear) gear.release(vel);
+    for (const gear of show.gear) gear.release(vel, this.stage.scene);
     this.snow(body.center, body.vel, 26, 5);
   }
 

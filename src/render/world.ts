@@ -4,11 +4,19 @@ import { addLight, addSky } from './atmosphere';
 import { addProps } from './props';
 import { addSnow } from './snow';
 
-/** Builds everything static. The returned function keeps the scenery in step with the camera. */
+/**
+ * Builds the scenery around the start. The returned function keeps it around the
+ * camera: call it in every frame, before drawing.
+ */
 export function buildWorld(scene: THREE.Scene, track: Track): (camera: THREE.Camera) => void {
   addLight(scene);
-  const updaters = [addSnow(scene, track), addProps(scene, track), addSky(scene)];
+  const strips = [addSnow(scene, track), ...addProps(scene, track)];
+  const moveSky = addSky(scene);
+  for (const strip of strips) strip.update(0);
   return (camera) => {
-    for (const update of updaters) update(camera);
+    moveSky(camera);
+    for (const strip of strips) strip.update(-camera.position.z);
+    // One small piece of work per frame is plenty, even at full speed.
+    for (const strip of strips) if (strip.prepare()) break;
   };
 }

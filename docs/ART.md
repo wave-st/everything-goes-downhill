@@ -15,7 +15,7 @@ Reading the track at 150 km/h always beats decoration.
 - Colours go through `NeutralToneMapping`. The sky, mountains and clouds skip it
   and use screen colours directly.
 - No real-time shadows and no full-screen effects. Tree, rock and kicker shadows
-  are baked into one texture on the snow; racers share one mesh of soft shadows.
+  are baked into a texture on the snow; racers share one mesh of soft shadows.
 
 ## Palette
 
@@ -47,6 +47,12 @@ Saturated colours belong to racers and things that matter in the race.
   reason, stays small and has mipmaps.
 - One racer is one skinned mesh with about 4,400 triangles. Racers share the
   shape; an `Outfit` in `skierModel.ts` only changes the colours.
+- Scenery only exists around the camera: `Strip` in `src/render/streaming.ts` fills a
+  few pieces again and again, a little per frame. New scenery goes into a strip,
+  with positions measured from its piece, not from the start of the track.
+- `RaceView` moves the whole scene back now and then, because graphics chips are
+  not exact far from the origin. Positions in the scene are those of the track, but
+  `matrixWorld` is not, so don't use `camera.lookAt` or `getWorldPosition`.
 - Repeated things are instanced per stretch of track, with a simpler shape for
   far away. Put both shapes in `mesh.userData.shapes` so that they are freed.
 - A texture used only inside `onBeforeCompile` must also be a property of its
