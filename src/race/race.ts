@@ -14,13 +14,16 @@ const RECOVERY_MAX = 26;
 const PROTECTION = 1.5;
 /** Time beyond the edge of the course before being put back. */
 const OFF_TRACK_TIME = 0.6;
+/** Time held up below this speed (m/s), such as wedged between trees, before being put back. */
+const STUCK_TIME = 3;
+const STUCK_SPEED = 4;
 
 export interface RaceOptions {
   track: Track;
   /** Input for the racer with `control: 'local'`. */
   localDriver: Driver;
-  /** Called once for every other racer, so that a driver may remember things. */
-  makeBot: () => Driver;
+  /** Called once for every other racer, with the race's seed and the racer's slot. */
+  makeBot: (seed: number, id: RacerId) => Driver;
   /** Run every tick, in this order. */
   systems?: readonly (new () => RaceSystem)[];
   /** Seconds before go. Until then nobody moves, but drivers and systems do run. */
@@ -58,7 +61,9 @@ export class Race implements RaceContext {
       if (r.control === 'remote') racer.setRemote(racer);
       return racer;
     });
-    this.drivers = setup.racers.map((r) => (r.control === 'local' ? options.localDriver : options.makeBot()));
+    this.drivers = setup.racers.map((r, id) => (
+      r.control === 'local' ? options.localDriver : options.makeBot(setup.seed, id)
+    ));
     this.systems = (options.systems ?? []).map((System) => new System());
     // Nobody else is listening yet, so systems should not emit anything in `start`.
     for (const system of this.systems) system.start(this);
@@ -151,8 +156,9 @@ export class Race implements RaceContext {
     }
     racer.step(input, TICK);
     this.checkFinish(racer);
+    racer.stuckFor = racer.finishTime === null && racer.sim.speed < STUCK_SPEED ? racer.stuckFor + TICK : 0;
     // Riding alone, leaving the track ends the run: main.ts restarts it.
-    if (racer.offTrackFor > OFF_TRACK_TIME && this.racers.length > 1) this.respawn(racer);
+    if ((racer.offTrackFor > OFF_TRACK_TIME || racer.stuckFor > STUCK_TIME) && this.racers.length > 1) this.respawn(racer);
   }
 
   private checkFinish(racer: Racer) {
@@ -167,7 +173,7 @@ export class Race implements RaceContext {
   private respawn(racer: Racer) {
     const tumbled = racer.crashed && racer.tumbled;
     racer.crashed = false;
-    racer.offTrackFor = 0;
+    racer.offTrackFor = racer.stuckFor = 0;
     racer.protectedFor = PROTECTION;
     if (tumbled) racer.sim.recover(RECOVERY_MIN, RECOVERY_MAX);
     else racer.sim.respawn();

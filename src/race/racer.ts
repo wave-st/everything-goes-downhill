@@ -26,6 +26,7 @@ export class Racer implements RacerView {
   item: ItemId | null = null;
   finishTime: number | null = null;
   offTrackFor = 0;
+  stuckFor = 0;
 
   // The latest state from the owner of a remote racer.
   private readonly nextPose: SkierPose;

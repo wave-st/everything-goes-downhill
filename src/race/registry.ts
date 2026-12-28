@@ -1,4 +1,4 @@
-import type { Driver, RaceSystem, RaceViewPart, RawInput } from '../contracts';
+import type { RaceSystem, RaceViewPart } from '../contracts';
 import { BoostEffects } from '../render/boostEffects';
 import { RagdollView } from '../render/ragdollView';
 import type { Stage } from '../render/raceView';
@@ -21,6 +21,5 @@ export const viewParts: ((stage: Stage) => RaceViewPart)[] = [
   (stage) => new BoostEffects(stage),
 ];
 
-const NOTHING: Readonly<RawInput> = { left: false, right: false, cancel: false };
-/** Called once per bot per race. This placeholder just lets the skis run. */
-export const makeBot = (): Driver => () => NOTHING;
+/** Called once per bot per race. */
+export { makeBot } from '../sim/bots';
