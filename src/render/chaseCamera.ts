@@ -22,10 +22,13 @@ export class ChaseCamera {
   private dip = 0;
   private dipSpeed = 0;
   private landings = 0;
+  /** 0 up to a square screen, 1 on a clearly wide one. */
+  private wide = 0;
   private readonly target = new THREE.Vector3();
 
   resize(width: number, height: number) {
     this.camera.aspect = width / height;
+    this.wide = smoothstep(1, 1.6, this.camera.aspect);
   }
 
   reset(sim: SkierSim) {
@@ -39,10 +42,20 @@ export class ChaseCamera {
     this.ySpeed = sim.vel.y;
   }
 
+  /**
+   * Wide screens have little height, so there the skier is drawn larger. High jumps
+   * ease off, to fit both the skier and the shadow.
+   */
+  private get zoom() {
+    return 1 + ((T.camLandscapeZoom - 1) * this.wide) / (1 + this.high * 0.1);
+  }
+
   private wantedY(pose: SkierPose) {
     // Follow most of a jump but not all of it, so the skier visibly rises and the ground stays in view.
     const ground = height(pose.x, pose.z);
-    return ground + (pose.y - ground) * 0.85 - this.slope * T.camDistance + T.camHeight;
+    // Lowered less than it moves closer, so that the skier does not hide the slope ahead.
+    const zoom = this.zoom;
+    return ground + (pose.y - ground) * 0.85 - (this.slope * T.camDistance) / zoom + T.camHeight / Math.sqrt(zoom);
   }
 
   update(pose: SkierPose, sim: SkierSim, dt: number) {
@@ -78,7 +91,7 @@ export class ChaseCamera {
 
     const camera = this.camera;
     const portrait = clamp(1.25 - camera.aspect, 0, 0.8);
-    const distance = T.camDistance * (1 + portrait * 0.12) + this.high * 0.45;
+    const distance = (T.camDistance * (1 + portrait * 0.12)) / this.zoom + this.high * 0.45;
     const x = pose.x - this.dirX * distance;
     const z = pose.z - this.dirZ * distance;
     const floor = height(x, z) + CLEARANCE;
@@ -93,7 +106,7 @@ export class ChaseCamera {
     const look = 9 + this.fast * 5;
     this.target.set(
       pose.x + this.dirX * look,
-      pose.y + this.slope * look + 1.1 - this.high * (0.5 + portrait * 0.4) + this.dip * 0.5,
+      pose.y + this.slope * look + 1.1 - this.high * (0.5 + portrait * 0.4 + this.wide * 0.12) + this.dip * 0.5,
       pose.z + this.dirZ * look,
     );
     camera.up.set(-this.dirZ * pose.steer * 0.045, 1, this.dirX * pose.steer * 0.045);

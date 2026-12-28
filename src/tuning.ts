@@ -57,6 +57,7 @@ export const TUNING = {
   camFovSpeed: 20, // extra field of view at full speed
   camTurn: 4.5, // how fast the camera swings behind the skier
   camDip: 0.16, // landing dip strength
+  camLandscapeZoom: 1.7, // how much larger the skier is drawn on a wide screen; portrait is unaffected
 };
 
 export type TuningKey = keyof typeof TUNING;
@@ -91,4 +92,5 @@ export const TUNING_RANGES: Partial<Record<TuningKey, [number, number]>> = {
   camFovSpeed: [0, 45],
   camTurn: [1, 12],
   camDip: [0, 0.6],
+  camLandscapeZoom: [1, 2.5],
 };
