@@ -8,6 +8,8 @@ import { courseYaw, isOutOfBounds, type Vec3 } from './terrain';
 export const TICK = 1 / 120;
 const SKIER_RADIUS = 0.45;
 const TAU = Math.PI * 2;
+/** Extra downhill pull while boosting. */
+const BOOST_PULL = 0.35;
 /** Loss of climb speed within one tick (m/s) that means an edge, not a smooth crest. */
 const LIP_BREAK = 1;
 
@@ -45,6 +47,7 @@ export class SkierSim {
   runTime = 0;
   finished = false;
   outOfBounds = false;
+  boosting = false;
 
   // Counters that the renderer watches for one-off effects. The same moments are also events.
   jumps = 0;
@@ -98,6 +101,60 @@ export class SkierSim {
     while (d > 0 && hitObstacle(track, track.centerX(d), -Infinity, -d, 2)) d = Math.max(0, d - 5);
     const yaw = courseYaw(track, d);
     this.standAt(d, 0, Math.sin(yaw), -Math.cos(yaw));
+  }
+
+  /** Changes the velocity. On the snow, sideways and forward pushes follow the slope. */
+  push(dx: number, dy: number, dz: number) {
+    const n = this.normal;
+    this.vel.x += dx;
+    this.vel.y += dy;
+    this.vel.z += dz;
+    if (this.grounded) this.vel.y -= (n.x * dx + n.z * dz) / n.y;
+  }
+
+  /** Stands still on the snow. */
+  stop() {
+    const p = this.pose;
+    this.vel.x = this.vel.y = this.vel.z = 0;
+    p.y = this.track.height(p.x, p.z);
+    p.pitch = p.tuck = p.steer = this.slip = 0;
+    this.grounded = true;
+  }
+
+  /** A tick without moving. */
+  rest() {
+    Object.assign(this.prev, this.pose);
+  }
+
+  /** Takes over a position that was worked out elsewhere, such as by a ragdoll. */
+  place(pose: Readonly<SkierPose>, vel: Readonly<Vec3>) {
+    const p = this.pose;
+    Object.assign(p, pose);
+    Object.assign(this.vel, vel);
+    this.grounded = p.y - this.track.height(p.x, p.z) < 0.05;
+    this.track.normalAt(p.x, p.z, this.normal);
+  }
+
+  /** One tick of a skier that another browser simulates. Keeps what the drawing needs up to date. */
+  follow(pose: Readonly<SkierPose>, vel: Readonly<Vec3>, grounded: boolean) {
+    const p = this.pose;
+    const v = this.vel;
+    const n = this.normal;
+    const fall = -(v.x * n.x + v.y * n.y + v.z * n.z);
+    this.rest();
+    Object.assign(p, pose);
+    Object.assign(v, vel);
+    this.track.normalAt(p.x, p.z, n);
+    if (grounded) {
+      this.slip = wrapAngle(Math.atan2(v.x, -v.z) - p.yaw);
+      if (!this.grounded) {
+        this.landings++;
+        this.lastImpact = Math.max(0, fall);
+      }
+    } else {
+      this.airtime = this.grounded ? 0 : this.airtime + TICK;
+    }
+    this.grounded = grounded;
   }
 
   /** Stands on the snow, moving at starting speed in a direction. */
@@ -232,6 +289,7 @@ export class SkierSim {
 
     // Gravity pulls down the slope; the edges mostly resist being pushed sideways.
     along -= T.gravity * fy * dt;
+    if (this.boosting && fy < 0) along -= T.gravity * BOOST_PULL * fy * dt;
     across -= T.gravity * sy * 0.5 * dt;
 
     const before = Math.hypot(along, across);

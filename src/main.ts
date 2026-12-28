@@ -1,58 +1,62 @@
 import * as THREE from 'three';
+import type { GameEvent, RaceSetup } from './contracts';
 import { openDebugPanel } from './debugPanel';
 import { setUpFullscreen } from './fullscreen';
 import { Hud } from './hud';
 import { Input } from './input';
-import { Character } from './render/character';
-import { ChaseCamera } from './render/chaseCamera';
-import { Effects } from './render/effects';
-import { buildWorld } from './render/world';
-import { lerp } from './sim/math';
-import { SkierSim, TICK, type SkierPose } from './sim/skier';
+import { Race } from './race/race';
+import { makeBot, systems, viewParts } from './race/registry';
+import { RaceView } from './render/raceView';
+import { clamp } from './sim/math';
+import { TICK } from './sim/skier';
 import { createTrack } from './sim/track';
 
 const MAX_PIXEL_RATIO = 2;
 const MIN_PIXEL_RATIO = 1;
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
-const debug = new URLSearchParams(location.search).has('debug');
+const params = new URLSearchParams(location.search);
+const debug = params.has('debug');
 if (debug) openDebugPanel();
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-const scene = new THREE.Scene();
-const track = createTrack(1);
-const moveSky = buildWorld(scene, track);
-const chase = new ChaseCamera(track);
-const character = new Character();
-scene.add(character.root);
-const effects = new Effects(scene, track);
-
-const sim = new SkierSim(track);
-const pose: SkierPose = { ...sim.pose };
 const hud = new Hud(restart);
-const input = new Input(canvas, restart);
+const input = new Input(canvas, restart, document.querySelector<HTMLElement>('#item')!);
 setUpFullscreen(document.querySelector<HTMLElement>('#fullscreen')!);
 
+let setup: RaceSetup;
+let view: RaceView | null = null;
+let race: Race | null = null;
+
 let pixelRatio = Math.min(devicePixelRatio, MAX_PIXEL_RATIO);
-let landings = 0;
-let bumps = 0;
-/** Counts down to the automatic restart; null while riding. */
-let restartIn: number | null = null;
-
-function restart() {
-  sim.reset();
-  Object.assign(pose, sim.pose);
-  chase.reset(sim);
-  character.reset(sim);
-  effects.reset(sim);
-  landings = sim.landings;
-  bumps = sim.bumps;
-  restartIn = null;
-  hud.hush();
-}
-
 /** Set when the canvas needs a new size. Resizing clears it, so that waits until just before drawing. */
 let resizeNeeded = true;
+/** Counts down to the automatic restart; null while riding. */
+let restartIn: number | null = null;
+let offTrack = false;
+
+/** Builds the track and everything to draw it with, and starts racing. */
+function startRace(next: RaceSetup) {
+  race?.dispose();
+  race = null;
+  view?.dispose();
+  setup = next;
+  view = new RaceView(createTrack(setup.seed), setup.racers.length, viewParts);
+  resize();
+  restart();
+}
+
+/** Starts the same race again, at once. */
+function restart() {
+  if (!view) return;
+  race?.dispose();
+  race = new Race(setup, { track: view.track, localDriver: () => input.state, makeBot, systems });
+  race.events.on(announce);
+  view.start(race);
+  restartIn = null;
+  offTrack = false;
+  hud.hush();
+}
 
 function resize() {
   resizeNeeded = false;
@@ -61,27 +65,32 @@ function resize() {
   if (width === 0 || height === 0) return;
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(width, height, false);
-  chase.resize(width, height);
+  view?.resize(width, height);
 }
 
-function announce() {
-  if (sim.landings !== landings) {
-    landings = sim.landings;
-    if (sim.lastLanding === 'bad') hud.say('OOF!');
-    else if (sim.lastLanding === 'sketchy') hud.say('Whoa!');
-    else if (sim.airtime > 1) hud.say(`${sim.airtime.toFixed(1)}s air!`);
-  }
-  if (sim.bumps !== bumps) {
-    bumps = sim.bumps;
+function announce(e: GameEvent) {
+  if (!('racer' in e) || e.racer !== setup.localId) return;
+  if (e.type === 'land') {
+    if (e.quality === 'bad') hud.say('OOF!');
+    else if (e.quality === 'sketchy') hud.say('Whoa!');
+    else if (e.airtime > 1) hud.say(`${e.airtime.toFixed(1)}s air!`);
+  } else if (e.type === 'bump') {
     hud.say('BONK!');
-  }
-  if (restartIn === null && sim.finished) {
-    hud.say(`Down in ${sim.runTime.toFixed(1)}s!`, true);
+  } else if (e.type === 'finish' && restartIn === null) {
+    hud.say(`Down in ${e.time.toFixed(1)}s!`, true);
     restartIn = 2.5;
-  } else if (restartIn === null && sim.outOfBounds) {
-    hud.say('Wrong way!', true);
-    restartIn = 0.6;
+  } else if (e.type === 'respawn') {
+    hud.hush();
   }
+}
+
+/** Alone, leaving the track restarts the run. With others, the race puts the racer back. */
+function watchTheEdge(isOff: boolean) {
+  if (isOff && !offTrack && restartIn === null) {
+    hud.say('Wrong way!', true);
+    if (setup.racers.length === 1) restartIn = 0.6;
+  }
+  offTrack = isOff;
 }
 
 /** Lowers the resolution when frames keep taking too long. */
@@ -102,37 +111,45 @@ function frame(now: number) {
   const elapsed = Math.max(0, (now - last) / 1000);
   const dt = Math.min(elapsed, 0.1);
   last = now;
+  if (!race || !view) return;
 
   owed += dt;
   while (owed >= TICK) {
     owed -= TICK;
-    sim.step(input.state);
+    race.tick();
     input.consumed();
-  }
-  const blend = owed / TICK;
-  for (const key in pose) {
-    const k = key as keyof SkierPose;
-    pose[k] = lerp(sim.prev[k], sim.pose[k], blend);
   }
 
   if (resizeNeeded) resize();
-  announce();
+  watchTheEdge(race.local.sim.outOfBounds);
   if (restartIn !== null && (restartIn -= dt) <= 0) restart();
   if (input.used) hud.hideHint();
 
-  character.update(pose, sim, dt);
-  chase.update(pose, sim, dt);
-  effects.update(pose, sim, chase.camera, dt);
-  moveSky(chase.camera);
-  hud.update(sim, elapsed);
-  renderer.render(scene, chase.camera);
+  view.frame(owed / TICK, dt);
+  hud.update(race.local.sim, elapsed);
+  hud.showItem(race.local.item);
+  renderer.render(view.scene, view.camera);
   if (elapsed < 0.25) adaptResolution(elapsed);
+}
+
+/** One local skier. `?racers=6` adds bots, for testing. */
+function defaultSetup(): RaceSetup {
+  const count = clamp(Math.floor(Number(params.get('racers'))) || 1, 1, 6);
+  return {
+    seed: 1,
+    localId: 0,
+    racers: Array.from({ length: count }, (_, i) => ({
+      name: i === 0 ? 'You' : `Bot ${i}`, kind: 'ski', hat: 'none', control: i === 0 ? 'local' : 'bot',
+    })),
+  };
 }
 
 // Follows the canvas itself: entering fullscreen and rotating change the window in several steps.
 new ResizeObserver(() => (resizeNeeded = true)).observe(canvas);
-resize();
-restart();
+startRace(defaultSetup());
 // For tuning and automated checks from the console.
-if (debug) Object.assign(window, { game: { sim, renderer, restart } });
+if (debug) {
+  const game = { renderer, restart, startRace, get race() { return race; }, get sim() { return race?.local.sim; } };
+  Object.assign(window, { game });
+}
 requestAnimationFrame(frame);

@@ -1,0 +1,101 @@
+import * as THREE from 'three';
+import type { RaceContext, RacerView, RaceViewPart, SkierPose, Track } from '../contracts';
+import type { Race } from '../race/race';
+import type { Racer } from '../race/racer';
+import { lerp } from '../sim/math';
+import { Character } from './character';
+import { ChaseCamera } from './chaseCamera';
+import { Effects } from './effects';
+import { disposeTree, shareResources } from './resources';
+import { buildWorld } from './world';
+
+/** What a view part may use to draw. Whatever it adds to the scene, it removes in `dispose`. */
+export interface Stage {
+  readonly scene: THREE.Scene;
+  readonly camera: THREE.PerspectiveCamera;
+  /** One for every racer, by id. */
+  readonly characters: readonly Character[];
+}
+
+/** Draws races with a fixed number of racers on one track. Restarting reuses everything. */
+export class RaceView implements Stage {
+  readonly scene = new THREE.Scene();
+  readonly characters: readonly Character[];
+
+  private readonly moveSky: (camera: THREE.Camera) => void;
+  private readonly chase: ChaseCamera;
+  private readonly effects: Effects;
+  private readonly parts: readonly RaceViewPart[];
+
+  private race!: Race;
+  /** The race as it is drawn: the same, but with poses between two ticks. */
+  private drawn!: RaceContext;
+
+  constructor(readonly track: Track, racerCount: number, parts: readonly ((stage: Stage) => RaceViewPart)[]) {
+    this.moveSky = buildWorld(this.scene, track);
+    this.chase = new ChaseCamera(track);
+    this.characters = Array.from({ length: racerCount }, () => new Character());
+    for (const character of this.characters) {
+      if (character !== this.characters[0]) shareResources(this.characters[0].root, character.root);
+      this.scene.add(character.root);
+    }
+    this.effects = new Effects(this.scene, track);
+    this.parts = parts.map((make) => make(this));
+  }
+
+  get camera() {
+    return this.chase.camera;
+  }
+
+  /** Shows a new race, which must have the track and number of racers this was made for. */
+  start(race: Race) {
+    this.race = race;
+    // Everything is inherited from the real racer and stays live; only the pose is its own.
+    const racers = race.racers.map(
+      (racer): RacerView => Object.create(racer, { pose: { value: { ...racer.pose } } }),
+    );
+    this.drawn = Object.create(race, { racers: { value: racers } });
+    for (const racer of race.racers) this.reset(racer);
+    race.events.on((e) => {
+      if (e.type === 'respawn') this.reset(race.racers[e.racer]);
+    });
+    for (const part of this.parts) part.start(this.drawn);
+  }
+
+  resize(width: number, height: number) {
+    this.chase.resize(width, height);
+  }
+
+  /** `blend` is how far the present lies between the last two ticks, 0..1. */
+  frame(blend: number, dt: number) {
+    const { racers, localId } = this.race;
+    for (const racer of racers) {
+      const { prev, pose } = racer.sim;
+      const drawn: SkierPose = this.drawn.racers[racer.id].pose;
+      for (const key in drawn) {
+        const k = key as keyof SkierPose;
+        drawn[k] = lerp(prev[k], pose[k], blend);
+      }
+      this.characters[racer.id].update(drawn, racer.sim, dt);
+    }
+    const { pose } = this.drawn.racers[localId];
+    const { sim } = racers[localId];
+    this.chase.update(pose, sim, dt);
+    this.effects.update(pose, sim, this.camera, dt);
+    this.moveSky(this.camera);
+    for (const part of this.parts) part.frame(this.drawn, dt);
+  }
+
+  dispose() {
+    for (const part of this.parts) part.dispose();
+    disposeTree(this.scene);
+  }
+
+  /** After a jump in position: nothing may glide or draw a line to the new place. */
+  private reset(racer: Racer) {
+    this.characters[racer.id].reset(racer.sim);
+    if (racer.id !== this.race.localId) return;
+    this.chase.reset(racer.sim);
+    this.effects.reset(racer.sim);
+  }
+}
