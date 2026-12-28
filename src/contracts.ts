@@ -12,7 +12,7 @@ export type { Kicker, Landing, Obstacle, RawInput, SkierPose, Vec3 };
 export type RacerId = number; // 0..11, a slot in the race
 export type RiderKind = 'ski' | 'board';
 export type ItemId = 'rocket' | 'snowball' | 'banana' | 'spring' | 'megaball' | 'goat' | 'shield';
-export type CrashCause = 'landing' | 'obstacle' | 'racer' | 'avalanche' | ItemId;
+export type CrashCause = 'landing' | 'obstacle' | 'racer' | 'avalanche' | 'ravine' | ItemId;
 
 /** Where a racer is and what state they are in, as every system sees it. */
 export interface RacerView {
@@ -67,6 +67,12 @@ export interface AvalancheZone {
   readonly lanes: readonly AvalancheLane[];
 }
 
+/** Where the course is a narrow path with a ravine on both sides. See src/sim/ravine.ts. */
+export interface RavineZone {
+  readonly from: number; // distance down the course
+  readonly to: number;
+}
+
 /** A track is a pure function of its seed and `TrackLength`. */
 export interface Track {
   readonly seed: number;
@@ -75,6 +81,7 @@ export interface Track {
   readonly kickers: readonly Kicker[];
   readonly itemBoxes: readonly { x: number; z: number }[];
   readonly avalanches: readonly AvalancheZone[];
+  readonly ravines: readonly RavineZone[];
   centerX(distance: number): number;
   halfWidth(distance: number): number;
   height(x: number, z: number): number;
@@ -142,6 +149,7 @@ export interface RaceSetup {
   elastic?: boolean; // pushes those behind and holds the leader back
   avalanches?: boolean; // snowballs roll across parts of the track
   items?: readonly ItemId[]; // what boxes give; without any there are no boxes
+  ravines?: boolean; // parts of the track are a narrow path between ravines
   localId: RacerId;
   racers: { name: string; kind: RiderKind; hat: string; control: RacerView['control'] }[];
 }
