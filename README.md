@@ -29,7 +29,8 @@ To play on a phone on the same Wi-Fi, open the "Network" address that `npm run d
 | Jump | let go of a tuck; a longer tuck jumps higher | same |
 | Spin | hold one half in the air | same |
 | Backflip | press both halves in the air | same |
-| Restart | round button | R |
+| Restart | round arrow button | R |
+| Fullscreen | button next to restart; the back gesture also leaves. Hidden where the browser can't do it, such as on iPhones | |
 
 Let go of a trick and the skier tries to finish it upright. Landing far off costs speed. A tuck held through a take-off stays a tuck: a flip needs a fresh press. Pressing just before touchdown prepares for the landing instead of starting a trick.
 
@@ -65,7 +66,7 @@ src/sim/               the game itself; no DOM or rendering, runs in tests
   controls.ts          two fingers -> carve, tuck, jump, flip
   obstacles.ts         trees and rocks
 src/render/            Three.js: world, character, camera, effects
-src/input.ts hud.ts debugPanel.ts main.ts
+src/input.ts hud.ts fullscreen.ts debugPanel.ts main.ts
 src/net/               the connection test, separate from the game bundle
 tests/                 simulation tests
 ```

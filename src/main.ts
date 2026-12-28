@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { openDebugPanel } from './debugPanel';
+import { setUpFullscreen } from './fullscreen';
 import { Hud } from './hud';
 import { Input } from './input';
 import { Character } from './render/character';
@@ -28,6 +29,7 @@ const sim = new SkierSim();
 const pose: SkierPose = { ...sim.pose };
 const hud = new Hud(restart);
 const input = new Input(canvas, restart);
+setUpFullscreen(document.querySelector<HTMLElement>('#fullscreen')!);
 
 let pixelRatio = Math.min(devicePixelRatio, MAX_PIXEL_RATIO);
 let landings = 0;
@@ -47,10 +49,17 @@ function restart() {
   hud.hush();
 }
 
+/** Set when the canvas needs a new size. Resizing clears it, so that waits until just before drawing. */
+let resizeNeeded = true;
+
 function resize() {
+  resizeNeeded = false;
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  if (width === 0 || height === 0) return;
   renderer.setPixelRatio(pixelRatio);
-  renderer.setSize(innerWidth, innerHeight, false);
-  chase.resize(innerWidth, innerHeight);
+  renderer.setSize(width, height, false);
+  chase.resize(width, height);
 }
 
 function announce() {
@@ -80,7 +89,7 @@ function adaptResolution(frame: number) {
   if (slowTime < 2 || pixelRatio <= MIN_PIXEL_RATIO) return;
   slowTime = 0;
   pixelRatio = Math.max(MIN_PIXEL_RATIO, pixelRatio - 0.25);
-  resize();
+  resizeNeeded = true;
 }
 
 let last = performance.now();
@@ -104,6 +113,7 @@ function frame(now: number) {
     pose[k] = lerp(sim.prev[k], sim.pose[k], blend);
   }
 
+  if (resizeNeeded) resize();
   announce();
   if (restartIn !== null && (restartIn -= dt) <= 0) restart();
   if (input.used) hud.hideHint();
@@ -117,7 +127,8 @@ function frame(now: number) {
   if (elapsed < 0.25) adaptResolution(elapsed);
 }
 
-addEventListener('resize', resize);
+// Follows the canvas itself: entering fullscreen and rotating change the window in several steps.
+new ResizeObserver(() => (resizeNeeded = true)).observe(canvas);
 resize();
 restart();
 // For tuning and automated checks from the console.
