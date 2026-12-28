@@ -1,3 +1,4 @@
+import { sendLogs } from '../diagnostics/share';
 import { MAX_NAME } from './playerName';
 
 type Child = Node | string | null | false;
@@ -13,6 +14,17 @@ export function el<K extends keyof HTMLElementTagNameMap>(
 
 export const button = (text: string, onclick: () => void, className = '') =>
   el('button', { type: 'button', className: `button ${className}`, onclick }, text);
+
+/** Hands the diagnostic log to an app of the player's choice. */
+export function logsButton() {
+  const node = button('Send logs', async () => {
+    const outcome = await sendLogs();
+    if (outcome === 'cancelled') return;
+    node.textContent = outcome === 'shared' ? 'Thank you!' : 'Saved in downloads';
+    setTimeout(() => (node.textContent = 'Send logs'), 3000);
+  }, 'plain logs');
+  return node;
+}
 
 /** Sets text only when it changes, so that screen readers don't repeat it. */
 export function setText(node: HTMLElement, text: string) {
@@ -40,9 +52,10 @@ export function showScreen(screen: HTMLElement | null) {
 
 export const isShown = (screen: HTMLElement) => root.firstChild === screen;
 
-/** A small screen with a headline, some text and buttons. */
+/** A small screen with a headline, some text and buttons. Where there are buttons, logs can be sent too. */
 export const messageScreen = (headline: string, text: string, ...buttons: HTMLElement[]) =>
-  el('div', { className: 'screen' }, el('div', { className: 'card' }, el('h2', {}, headline), el('p', {}, text), ...buttons));
+  el('div', { className: 'screen' }, el('div', { className: 'card' }, el('h2', {}, headline), el('p', {}, text), ...buttons,
+    buttons.length > 0 && logsButton()));
 
 /** The field for the player's name. Calls back when a name is complete. */
 export function nameField(value: string, onName: (name: string) => string) {

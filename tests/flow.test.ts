@@ -98,7 +98,40 @@ describe('race flow', () => {
     // Heard of late, but in time.
     setRemote(race, 2, track.length, 50 + FINISH_WAIT - 0.1);
     race.local.finishTime = 50 + FINISH_WAIT + 0.1;
-    expect(flow.result().order.map((r) => [r.id, r.time])).toEqual([[1, 50], [2, 79.9], [0, null]]);
+    expect(flow.result().order.map((r) => [r.id, r.time])).toEqual([[1, 50], [2, 50 + FINISH_WAIT - 0.1], [0, null]]);
+  });
+
+  it('counts down after the first finish, and keeps the order of those who did not make it', () => {
+    let told: number | null = null;
+    const words = new Map<number, number>();
+    const { race, flow } = makeFlow(['local', 'remote', 'remote', 'remote'], {
+      remotes: {
+        before() {}, after() {}, isGone: () => false,
+        ranOut: (distance) => (told = distance), finalDistance: (id) => words.get(id) ?? null,
+      },
+    });
+    race.skip(50);
+    expect(flow.closing).toBeNull();
+    setRemote(race, 1, track.length, 50);
+    setRemote(race, 2, 900);
+    setRemote(race, 3, 800);
+    race.tick();
+    expect(flow.closing).toBeCloseTo(FINISH_WAIT, 1);
+    race.skip(FINISH_WAIT - 1);
+    expect(flow.closing).toBeCloseTo(1, 1);
+    race.skip(1);
+    flow.tick();
+    expect(flow.closing).toBeNull();
+    expect(told).toBeCloseTo(race.local.distance, 1);
+    const ids = () => flow.standings().map((r) => r.id);
+    expect(ids()).toEqual([1, 2, 3, 0]);
+    expect(flow.standings().map((r) => r.state)).toEqual(['finished', 'out', 'out', 'out']);
+    // Riding on changes nothing, but a racer's own word does: pictures of them were late.
+    setRemote(race, 3, 1500);
+    race.tick();
+    expect(ids()).toEqual([1, 2, 3, 0]);
+    words.set(3, 901);
+    expect(ids()).toEqual([1, 3, 2, 0]);
   });
 
   it('follows a shared clock, and neither freezes nor replays time after standing still', () => {

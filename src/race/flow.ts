@@ -5,8 +5,8 @@ import type { Race } from './race';
 
 /** Seconds of 3-2-1 before go. */
 export const COUNTDOWN = 3;
-/** The race ends this long after the first racer finished. Runs take 75 to 130 seconds. */
-export const FINISH_WAIT = 30;
+/** The first racer down starts this countdown. Whoever isn't down when it ends did not finish. */
+export const FINISH_WAIT = 15;
 /** And after this in any case. */
 export const TIME_LIMIT = 300;
 /** A browser that fell further behind than this skips the time instead of simulating it. */
@@ -20,6 +20,10 @@ export interface Remotes {
   after(): void;
   /** True for racers nobody should wait for: they left, or stopped answering. */
   isGone(id: RacerId): boolean;
+  /** Our own racer did not finish, and got this far. */
+  ranOut?(distance: number): void;
+  /** How far a racer who did not finish got, in their own words. */
+  finalDistance?(id: RacerId): number | null;
 }
 
 export interface FlowOptions {
@@ -46,7 +50,8 @@ export class RaceFlow {
   private readonly countdown: number;
   /** The number counted last. */
   private count: number;
-  private ended = false;
+  /** How far everybody was when the race ended. Later riding doesn't change the order. */
+  private ended: number[] | null = null;
 
   constructor(readonly race: Race, private readonly options: FlowOptions = {}) {
     this.countdown = options.countdown ?? 0;
@@ -85,6 +90,11 @@ export class RaceFlow {
     return now === null || now < this.race.time;
   }
 
+  /** Seconds the race lags behind its clock. More than a tick means that this device can't keep up. */
+  get behind() {
+    return this.clock - this.race.time;
+  }
+
   /** How far the present lies between the last two ticks, 0..1. */
   get blend() {
     return clamp((this.clock - this.race.time) / TICK, 0, 1);
@@ -96,6 +106,8 @@ export class RaceFlow {
     remotes?.before();
     race.tick();
     remotes?.after();
+    // Now, not when somebody asks: the distances at the end count.
+    if (race.time > this.deadline) void this.over;
     if (this.countdown > 0 && this.count > 0) {
       const left = Math.max(0, Math.ceil(-race.time - TICK / 2));
       if (left < this.count) race.events.emit({ type: 'countdown', left: (this.count = left) });
@@ -113,10 +125,28 @@ export class RaceFlow {
   get over(): boolean {
     if (this.ended) return true;
     const { race } = this;
-    if (race.time > Math.min(TIME_LIMIT, this.deadline)) return (this.ended = true);
+    if (race.time > this.deadline) return this.end();
     if (race.time <= 0) return false;
     for (const r of race.racers) if (r.finishTime === null && !this.options.remotes?.isGone(r.id)) return false;
-    return (this.ended = true);
+    return this.end();
+  }
+
+  private end(): true {
+    const { racers, local } = this.race;
+    this.ended = racers.map((r) => r.distance);
+    if (this.time(local.id) === null) this.options.remotes?.ranOut?.(local.distance);
+    return true;
+  }
+
+  /** Seconds left to reach the finish, once somebody has. Null before that and after the race. */
+  get closing(): number | null {
+    const { first } = this;
+    return first === Infinity || this.over ? null : Math.max(0, first + FINISH_WAIT - this.race.time);
+  }
+
+  private distance(id: RacerId) {
+    if (!this.ended) return this.race.racers[id].distance;
+    return this.options.remotes?.finalDistance?.(id) ?? this.ended[id];
   }
 
   /** Everybody in order of arrival. Times may still come in while others are racing. */
@@ -148,9 +178,14 @@ export class RaceFlow {
   }
 
   private get deadline() {
+    return Math.min(TIME_LIMIT, this.first + FINISH_WAIT);
+  }
+
+  /** When the first racer finished. */
+  private get first() {
     let first = Infinity;
     for (const r of this.race.racers) if (r.finishTime !== null && r.finishTime < first) first = r.finishTime;
-    return first + FINISH_WAIT;
+    return first;
   }
 
   private isAhead(a: RacerId, b: RacerId): boolean {
@@ -158,7 +193,7 @@ export class RaceFlow {
     const timeB = this.time(b);
     if (timeA !== timeB) return timeB === null || (timeA !== null && timeA < timeB);
     if (timeA === null) {
-      const lead = this.race.racers[a].distance - this.race.racers[b].distance;
+      const lead = this.distance(a) - this.distance(b);
       if (lead !== 0) return lead > 0;
     }
     return a < b;

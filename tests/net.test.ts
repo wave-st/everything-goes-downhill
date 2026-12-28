@@ -6,7 +6,7 @@ import {
 } from '../src/net/messages';
 import { Room, type Closed } from '../src/net/room';
 import { RaceSync } from '../src/net/sync';
-import { COUNTDOWN, RaceFlow } from '../src/race/flow';
+import { COUNTDOWN, FINISH_WAIT, RaceFlow } from '../src/race/flow';
 import { Race } from '../src/race/race';
 import { makeBot, systems } from '../src/race/registry';
 import { makeRandom } from '../src/sim/math';
@@ -400,6 +400,29 @@ describe('a race over a bad connection', () => {
     host.room.start();
     play(net, players, 6);
     for (const p of players) expect(p.flow!.race.racers.length).toBe(4);
+  });
+});
+
+describe('the countdown after the first finish', () => {
+  it('ends the race for everyone at once, with the same order of those who did not make it', () => {
+    const { net, players, host } = makeRoom(BAD, 3, [0, 900, -4000, 20]);
+    host.room.start();
+    play(net, players, 40);
+    // The host is suddenly at the finish.
+    const { race } = host.flow!;
+    race.local.finishTime = race.time;
+    race.events.emit({ type: 'finish', racer: 0, place: 1, time: race.time });
+    play(net, players, 1);
+    for (const p of players) expect(p.flow!.closing).toBeGreaterThan(FINISH_WAIT - 1.5);
+    play(net, players, FINISH_WAIT + 1);
+    const results = players.map((p) => p.flow!.result());
+    expect(results[0].order.map((r) => r.time !== null)).toEqual([true, false, false, false]);
+    for (const p of players) expect(p.flow!.closing).toBeNull();
+    for (const r of results) expect(r).toEqual(results[0]);
+    // By how far each of them really was.
+    play(net, players, 3);
+    for (const p of players) expect(p.flow!.result()).toEqual(results[0]);
+    expect(host.room.race).toBeNull();
   });
 });
 

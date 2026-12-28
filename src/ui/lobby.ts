@@ -1,6 +1,6 @@
 import { MAX_PLAYERS } from '../net/messages';
 import { OUTFITS } from '../render/skierModel';
-import { button, el, nameField, setText, swatch } from './dom';
+import { button, el, logsButton, nameField, setText, swatch } from './dom';
 
 export interface LobbyRow {
   name: string;
@@ -43,7 +43,7 @@ export function joinScreen(create: () => void, join: (code: string) => boolean, 
     button('Create room', create, 'primary'),
     el('p', {}, 'Or join a friend\'s room:'),
     form, error,
-    button('Back', back, 'plain')));
+    el('div', { className: 'row' }, button('Back', back, 'plain'), logsButton())));
 }
 
 /** The room before and between races. */
@@ -80,7 +80,7 @@ export class Lobby {
       el('div', { className: 'card' },
         this.list, this.status, this.startButton,
         nameField(actions.name, actions.rename),
-        button('Leave', actions.leave, 'plain')));
+        el('div', { className: 'row' }, button('Leave', actions.leave, 'plain'), logsButton())));
   }
 
   update(state: LobbyState) {

@@ -1,4 +1,5 @@
 import type { RaceSetup } from '../contracts';
+import { log } from '../diagnostics/log';
 import { COUNTDOWN } from '../race/flow';
 import type { App } from '../ui/app';
 import { button, isShown, messageScreen, showScreen } from '../ui/dom';
@@ -16,6 +17,7 @@ const CODE_LENGTH = 6;
 /** Which room this tab created. Survives a reload, but is not shared with other tabs. */
 const HOST_STORAGE = 'downhill-host';
 const TICK_MS = 200;
+const LOG_ROUTES_MS = 15_000;
 
 const CLOSED: Record<Closed, [string, string]> = {
   full: ['This room is full', 'Six players is the limit. Ask the host for a new room.'],
@@ -60,6 +62,9 @@ function choose(app: App) {
 async function enter(app: App, code: string, hostKey: string | null) {
   const { game } = app;
   const enteredAt = Date.now();
+  let relays = -1;
+  let routesAt = enteredAt;
+  log('net entering', { asHost: hostKey !== null });
   // The address leads back here after a reload. Test settings stay, everything else goes.
   const relay = new URLSearchParams(location.search).get('relay');
   const address = new URL(`${location.pathname}${relay ? `?relay=${encodeURIComponent(relay)}` : ''}#room=${code}`, location.href);
@@ -85,7 +90,10 @@ async function enter(app: App, code: string, hostKey: string | null) {
   showScreen(lobby.node);
   lobby.update({ rows: [], isHost: false, canStart: false, status: 'Connecting...' });
 
-  const mesh = await Mesh.open(code).catch(() => null);
+  const mesh = await Mesh.open(code).catch((error: unknown) => {
+    log('net ERROR', { opening: String(error) });
+    return null;
+  });
   if (left) return mesh?.close();
   if (!mesh) {
     left = true;
@@ -107,9 +115,18 @@ async function enter(app: App, code: string, hostKey: string | null) {
   timer = window.setInterval(() => {
     room?.tick();
     showLobby();
+    logNetwork();
   }, TICK_MS);
   document.addEventListener('visibilitychange', noticeHiding);
   showLobby();
+
+  function logNetwork() {
+    const { open, total } = relayCounts();
+    if (open !== relays) log('net relays', { open: (relays = open), total });
+    if (Date.now() - routesAt < LOG_ROUTES_MS) return;
+    routesAt = Date.now();
+    void mesh!.logRoutes();
+  }
 
   // ---------------------------------------------------------------- lobby
 

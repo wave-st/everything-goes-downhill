@@ -10,6 +10,7 @@ export const MAX_SEED = 0x7fffffff;
 export const MAX_STYLE = 100_000;
 const MAX_SPEED = 120;
 const MAX_RACE_TIME = 3600;
+const MAX_DISTANCE = 1e5;
 const CAUSES: readonly string[] = [
   'landing', 'obstacle', 'racer', 'rocket', 'snowball', 'banana', 'spring', 'megaball', 'goat',
 ] satisfies CrashCause[];
@@ -44,9 +45,11 @@ export type Message =
   | { t: 'crash'; race: number; cause: CrashCause }
   /** The sender's total style points so far. */
   | { t: 'style'; race: number; total: number }
-  | { t: 'finish'; race: number; time: number; style: number };
+  | { t: 'finish'; race: number; time: number; style: number }
+  /** The sender did not finish in time, and got this far. */
+  | { t: 'out'; race: number; distance: number };
 
-export type RaceMessage = Extract<Message, { t: 'crash' | 'style' | 'finish' }>;
+export type RaceMessage = Extract<Message, { t: 'crash' | 'style' | 'finish' | 'out' }>;
 
 type Fields = Record<string, unknown>;
 const isObject = (v: unknown): v is Fields => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -109,6 +112,9 @@ export function readMessage(m: unknown): Message | null {
     case 'finish':
       return isInt(m.race, 0xffffffff) && isNumber(m.time) && m.time > 0 && m.time < MAX_RACE_TIME && isStyle(m.style)
         ? { t: 'finish', race: m.race, time: m.time, style: m.style } : null;
+    case 'out':
+      return isInt(m.race, 0xffffffff) && isNumber(m.distance) && Math.abs(m.distance) < MAX_DISTANCE
+        ? { t: 'out', race: m.race, distance: m.distance } : null;
     default:
       return null;
   }

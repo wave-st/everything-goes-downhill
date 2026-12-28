@@ -26,6 +26,8 @@
 .card > .button { flex: none; }
 .button.primary { background: var(--coral); box-shadow: 0 5px 0 #b93017; font-size: 23px; min-height: 64px; }
 .button.plain { background: none; color: var(--navy); box-shadow: none; min-height: 48px; font-size: 17px; }
+a.button { display: grid; place-items: center; text-align: center; }
+.row > .plain { padding: 8px 4px; font-size: 16px; }
 .button:active { transform: translateY(4px); box-shadow: none; }
 .button:disabled { opacity: .45; }
 .row { display: flex; gap: 12px; }
@@ -83,7 +85,7 @@
 @media (max-height: 700px) { .qr { width: 124px; } }
 
 /* The game's own buttons and numbers. */
-body:not(.managed) :is(#pause, #place, #progress) { display: none; }
+body:not(.managed) :is(#pause, #place, #closing, #progress) { display: none; }
 #pause { margin-right: 124px; }
 #place {
   right: max(16px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 60px); line-height: 1;
@@ -107,6 +109,12 @@ body:not(.managed) :is(#pause, #place, #progress) { display: none; }
   font-size: 11px; line-height: 14px; font-weight: 800; border-radius: 5px; background: #22315c8c; color: var(--cream);
 }
 #progress span.me { z-index: 1; background: var(--sunny); color: var(--navy); font-weight: 900; }
+/* The last seconds, once somebody is down. */
+#closing {
+  left: 58%; top: 33%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 4px 16px; white-space: nowrap;
+  border: 3px solid var(--navy); border-radius: 18px; background: var(--coral); color: #fff; font-size: 18px; font-weight: 900; font-style: italic;
+}
+#closing b { min-width: 1.2em; text-align: center; font-size: 34px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 body.no-restart #restart { display: none; }
 body.no-restart #fullscreen { margin-right: 0; }
 body.no-restart #pause { margin-right: 62px; }
@@ -135,5 +143,6 @@ body.menu :is(.hud, .round) { visibility: hidden; }
   .results .button { min-height: 48px; }
   #ui input { height: 46px; }
   #progress { bottom: max(18px, env(safe-area-inset-bottom)); }
+  #closing { left: 50%; top: 29%; }
   body.managed #hint { padding-left: max(124px, calc(env(safe-area-inset-left) + 112px)); }
 }

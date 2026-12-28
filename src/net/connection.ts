@@ -82,28 +82,34 @@ export class Connection {
     else this.fallback.send(data, { target: this.friend }).catch(() => {});
   }
 
-  /** Describes the network path in use, or null while it is unknown. */
-  async route(): Promise<{ kind: 'direct' | 'local' | 'internet' | 'relayed'; types: string } | null> {
-    const stats = await this.peer?.getStats().catch(() => null);
-    if (!stats) return null;
-    const all: Record<string, string | boolean | undefined>[] = [];
-    stats.forEach((s) => all.push(s));
-    const transport = all.find((s) => s.type === 'transport' && s.selectedCandidatePairId);
-    const pair = transport
-      ? all.find((s) => s.id === transport.selectedCandidatePairId)
-      : all.find((s) => s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded');
-    const typeOf = (id: unknown) => all.find((s) => s.id === id)?.candidateType as string | undefined;
-    const mine = typeOf(pair?.localCandidateId);
-    const theirs = typeOf(pair?.remoteCandidateId);
-    if (!mine || !theirs) return null;
-    const types = [mine, theirs];
-    // 'prflx' addresses are found on the fly, both at home and across the internet.
-    const kind = types.includes('relay') ? 'relayed'
-      : types.includes('srflx') ? 'internet'
-      : types.includes('prflx') ? 'direct'
-      : 'local';
-    return { kind, types: `${mine} / ${theirs}` };
+  route() {
+    return routeOf(this.peer);
   }
+}
+
+/** Describes the network path in use, or null while it is unknown. */
+export async function routeOf(
+  peer: RTCPeerConnection | null,
+): Promise<{ kind: 'direct' | 'local' | 'internet' | 'relayed'; types: string; rtt: number | undefined } | null> {
+  const stats = await peer?.getStats().catch(() => null);
+  if (!stats) return null;
+  const all: Record<string, string | number | boolean | undefined>[] = [];
+  stats.forEach((s) => all.push(s));
+  const transport = all.find((s) => s.type === 'transport' && s.selectedCandidatePairId);
+  const pair = transport
+    ? all.find((s) => s.id === transport.selectedCandidatePairId)
+    : all.find((s) => s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded');
+  const typeOf = (id: unknown) => all.find((s) => s.id === id)?.candidateType as string | undefined;
+  const mine = typeOf(pair?.localCandidateId);
+  const theirs = typeOf(pair?.remoteCandidateId);
+  if (!mine || !theirs) return null;
+  const types = [mine, theirs];
+  // 'prflx' addresses are found on the fly, both at home and across the internet.
+  const kind = types.includes('relay') ? 'relayed'
+    : types.includes('srflx') ? 'internet'
+    : types.includes('prflx') ? 'direct'
+    : 'local';
+  return { kind, types: `${mine} / ${theirs}`, rtt: pair?.currentRoundTripTime as number | undefined };
 }
 
 export function relayCounts() {

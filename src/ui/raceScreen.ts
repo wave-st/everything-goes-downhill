@@ -1,7 +1,7 @@
 import type { RaceFlow } from '../race/flow';
 import { mostStylish } from '../race/flow';
 import { OUTFITS } from '../render/skierModel';
-import { el, isShown, setText, showScreen, swatch } from './dom';
+import { el, isShown, logsButton, setText, showScreen, swatch } from './dom';
 import type { Game } from './game';
 import { ProgressBar } from './progressBar';
 
@@ -29,15 +29,16 @@ export class Results {
     const head = el('tr', {}, ...['', 'Name', 'Time', 'Style'].map((text) => el('th', {}, text)));
     this.node = el('div', { className: 'screen' }, el('div', { className: 'card results' },
       this.title, el('table', {}, el('thead', {}, head), this.body), this.note,
-      el('div', { className: 'row' }, ...buttons)));
+      el('div', { className: 'row' }, ...buttons), logsButton()));
   }
 
   update(flow: RaceFlow, note = '') {
-    setText(this.note, note);
+    const { closing } = flow;
+    setText(this.note, closing === null ? note : `Race ends in ${Math.ceil(closing)}`);
     const rows = flow.standings();
     const { localId } = flow.race;
     const mine = rows.findIndex((r) => r.id === localId);
-    setText(this.title, rows[mine].time === null ? 'Race over' : mine === 0 ? 'You win!' : `You came ${ordinal(mine + 1)}`);
+    setText(this.title, rows[mine].time === null ? `Time's up! ${ordinal(mine + 1)}` : mine === 0 ? 'You win!' : `You came ${ordinal(mine + 1)}`);
     const key = JSON.stringify(rows);
     if (key === this.shown) return;
     this.shown = key;
@@ -45,13 +46,13 @@ export class Results {
     this.body.replaceChildren(...rows.map((r, i) => {
       const classes = [r.id === localId && 'me', i === 0 && r.time !== null && 'winner'].filter(Boolean).join(' ');
       return el('tr', { className: classes },
-        el('td', {}, el('b', { className: 'medal' }, r.time === null ? '–' : String(i + 1))),
+        el('td', {}, el('b', { className: 'medal' }, String(i + 1))),
         el('td', {}, el('span', { className: 'who' },
           swatch(OUTFITS[r.id % OUTFITS.length].jacket),
           el('span', { className: 'player' }, r.name),
           r.id === stylish && el('small', { className: 'badge' }, 'Most style'))),
         el('td', {}, r.time !== null ? formatTime(r.time)
-          : el('span', { className: 'late' }, r.state === 'racing' ? 'racing...' : 'did not finish')),
+          : el('span', { className: 'late' }, r.state === 'racing' ? 'racing...' : 'DNF')),
         el('td', {}, String(r.style)));
     }));
   }
@@ -73,6 +74,7 @@ export interface WatchOptions {
 export function watchRace(game: Game, { results, note, onRefresh, isCovered }: WatchOptions): () => void {
   const box = document.getElementById('place')!;
   const [placeText, countText] = box.children as unknown as HTMLElement[];
+  const closingBox = document.getElementById('closing')!;
   const bar = new ProgressBar(document.getElementById('progress')!);
   let watched: RaceFlow | null = null;
   let place = 0;
@@ -99,6 +101,9 @@ export function watchRace(game: Game, { results, note, onRefresh, isCovered }: W
       bar.start(flow.race);
     }
     showPlace(flow);
+    const { closing } = flow;
+    closingBox.hidden = closing === null;
+    if (closing !== null) setText(closingBox.firstElementChild as HTMLElement, String(Math.ceil(closing)));
     bar.update();
     const { local, time } = flow.race;
     const done = flow.over || (local.finishTime !== null && time > local.finishTime + ENJOY);
@@ -113,5 +118,8 @@ export function watchRace(game: Game, { results, note, onRefresh, isCovered }: W
   };
   const timer = setInterval(refresh, REFRESH_MS);
   refresh();
-  return () => clearInterval(timer);
+  return () => {
+    clearInterval(timer);
+    closingBox.hidden = true;
+  };
 }

@@ -5,62 +5,45 @@ Snapshot of 28 December 2026. [TODO.md](TODO.md) has the live task list, and
 
 ## Where things are
 
-| | Commit or branch | State |
-|---|---|---|
-| Live game (`main`) | `a29859b` | One hand-made slope, ridden alone. New look, fullscreen, `?debug` page, connection test page |
-| Working branch | `claude/inspiring-turing-085ojm` | Also has tricks, boost, crashes, bots, generated mountains and the diagnostic log. Not published |
-| Multiplayer prototype | `m1-multiplayer` | Committed, waiting for its hand-over report and review. Not merged |
-| Track lengths | `a4-lengths` | Finished, first checks passed. Not merged |
+- **Live game (`main`):** single player against five bots, multiplayer rooms for up to
+  six, tricks, boost, crashes, a new mountain for every race.
+- **`a4-lengths`:** quick (3 to 4 minutes) and normal (5 to 7 minutes) mountains, with
+  scenery built around the camera. Finished and checked on its own, not merged.
 
-All of these branches are on GitHub. Only pushes to `main` publish the game.
+## How a race ends
 
-## Built, not yet published
+The first racer down starts a 15 s countdown on every screen. Everybody else is DNF
+and keeps their order. Browsers report the distance of their own racer, so that all
+scoreboards agree.
 
-- **Tricks and boost:** style points for spins and flips. A landing banks them as
-  boost: 1.5 s per 100 points, between 0.8 and 6 s.
-- **Crashes:** a missed landing or a hard hit makes the skier a ragdoll for 1.4 s,
-  and unbanked points are lost.
-- **Bots:** three levels and five personalities, using the same controls as players.
-- **Mountains:** a new one from every seed, in five characters. Seed 1 is the
-  hand-made slope. They take about 1.5 minutes.
-- **Diagnostic log:** `src/diagnostics/` records events on the device and can share
-  them as a file. Nothing calls it yet: the "Send logs" button is still to be added.
-- **On `m1-multiplayer`:** menu, lobby where only the host starts, race flow,
-  scoreboard with places and style points, track progress bar, position number.
-  Players don't collide with each other.
-- **On `a4-lengths`:** quick (3 to 4 minutes) and normal (5 to 7 minutes) mountains,
-  with scenery built around the camera so that memory doesn't grow with length.
+## Diagnostic log
+
+"Send logs" is in the menu, the lobby, the pause screen and the results. It shares a
+text file through the phone's share sheet, or downloads it. It has connection steps,
+packet gaps, frame rate, race events and errors, but no names, room codes or
+addresses. Players appear by the first letters of an id that is new on every visit,
+so logs of several phones can be matched. Code: `src/diagnostics/`.
 
 ## Checked
 
-| What | Result |
-|---|---|
-| Working branch with generated mountains (`31604c1`) | 104 tests and the build pass, 187 KB gzipped |
-| Diagnostic log, added after that | its 4 tests and the type check pass |
-| Normal bots, default-length mountains | 40 mountains, all 240 bots finished |
-| `a4-lengths` | 110 tests and the build pass; both lengths fast-forwarded in Chromium without errors or gaps |
-| Quick and normal times (measured by the task's agent) | middle bot 3.6 to 3.9 and 6.3 to 6.7 minutes |
+- 139 tests and the build pass.
+- Three Chromium pages through a local relay: join by link and by code, race,
+  countdown, DNF, the same results everywhere, logs, second race on a new mountain.
+- Single player with touch in portrait and landscape, up to the results.
+- Normal bots on 20 mountains: 21 of 100 were DNF.
 
 ## Not checked
 
-- The working branch with everything combined has not been played in a browser.
-- The multiplayer prototype has not been reviewed or tested outside its own task.
-- Multiplayer between real phones on real networks. There is no relay server for
-  game data, so some mobile and company networks will refuse to connect.
-- Frame rate, loading, battery use and feel of all the unpublished work on a phone.
-  The published version ran at 60 fps on the one phone tested.
+- Multiplayer between real phones on real networks. There is no relay server for game
+  data, so some mobile and company networks will refuse to connect.
+- Frame rate, battery use and feel of this version on a phone, and the share sheet.
+- More than four browsers at once.
 
 ## Next
 
-1. **Multiplayer release:** review and merge `m1-multiplayer`, add the "Send logs"
-   button and the logging calls, run full races with bots and with three browsers,
-   then publish.
-2. **Track lengths release:** merge `a4-lengths`, add the quick or normal choice to
-   single player and the host's lobby, test it in a multiplayer race, then publish.
-   The results screen needs a rule for not waiting on the last bots, which can
-   arrive about two minutes after the first.
-3. **Later:** items, racers bumping into each other, outfits and snowboards, sound,
-   records, automatic quality, offline play, balancing. The ponytail review waits
-   for the owner's go-ahead.
-
-The owner has approved publishing 1 and 2 once their checks pass.
+1. **Track lengths:** merge `a4-lengths`, add the quick or normal choice to single
+   player and the host's lobby, raise `PROTOCOL` and `TIME_LIMIT`, test it in a
+   multiplayer race, then publish. The owner has approved publishing it once checked.
+2. **Later:** items, racers bumping into each other, outfits and snowboards, sound,
+   records, automatic quality, offline play, balancing. The ponytail review waits for
+   the owner's go-ahead.

@@ -1,5 +1,7 @@
 import { COUNTDOWN } from '../race/flow';
+import { log } from '../diagnostics/log';
 import { HostClock } from './clock';
+import { tag } from './mesh';
 import {
   MAX_PLAYERS, MAX_SEED, PROTOCOL, readMessage, type Message, type Player, type RaceMessage, type RacePlan,
 } from './messages';
@@ -250,6 +252,7 @@ export class Room {
     }
     if (host === this.hostId) return;
     const had = this.hostId !== null;
+    log('room host', { host: tag(host), me: host === selfId });
     this.hostId = host;
     this.clock.reset();
     this.hostLostAt = host === null && had ? this.now() : null;
@@ -268,6 +271,7 @@ export class Room {
     };
     for (const m of this.members) if (m.id !== selfId) add(m.id);
     for (const id of this.peers.keys()) add(id);
+    if (members.length !== this.members.length) log('room members', { count: members.length });
     this.members = members;
     this.repeat();
     this.startIfReady();
@@ -281,12 +285,14 @@ export class Room {
   // ---------------------------------------------------------------- starting a race
 
   private plan(plan: RacePlan) {
+    log('race planned', { race: plan.id, seed: plan.seed, players: plan.players.map((p) => tag(p.id)).join(',') });
     this.planned = plan;
     this.goAt = null;
     this.options.events.onRace(plan);
   }
 
   private markReady(id: string) {
+    log('race ready', { player: tag(id) });
     this.readyPeers.add(id);
     this.startIfReady();
   }
@@ -300,6 +306,8 @@ export class Room {
 
   private go() {
     if (!this.race) return;
+    const missing = this.race.players.filter((p) => !this.readyPeers.has(p.id));
+    log('race go', { withoutWaitingFor: missing.map((p) => tag(p.id)).join(',') });
     this.race.at = this.goAt = this.now() + START_DELAY_MS;
     this.repeat();
   }
@@ -311,6 +319,9 @@ export class Room {
     const ours = offset === null ? Infinity : at - offset;
     // Without a clock, or with nonsense, count from the moment the message came.
     this.goAt = ours - now <= START_DELAY_MS + 1000 ? Math.max(ours, now - LONG_AGO_MS) : now + START_DELAY_MS;
+    log('race go heard', {
+      inMs: this.goAt - now, clockOffset: offset, answers: this.clock.count, quickestTripMs: this.clock.best?.trip, usedClock: this.goAt === ours,
+    });
   }
 
   // ---------------------------------------------------------------- messages
@@ -322,6 +333,7 @@ export class Room {
   private receive(from: string, data: unknown) {
     const peer = this.peers.get(from);
     const m = this.closed || !peer ? null : readMessage(data);
+    if (!m && peer && !this.closed) log('net message refused', { from: tag(from) });
     if (!m || !peer) return;
     switch (m.t) {
       case 'hello':
@@ -340,6 +352,7 @@ export class Room {
         return;
       case 'away':
         peer.away = m.away;
+        log('room away', { peer: tag(from), away: m.away });
         this.startIfReady();
         return this.options.events.onChange();
       case 'ping':
@@ -354,6 +367,7 @@ export class Room {
 
   private meet(peer: Peer, m: Extract<Message, { t: 'hello' }>) {
     if (m.v !== PROTOCOL) {
+      log('room other version', { theirs: m.v, ours: PROTOCOL });
       this.strangers = true;
       if (m.host && !this.hostId) return this.end('version');
       return this.options.events.onChange();
@@ -370,6 +384,7 @@ export class Room {
 
   /** The host's word. */
   private obey(m: Extract<Message, { t: 'room' }>) {
+    if (m.members.length !== this.members.length) log('room members', { count: m.members.length });
     this.members = m.members;
     this.race = m.race;
     const plan = m.race;
@@ -382,6 +397,7 @@ export class Room {
 
   private end(reason: Closed) {
     if (this.closed) return;
+    log('room closed', { reason });
     this.shut();
     this.options.events.onClosed(reason);
   }

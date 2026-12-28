@@ -1,9 +1,13 @@
 import type { JsonValue, Room } from 'trystero';
-import { enterRoom, openFastChannel } from './connection';
+import { log } from '../diagnostics/log';
+import { enterRoom, openFastChannel, routeOf } from './connection';
 import type { Transport } from './transport';
 
 /** Longest JSON message accepted. A full room's state is about 1 kB. */
 const MAX_MESSAGE_BYTES = 8192;
+
+/** Ids are random for every visit. Their start is enough to match the logs of two phones. */
+export const tag = (id: string | null) => id?.slice(0, 4) ?? 'none';
 
 /** A room in which every browser is connected to every other one. */
 export class Mesh implements Transport {
@@ -23,6 +27,7 @@ export class Mesh implements Transport {
   }
 
   private constructor(private readonly room: Room, readonly selfId: string) {
+    log('net entered', { me: tag(selfId) });
     this.reliable = room.makeAction<JsonValue>('msg');
     this.reliable.onReceive(({ byteLength }) => byteLength <= MAX_MESSAGE_BYTES);
     this.fallback = room.makeAction<ArrayBuffer>('pos');
@@ -31,10 +36,12 @@ export class Mesh implements Transport {
       if (data instanceof ArrayBuffer) this.fastListener(peerId, data);
     });
     room.onPeerLeave(({ peerId }) => {
+      log('net peer left', { peer: tag(peerId) });
       this.drop(peerId);
       this.peersListener(this.peers());
     });
     room.onError((e) => {
+      log('net ERROR', { code: e.code, message: e.message });
       if (e.code === 'peer-connect-failed') this.blocked = true;
     });
     addEventListener('pagehide', this.close);
@@ -71,12 +78,29 @@ export class Mesh implements Transport {
       const connection = this.room.getPeers()[peerId]?.connection;
       if (!connection) return;
       this.drop(peerId);
-      this.fast.set(peerId, openFastChannel(connection, (data) => {
+      const channel = openFastChannel(connection, (data) => {
         if (data instanceof ArrayBuffer) this.fastListener(peerId, data);
-      }));
+      });
+      this.fast.set(peerId, channel);
+      const peer = tag(peerId);
+      log('net peer joined', { peer, state: connection.connectionState });
+      connection.addEventListener('connectionstatechange', () => log('net peer state', { peer, state: connection.connectionState }));
+      for (const type of ['open', 'close'] as const) channel.addEventListener(type, () => log(`net fast channel ${type}`, { peer }));
       this.blocked = false;
       cb(this.peers());
     }, { replay: true });
+  }
+
+  /** Writes down how everybody is connected. */
+  async logRoutes() {
+    for (const [id, channel] of this.fast) {
+      const connection = this.room.getPeers()[id]?.connection ?? null;
+      const route = await routeOf(connection);
+      log('net route', {
+        peer: tag(id), state: connection?.connectionState, kind: route?.kind, types: route?.types,
+        rttMs: route?.rtt === undefined ? undefined : Math.round(route.rtt * 1000), fast: channel.readyState,
+      });
+    }
   }
 
   readonly close = () => {

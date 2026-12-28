@@ -12,12 +12,15 @@ export class HostClock {
 
   constructor(private readonly now: () => number) {}
 
-  /** Null until the first answer. */
-  get offset(): number | null {
-    // The quickest answer was held up the least, so it is the most exact.
+  /** The quickest answer was held up the least, so it is the most exact. Null until the first one. */
+  get best(): { trip: number; offset: number } | null {
     let best: { trip: number; offset: number } | null = null;
     for (const s of this.samples) if (!best || s.trip < best.trip) best = s;
-    return best && best.offset;
+    return best;
+  }
+
+  get offset(): number | null {
+    return this.best?.offset ?? null;
   }
 
   get count() {

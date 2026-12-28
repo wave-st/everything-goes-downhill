@@ -1,8 +1,9 @@
 import type { RaceSetup } from '../contracts';
+import { log } from '../diagnostics/log';
 import { COUNTDOWN } from '../race/flow';
 import { botName } from '../sim/bots';
 import { FIRST_SLOPE_SEED } from '../sim/track';
-import { button, el, isShown, messageScreen, nameField, showScreen } from './dom';
+import { button, el, isShown, logsButton, messageScreen, nameField, showScreen } from './dom';
 import type { Game } from './game';
 import { cleanName, loadName, saveName } from './playerName';
 import { Results, watchRace } from './raceScreen';
@@ -57,7 +58,7 @@ export function openApp(game: Game) {
         nameField(app.name, (name) => app.rename(name)),
         button('Single player', solo, 'primary'),
         button('Multiplayer', () => multiplayer(null)),
-        el('a', { href: 'net-test.html', className: 'small' }, 'Connection test'))));
+        el('div', { className: 'row' }, el('a', { href: 'net-test.html', className: 'button plain' }, 'Connection test'), logsButton()))));
     setup = newSetup();
     // The mountain behind the menu is the one that a single player gets. After the menu is on screen.
     setTimeout(() => {
@@ -127,7 +128,8 @@ export function openApp(game: Game) {
     try {
       const { openMultiplayer } = await import('../net/multiplayer');
       openMultiplayer(app, code);
-    } catch {
+    } catch (error) {
+      log('ERROR loading multiplayer', { error: String(error) });
       showScreen(messageScreen('Could not load multiplayer', 'Check your internet connection and try again.',
         button('Try again', () => void multiplayer(code), 'primary'), button('Menu', menu)));
     }

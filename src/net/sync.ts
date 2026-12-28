@@ -1,3 +1,4 @@
+import { log } from '../diagnostics/log';
 import type { CrashCause, GameEvent, Landing, RacerId, Track } from '../contracts';
 import type { Remotes } from '../race/flow';
 import type { Race } from '../race/race';
@@ -5,6 +6,7 @@ import type { RemoteState } from '../race/racer';
 import { clamp, lerp, wrapAngle } from '../sim/math';
 import { TICK } from '../sim/skier';
 import { TUNING as T } from '../tuning';
+import { tag } from './mesh';
 import {
   PACKET_BYTES, makeSnapshot, readSnapshot, writeSnapshot, type RaceMessage, type Snapshot,
 } from './messages';
@@ -17,6 +19,8 @@ const BUFFER = 0.12;
 const PREDICT = 0.3;
 /** Nobody waits for a racer who has been silent for this long. */
 const SILENCE_MS = 3000;
+/** Seconds between two entries about every racer's packets. */
+const LOG_EVERY = 10;
 /** Packets kept per racer: more than a second. */
 const KEEP = 20;
 /** How fast a wrong guess is corrected, and the largest one that glides instead of jumping. */
@@ -59,7 +63,8 @@ export class RaceSync implements Remotes {
   private readonly scratch = makeSnapshot();
   private ticks = 0;
   private style = 0;
-  private finish: RaceMessage | null = null;
+  /** The end of our own race: a finish, or not. */
+  private last: RaceMessage | null = null;
 
   constructor(private readonly options: SyncOptions) {
     const { race } = options;
@@ -82,15 +87,24 @@ export class RaceSync implements Remotes {
       this.style += e.points;
       this.options.tell({ t: 'style', race, total: this.style });
     } else if (e.type === 'finish') {
-      this.finish = { t: 'finish', race, time: e.time, style: this.style };
-      this.options.tell(this.finish);
+      this.last = { t: 'finish', race, time: e.time, style: this.style };
+      this.options.tell(this.last);
     }
+  }
+
+  ranOut(distance: number) {
+    this.last = { t: 'out', race: this.options.raceId, distance };
+    this.options.tell(this.last);
+  }
+
+  finalDistance(id: RacerId) {
+    return this.byRacer[id]?.finalDistance ?? null;
   }
 
   /** Someone's connection came back: they may have missed what was said meanwhile. */
   greet(player: string) {
     if (!this.remotes.has(player)) return;
-    if (this.finish) this.options.tell(this.finish, player);
+    if (this.last) this.options.tell(this.last, player);
     else if (this.style > 0) this.options.tell({ t: 'style', race: this.options.raceId, total: this.style }, player);
   }
 
@@ -120,9 +134,10 @@ export class RaceSync implements Remotes {
   receiveFast(from: string, data: ArrayBuffer) {
     const remote = this.remotes.get(from);
     const s = this.scratch;
-    if (!remote || !readSnapshot(data, s) || s.race !== (this.options.raceId & 0xffff)) return;
+    if (!remote || !readSnapshot(data, s) || s.race !== (this.options.raceId & 0xffff)) return void (remote && remote.traffic.refused++);
     const time = this.options.raceTime() ?? this.race.time;
-    if (s.time - time > MAX_AHEAD || !isPlausible(this.race.track, s)) return;
+    if (s.time - time > MAX_AHEAD || !isPlausible(this.race.track, s)) return void remote.traffic.refused++;
+    remote.traffic.gap = Math.max(remote.traffic.gap, this.now() - remote.heardAt);
     remote.heardAt = this.now();
     remote.add(s, time);
   }
@@ -132,6 +147,11 @@ export class RaceSync implements Remotes {
     if (!remote || m.race !== this.options.raceId || remote.finishTime !== null) return;
     if (m.t === 'crash') {
       remote.cause = m.cause;
+      return;
+    }
+    if (m.t === 'out') {
+      // Not finished, so never beyond the line.
+      remote.finalDistance = Math.min(m.distance, this.race.track.length);
       return;
     }
     const total = m.t === 'style' ? m.total : m.style;
@@ -156,6 +176,17 @@ export class RaceSync implements Remotes {
     return !this.options.isHere(player) || this.options.isAway(player) || this.now() - remote.heardAt > SILENCE_MS;
   }
 
+  private logTraffic() {
+    for (const [player, remote] of this.remotes) {
+      const { traffic } = remote;
+      log('race packets', {
+        t: this.race.time, from: tag(player), got: traffic.got, late: traffic.late, refused: traffic.refused, longestGapMs: traffic.gap,
+        silentMs: this.now() - remote.heardAt, behindMs: remote.delay, gone: this.isGone(remote.id),
+      });
+      traffic.got = traffic.late = traffic.refused = traffic.gap = 0;
+    }
+  }
+
   // ---------------------------------------------------------------- every tick
 
   before() {
@@ -165,6 +196,7 @@ export class RaceSync implements Remotes {
   after() {
     for (const remote of this.byRacer) remote?.after();
     if (this.ticks++ % SEND_EVERY === 0) this.send();
+    if (this.ticks % Math.round(LOG_EVERY / TICK) === 0) this.logTraffic();
   }
 }
 
@@ -181,6 +213,9 @@ class Remote {
   cause: CrashCause = 'landing';
   style = 0;
   finishTime: number | null = null;
+  finalDistance: number | null = null;
+  /** Since the last entry in the log. */
+  readonly traffic = { got: 0, late: 0, refused: 0, gap: 0 };
 
   private readonly packets = Array.from({ length: KEEP }, makeSnapshot);
   private received = 0;
@@ -219,10 +254,11 @@ class Remote {
     if (this.received > 0) {
       const newest = this.packet(0);
       // Late packets are dropped: the news is already out.
-      if (s.seq <= newest.seq || s.time <= newest.time) return;
+      if (s.seq <= newest.seq || s.time <= newest.time) return void this.traffic.late++;
     } else {
       this.jumps = this.lastJumps = s.jumps;
     }
+    this.traffic.got++;
     const slot = this.packets[this.received++ % KEEP];
     const { pose, vel } = slot;
     Object.assign(slot, s);
@@ -232,6 +268,11 @@ class Remote {
     const transit = raceTime - s.time;
     this.transit = this.transit === null ? transit
       : this.transit + (transit - this.transit) * (transit < this.transit ? 0.3 : 0.02);
+  }
+
+  /** How far in the past this racer is shown, in ms. */
+  get delay() {
+    return this.transit === null ? null : Math.round((this.transit + BUFFER) * 1000);
   }
 
   /** The packet that is `back` older than the newest one. */

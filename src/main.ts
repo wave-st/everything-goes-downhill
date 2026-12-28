@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { GameEvent, RaceSetup } from './contracts';
 import { openDebugPanel } from './debugPanel';
+import { FrameWatch, log } from './diagnostics/log';
+import { startLogging } from './diagnostics/share';
 import { setUpFullscreen } from './fullscreen';
 import { Hud } from './hud';
 import { Input } from './input';
@@ -20,6 +22,7 @@ const MIN_PIXEL_RATIO = 1;
 const CRASH_WORDS = ['YARD SALE!', 'Nailed it!', 'Snow angel!', 'Meant to do that!'];
 const TREE_WORDS = ['TIMBER!', 'Hug a tree!', 'SPLAT!'];
 
+startLogging();
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const params = new URLSearchParams(location.search);
 const debug = params.has('debug');
@@ -49,9 +52,12 @@ let resizeNeeded = true;
 /** Counts down to the automatic restart; null while riding. */
 let restartIn: number | null = null;
 let offTrack = false;
+/** The end of this race is in the log. */
+let ended = false;
 
 /** Builds the track and everything to draw it with, and starts racing. */
 function startRace(next: RaceSetup, nextRules: RaceRules = {}) {
+  const began = performance.now();
   race?.dispose();
   race = null;
   setup = next;
@@ -64,6 +70,8 @@ function startRace(next: RaceSetup, nextRules: RaceRules = {}) {
     resize();
   }
   restart();
+  const racers = setup.racers.map((r) => r.control).join(',');
+  log('race built', { seed: setup.seed, me: setup.localId, racers, tookMs: Math.round(performance.now() - began) });
 }
 
 /** The restart button and key. */
@@ -81,6 +89,8 @@ function restart() {
   });
   flow = new RaceFlow(race, { ...rules, remotes: rules.remotes?.(race) });
   race.events.on(announce);
+  race.events.on(writeDown);
+  ended = false;
   view.start(race);
   restartIn = null;
   offTrack = paused = false;
@@ -96,6 +106,17 @@ function resize() {
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(width, height, false);
   view?.resize(width, height);
+}
+
+/** Racers appear in the log by their slot, never by name. */
+function writeDown(e: GameEvent) {
+  if (!('racer' in e) || e.type === 'jump' || e.type === 'trick') return;
+  if (e.type === 'land' && e.quality === 'clean') return;
+  // Everybody's crashes and finishes tell whether two phones saw the same race.
+  const important = e.type === 'crash' || e.type === 'finish' || e.type === 'respawn';
+  if (!important && e.racer !== setup.localId) return;
+  const { type, ...details } = e;
+  log(`event ${type}`, { t: race?.time, ...details });
 }
 
 function announce(e: GameEvent) {
@@ -146,9 +167,17 @@ function adaptResolution(frame: number) {
   slowTime = Math.max(0, slowTime + (frame > 1 / 48 ? frame : -frame));
   if (slowTime < 2 || pixelRatio <= MIN_PIXEL_RATIO) return;
   slowTime = 0;
+  log('lower resolution', { from: pixelRatio });
   pixelRatio = Math.max(MIN_PIXEL_RATIO, pixelRatio - 0.25);
   resizeNeeded = true;
 }
+
+const frameWatch = new FrameWatch();
+const frameState = () => ({
+  t: race?.time, d: race?.local.distance, place: flow?.place(setup.localId), kmh: race && Math.round(race.local.sim.speed * 3.6),
+  behindMs: flow && Math.round(flow.behind * 1000), size: `${canvas.width}x${canvas.height}`,
+});
+canvas.addEventListener('webglcontextlost', () => log('ERROR graphics lost'));
 
 let last = performance.now();
 let stillFrames = 0;
@@ -179,6 +208,12 @@ function frame(now: number) {
   hud.showBoost(race.local.boostMeter);
   renderer.render(view.scene, view.camera);
   if (elapsed < 0.25) adaptResolution(elapsed);
+  if (flow.over && !ended) {
+    ended = true;
+    const order = flow.standings().map((r) => `${r.id}:${r.time?.toFixed(2) ?? 'DNF'}`).join(' ');
+    log('race over', { t: race.time, order });
+  }
+  frameWatch.add(elapsed, frameState);
   const drawn = onDrawn;
   onDrawn = null;
   drawn?.();
