@@ -65,13 +65,19 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 - A tuck held through a take-off stays a tuck. A flip needs a fresh press in the air.
 
 ### S2 Playtest on real phones (needs a person)
-- [ ] The slope is fun with no other features
+- [x] The slope is fun with no other features
 - [ ] Frame rate on a mid-range Android phone (write down the model)
 - [ ] Two phones connect on the same Wi-Fi
 - [ ] Two phones connect on Wi-Fi and mobile data
-- [ ] Preferred `?debug` values recorded here
+- [x] Preferred `?debug` values recorded here
 
 **Notes:**
+- The owner played the published build on a phone and judged the slope fun.
+- Chosen values, now the defaults in `src/tuning.ts`: `gravity` 20.32, `drag` 0.00457,
+  `carveRate` 2.683, `grip` 2.625. `fallLinePull` was set to 0 and has been removed:
+  without steering, the skis go straight. The low-speed rescue (`stallSpeed`) stays.
+- Also asked for after playing: a closer camera in landscape (`camLandscapeZoom`) and a
+  fullscreen button. Both still need a look on a real phone.
 
 ### F1 Shared foundation
 Turn the one-skier prototype into a race of 1 to 6 racers that features plug into,
