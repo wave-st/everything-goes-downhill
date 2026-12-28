@@ -280,6 +280,12 @@ describe('a room', () => {
     expect(heard).toMatchObject({ t: 'hello', v: PROTOCOL });
     expect([players[0].room.strangers, players[0].room.members.length]).toEqual([true, 1]);
 
+    // They reload the page and come back with the right version.
+    old.close();
+    players.push(new Player(net, 'updated', null));
+    play(net, players, 1);
+    expect([players[0].room.strangers, players[0].room.members.length]).toEqual([false, 2]);
+
     const alone = new FakeNet(GOOD);
     const guest = new Player(alone, 'guest', null);
     const newer = alone.join('newer');

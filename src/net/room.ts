@@ -45,7 +45,8 @@ interface Peer {
   name: string;
   host: string | null;
   since: number;
-  sameVersion: boolean;
+  /** Null until their hello. */
+  sameVersion: boolean | null;
   away: boolean;
 }
 
@@ -70,8 +71,6 @@ export class Room {
   members: Player[] = [];
   /** The host's race; null while they are in the lobby. */
   race: RacePlan | null = null;
-  /** Someone with a different version of the game knocked. */
-  strangers = false;
   /** Set this during a race, so that losing the host doesn't end it for everybody else. */
   busy = false;
 
@@ -121,6 +120,12 @@ export class Room {
   /** True once the host has let us in. */
   get isIn() {
     return this.members.some((m) => m.id === this.transport.selfId);
+  }
+
+  /** Someone here has a different version of the game. */
+  get strangers() {
+    for (const peer of this.peers.values()) if (peer.sameVersion === false) return true;
+    return false;
   }
 
   get hostMissing() {
@@ -219,7 +224,7 @@ export class Room {
     for (const id of this.peers.keys()) if (!ids.includes(id)) this.peers.delete(id);
     for (const id of ids) {
       if (this.peers.has(id)) continue;
-      this.peers.set(id, { name: '', host: null, since: 0, sameVersion: false, away: false });
+      this.peers.set(id, { name: '', host: null, since: 0, sameVersion: null, away: false });
       this.hello(id);
       if (this.selfAway) this.send({ t: 'away', away: true }, id);
       this.options.events.onArrival(id);
@@ -371,7 +376,7 @@ export class Room {
   private meet(peer: Peer, m: Extract<Message, { t: 'hello' }>) {
     if (m.v !== PROTOCOL) {
       log('room other version', { theirs: m.v, ours: PROTOCOL });
-      this.strangers = true;
+      peer.sameVersion = false;
       if (m.host && !this.hostId) return this.end('version');
       return this.options.events.onChange();
     }
