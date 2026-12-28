@@ -71,18 +71,18 @@ The loop is jump, trick, land, boost, bigger jump. Serve that loop.
 
 ### Starting numbers
 
-From the prototype before S1 was finished; check them against the current code.
+From the first playable slope, with the tuning chosen in playtest S2; check them against the current code.
 
 | Thing | Prototype value |
 |---|---|
 | Average slope | 0.36 m down per metre along |
 | Course length | 2300 m, meant for 60 to 90 s |
-| Rough top speed on that slope | 32 m/s standing, 44 m/s tucked |
+| Rough top speed on that slope | 37 m/s standing, 49 m/s tucked |
 | Half width of the flat track | 13 m, with walls curving up outside it |
 | Kickers | 1.7 to 4.4 m high, 10 to 17 m long |
 | Rollers | 0.75 to 1.6 m high, 33 to 60 m apart |
 
-At 40 m/s, 2 seconds is 80 m and a big jump can carry well past that. Find real
+At 45 m/s, 2 seconds is 90 m and a big jump can carry well past that. Find real
 landing distances by running the simulator, not by guessing: slow, normal and
 fast approaches, with and without a jump at the lip. Keep all of those landing
 zones clear and sloping down.
@@ -98,8 +98,8 @@ zones clear and sloping down.
   - item boxes are on the snow, reachable, and about 12 s apart
   - the run-out after the finish is wide and clear
 - On at least 20 seeds, a simple scripted rider using normal inputs finishes. A
-  decent run takes roughly 75 to 105 s, and even one with no steering never gets
-  permanently stuck.
+  decent run takes roughly 75 to 105 s, and one with no steering never gets
+  permanently stuck: it finishes, or slides off the track and is put back.
 - Generation takes under 200 ms here. That says nothing exact about a phone, so
   report the number you measured.
 

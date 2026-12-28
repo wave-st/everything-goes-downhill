@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { RawInput } from '../src/sim/controls';
-import { wrapAngle } from '../src/sim/math';
+import { makeRandom, wrapAngle } from '../src/sim/math';
 import { SkierSim, TICK } from '../src/sim/skier';
-import { KICKERS, centerX, height } from '../src/sim/terrain';
+import { KICKERS, centerX, courseYaw, height } from '../src/sim/terrain';
 import { TUNING } from '../src/tuning';
 
 const defaults = { ...TUNING };
@@ -31,6 +31,9 @@ const racer: Player = (sim) => {
   return [true, true];
 };
 
+/** Like `racer`, but lets go in the air, so it does no tricks by accident and lands upright. */
+const cleanRacer: Player = (sim, t) => (sim.grounded ? racer(sim, t) : [false, false]);
+
 function run(player: Player, maxTime = 240) {
   const sim = new SkierSim();
   const airs: number[] = [];
@@ -58,23 +61,31 @@ function hold(sim: SkierSim, fingers: Fingers, seconds: number) {
 }
 
 describe('a run', () => {
-  const players = { nobody, tucker, carver, racer };
-  for (const [name, player] of Object.entries(players)) {
-    it(`finishes and stays on or above the snow: ${name}`, () => {
+  // Nothing steers for the player: riders who never steer slide straight off the winding track.
+  const players: Record<string, [Player, 'finishes' | 'leaves the track']> = {
+    nobody: [nobody, 'leaves the track'],
+    tucker: [tucker, 'leaves the track'],
+    carver: [carver, 'finishes'],
+    racer: [racer, 'finishes'],
+    cleanRacer: [cleanRacer, 'finishes'],
+  };
+  for (const [name, [player, ending]] of Object.entries(players)) {
+    it(`${ending} and stays on or above the snow: ${name}`, () => {
       const r = run(player);
       console.log(
-        `${name}: ${r.time.toFixed(1)}s, top ${(r.topSpeed * 3.6).toFixed(0)} km/h, bumps ${r.sim.bumps}, ` +
+        `${name}: ${ending} after ${r.time.toFixed(1)}s, top ${(r.topSpeed * 3.6).toFixed(0)} km/h, bumps ${r.sim.bumps}, ` +
           `airs ${r.airs.map((a) => a.toFixed(1)).join(' ')}, bad ${r.landings.filter((l) => l === 'bad').length}`,
       );
-      expect(r.sim.finished).toBe(true);
       expect(r.lowest).toBeGreaterThan(-1e-6);
-      expect(r.time).toBeGreaterThan(50);
+      expect(r.sim.finished).toBe(ending === 'finishes');
+      expect(r.sim.outOfBounds).toBe(ending === 'leaves the track');
+      if (ending === 'finishes') expect(r.time).toBeGreaterThan(50);
       expect(r.time).toBeLessThan(140);
     });
   }
 
   it('takes 60-90 seconds when ridden well, with several big jumps', () => {
-    const r = run(racer);
+    const r = run(cleanRacer);
     expect(r.time).toBeGreaterThan(55);
     expect(r.time).toBeLessThan(90);
     expect(r.airs.filter((a) => a > 1.2).length).toBeGreaterThanOrEqual(5);
@@ -99,7 +110,12 @@ describe('a run', () => {
     hold(relaxed, [false, false], 4);
     hold(tucked, [true, true], 4);
     expect(tucked.distance).toBeGreaterThan(relaxed.distance + 1);
-    expect(run(tucker).topSpeed).toBeGreaterThan(run(nobody).topSpeed * 1.15);
+    // Keep the skis along the course, so that both ride the same line.
+    const guided = (fingers: Fingers): Player => (sim) => {
+      if (sim.grounded) sim.pose.yaw = courseYaw(sim.distance);
+      return fingers;
+    };
+    expect(run(guided([true, true])).topSpeed).toBeGreaterThan(run(guided([false, false])).topSpeed * 1.15);
   });
 
   it('survives extreme tuning values', () => {
@@ -117,9 +133,31 @@ describe('carving', () => {
     expect(left.pose.x).toBeLessThan(-2);
     expect(right.pose.x).toBeGreaterThan(2);
   });
+
+  it('without steering the skis keep pointing the same way', () => {
+    const sim = new SkierSim();
+    hold(sim, [false, true], 0.3);
+    hold(sim, [false, false], 1); // the steering fades out
+    const yaw = sim.pose.yaw;
+    hold(sim, [false, false], 2);
+    expect(sim.grounded).toBe(true);
+    expect(sim.speed).toBeGreaterThan(TUNING.stallSpeed);
+    expect(Math.abs(sim.pose.yaw - yaw)).toBeLessThan(0.001);
+  });
 });
 
 describe('getting stuck', () => {
+  it('does not happen: every ride reaches the finish or leaves the track', () => {
+    const random = makeRandom(7);
+    const fixed: Fingers[] = [[false, false], [true, true], [true, false], [false, true]];
+    for (let i = 0; i < 120; i++) {
+      // Ride down to a random point, then never change the fingers again.
+      const from = random() * 90;
+      const { sim } = run((s, t) => (t < from ? racer(s, t) : fixed[i % 4]));
+      expect(sim.finished || sim.outOfBounds).toBe(true);
+    }
+  });
+
   for (const [name, fingers] of [['left', [true, false]], ['right', [false, true]]] as [string, Fingers][]) {
     it(`does not happen when holding ${name} forever`, () => {
       const sim = new SkierSim();
@@ -256,7 +294,7 @@ describe('tricks', () => {
   });
 
   it('holding a flip too long lands badly, wobbles and costs speed', () => {
-    const { sim } = trick([true, true], 0.6, 5);
+    const { sim } = trick([true, true], 0.4, 5);
     expect(sim.lastLanding).toBe('bad');
     expect(sim.pose.wobble).toBeGreaterThan(0.5);
   });

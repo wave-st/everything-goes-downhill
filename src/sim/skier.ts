@@ -153,11 +153,10 @@ export class SkierSim {
       const room = 1 - smoothstep(T.maxTurn * 0.6, T.maxTurn, away);
       p.yaw += (p.steer * T.carveRate * room * dt) / (1 + this.speed / 90);
     }
-    // Without steering the skis drift downhill. When nearly stopped they swing
-    // downhill regardless, so that nobody gets stuck against a valley wall.
-    const idle = 1 - Math.min(1, Math.abs(p.steer) * 1.5);
+    // The skis go where they are pointed. Only when nearly stopped do they swing
+    // downhill by themselves, so that nobody gets stuck against a valley wall.
     const stalled = 1 - smoothstep(T.stallSpeed * 0.4, T.stallSpeed, this.speed);
-    const pull = T.fallLinePull * idle + T.carveRate * 2.5 * stalled;
+    const pull = T.carveRate * 2.5 * stalled;
     const fallLine = Math.atan2(n.x, -n.z);
     p.yaw += clamp(wrapAngle(fallLine - p.yaw), -1, 1) * pull * dt;
     p.yaw += Math.sin(p.wobble * 22) * p.wobble * 1.2 * dt;

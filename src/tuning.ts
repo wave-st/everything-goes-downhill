@@ -4,20 +4,19 @@
  */
 export const TUNING = {
   // Speed
-  gravity: 17,
+  gravity: 20.32,
   startSpeed: 11,
-  drag: 0.0052, // air drag when standing: sets the relaxed top speed
+  drag: 0.00457, // air drag when standing: sets the relaxed top speed
   tuckDrag: 0.0027, // air drag when tucked: sets the tucked top speed
   snowFriction: 0.5,
 
   // Carving
-  carveRate: 1.6, // how fast the skis turn
+  carveRate: 2.683, // how fast the skis turn
   carveRamp: 9, // how fast steering builds up and fades out (1/s)
   carveFriction: 2.5, // braking while the skis are sideways to the motion
-  grip: 4.6, // how fast motion swings round to the ski heading; low = drifty
+  grip: 2.625, // how fast motion swings round to the ski heading; low = drifty
   slideKeep: 0.94, // share of the sideways speed that turns back into forward speed
-  fallLinePull: 1.4, // how strongly the skis drift downhill with no steering
-  stallSpeed: 16, // below this the skis are pulled downhill even while steering
+  stallSpeed: 16, // below this the skis are swung downhill, so that nobody gets stuck
   maxTurn: 0.9, // the furthest the skis point away from the course direction
 
   // Jumping
@@ -71,7 +70,6 @@ export const TUNING_RANGES: Partial<Record<TuningKey, [number, number]>> = {
   carveRamp: [2, 25],
   carveFriction: [0, 25],
   grip: [1, 14],
-  fallLinePull: [0, 4],
   stick: [0.2, 3],
   jumpMin: [1, 12],
   jumpMax: [3, 20],
