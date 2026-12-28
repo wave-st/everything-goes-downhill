@@ -1,0 +1,352 @@
+import { TUNING as T } from '../tuning';
+import { Controls, type RawInput } from './controls';
+import { clamp, ease, lerp, smoothstep, wrapAngle } from './math';
+import { hitObstacle } from './obstacles';
+import { COURSE_LENGTH, OUT_OF_BOUNDS, centerX, courseYaw, height, normalAt, type Vec3 } from './terrain';
+
+export const TICK = 1 / 120;
+const SKIER_RADIUS = 0.45;
+const TAU = Math.PI * 2;
+
+export type Landing = 'clean' | 'sketchy' | 'bad';
+
+/** Everything needed to draw the skier. Plain numbers so it copies cheaply. */
+export interface SkierPose {
+  x: number;
+  y: number;
+  z: number;
+  /** Ski heading: 0 = -z (downhill), positive = right. Not wrapped while spinning. */
+  yaw: number;
+  /** Backflip angle. */
+  pitch: number;
+  /** Smoothed steering, -1..1. */
+  steer: number;
+  /** Smoothed tuck, 0..1. */
+  tuck: number;
+  /** 1 right after a bad landing or a bump, fading to 0. */
+  wobble: number;
+}
+
+export class SkierSim {
+  readonly controls = new Controls();
+  readonly pose: SkierPose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, steer: 0, tuck: 0, wobble: 0 };
+  readonly prev: SkierPose = { ...this.pose };
+  readonly vel: Vec3 = { x: 0, y: 0, z: 0 };
+  readonly normal: Vec3 = { x: 0, y: 1, z: 0 };
+
+  grounded = true;
+  /** Time since leaving the ground; keeps the last value after landing. */
+  airtime = 0;
+  /** Angle between the skis and the motion, for spray and lean. */
+  slip = 0;
+  runTime = 0;
+  finished = false;
+  outOfBounds = false;
+
+  // Counters that the renderer watches for one-off effects.
+  jumps = 0;
+  landings = 0;
+  bumps = 0;
+  lastLanding: Landing = 'clean';
+  lastImpact = 0;
+
+  private landingIn = 0;
+  /** Direction of the spin in progress; chosen when steering starts in the air. */
+  private spin = 0;
+  private spinSpeed = 0;
+  private flipSpeed = 0;
+  /** True once this airtime has used its jump. */
+  private jumped = false;
+  private buffer = 0;
+  private bufferCharge = 0;
+  private bumpCooldown = 0;
+
+  constructor() {
+    this.reset();
+  }
+
+  get speed() {
+    return Math.hypot(this.vel.x, this.vel.y, this.vel.z);
+  }
+
+  /** Distance travelled down the course. */
+  get distance() {
+    return -this.pose.z;
+  }
+
+  reset() {
+    const p = this.pose;
+    p.x = centerX(0);
+    p.z = 0;
+    p.y = height(p.x, p.z);
+    p.yaw = courseYaw(0);
+    p.pitch = p.steer = p.tuck = p.wobble = 0;
+    normalAt(p.x, p.z, this.normal);
+    this.vel.x = 0;
+    this.vel.z = -T.startSpeed;
+    this.vel.y = (this.normal.z * T.startSpeed) / this.normal.y;
+    this.controls.reset();
+    this.grounded = true;
+    this.airtime = this.slip = this.runTime = 0;
+    this.spinSpeed = this.flipSpeed = this.buffer = this.bumpCooldown = 0;
+    this.finished = this.outOfBounds = this.jumped = false;
+    Object.assign(this.prev, p);
+  }
+
+  /** Advances one fixed tick. */
+  step(input: RawInput) {
+    const dt = TICK;
+    const p = this.pose;
+    const c = this.controls;
+    Object.assign(this.prev, p);
+
+    this.landingIn = this.grounded ? 0 : this.timeToLanding();
+    c.update(input, this.landingIn, dt);
+    p.steer += (c.steer - p.steer) * ease(c.steer === 0 ? T.carveRamp * 1.6 : T.carveRamp, dt);
+    p.tuck += ((c.tuck && !c.flip ? 1 : 0) - p.tuck) * ease(12, dt);
+    p.wobble = Math.max(0, p.wobble - dt / T.wobbleTime);
+    this.buffer = Math.max(0, this.buffer - dt);
+    this.bumpCooldown = Math.max(0, this.bumpCooldown - dt);
+
+    if (c.jump !== null) {
+      if (this.grounded || (!this.jumped && this.airtime <= T.coyote)) {
+        this.jump(c.jump);
+      } else if (!c.jumpWasFlip) {
+        this.buffer = T.jumpBuffer;
+        this.bufferCharge = c.jump;
+      }
+    }
+
+    if (this.grounded) this.stepGround(dt);
+    else this.stepAir(dt);
+    this.collide();
+
+    if (!this.finished) this.runTime += dt;
+    if (this.distance >= COURSE_LENGTH) this.finished = true;
+    if (Math.abs(p.x - centerX(-p.z)) > OUT_OF_BOUNDS) this.outOfBounds = true;
+  }
+
+  private jump(charge: number) {
+    this.vel.y += lerp(T.jumpMin, T.jumpMax, charge);
+    this.buffer = 0;
+    this.jumps++;
+    if (this.grounded) this.leaveGround();
+    this.jumped = true;
+  }
+
+  private leaveGround() {
+    this.grounded = false;
+    this.jumped = false;
+    this.airtime = 0;
+    this.spin = this.spinSpeed = this.flipSpeed = 0;
+  }
+
+  private stepGround(dt: number) {
+    const p = this.pose;
+    const v = this.vel;
+    const n = normalAt(p.x, p.z, this.normal);
+
+    // --- Heading ---
+    const course = courseYaw(-p.z);
+    if (Math.abs(p.steer) > 0.001) {
+      const away = wrapAngle(p.yaw - course) * Math.sign(p.steer);
+      const room = 1 - smoothstep(T.maxTurn * 0.6, T.maxTurn, away);
+      p.yaw += (p.steer * T.carveRate * room * dt) / (1 + this.speed / 90);
+    }
+    // Without steering the skis drift downhill. When nearly stopped they swing
+    // downhill regardless, so that nobody gets stuck against a valley wall.
+    const idle = 1 - Math.min(1, Math.abs(p.steer) * 1.5);
+    const stalled = 1 - smoothstep(T.stallSpeed * 0.4, T.stallSpeed, this.speed);
+    const pull = T.fallLinePull * idle + T.carveRate * 2.5 * stalled;
+    const fallLine = Math.atan2(n.x, -n.z);
+    p.yaw += clamp(wrapAngle(fallLine - p.yaw), -1, 1) * pull * dt;
+    p.yaw += Math.sin(p.wobble * 22) * p.wobble * 1.2 * dt;
+    p.pitch *= 1 - ease(9, dt);
+
+    // --- Motion along the ski (f) and across it (s), within the snow surface ---
+    let fx = Math.sin(p.yaw);
+    let fz = -Math.cos(p.yaw);
+    const fDotN = fx * n.x + fz * n.z;
+    fx -= n.x * fDotN;
+    let fy = -n.y * fDotN;
+    fz -= n.z * fDotN;
+    const inv = 1 / Math.hypot(fx, fy, fz);
+    fx *= inv;
+    fy *= inv;
+    fz *= inv;
+    const sx = fy * n.z - fz * n.y;
+    const sy = fz * n.x - fx * n.z;
+    const sz = fx * n.y - fy * n.x;
+
+    let along = v.x * fx + v.y * fy + v.z * fz;
+    let across = v.x * sx + v.y * sy + v.z * sz;
+    this.slip = Math.atan2(across, Math.max(along, 0.1));
+
+    // Gravity pulls down the slope; the edges mostly resist being pushed sideways.
+    along -= T.gravity * fy * dt;
+    across -= T.gravity * sy * 0.5 * dt;
+
+    const before = Math.hypot(along, across);
+    across *= Math.exp(-T.grip * dt);
+    const regained = Math.sqrt(Math.max(0, before * before - across * across));
+    if (along > 0) along = lerp(along, regained, T.slideKeep);
+
+    const drag = lerp(T.drag, T.tuckDrag, p.tuck) * before * before;
+    const brake = this.finished ? 9 : 0;
+    const slowdown = drag + T.snowFriction + T.carveFriction * Math.abs(Math.sin(this.slip)) + brake;
+    // Friction never stops the skier completely.
+    along = Math.max(along - slowdown * dt, Math.min(along, 2));
+
+    v.x = fx * along + sx * across;
+    v.y = fy * along + sy * across;
+    v.z = fz * along + sz * across;
+
+    // --- Move, and leave the ground if it falls away faster than gravity can follow ---
+    const nx = p.x + v.x * dt;
+    const nz = p.z + v.z * dt;
+    const ground = height(nx, nz);
+    const flying = p.y + v.y * dt - 0.5 * T.gravity * dt * dt;
+    const e = 0.05;
+    const h = Math.hypot(v.x, v.z) || 1;
+    const ax = (v.x / h) * e;
+    const az = (v.z / h) * e;
+    const nextClimb = ((height(nx + ax, nz + az) - height(nx - ax, nz - az)) / (2 * e)) * h;
+    const crest = (v.y - nextClimb) / dt;
+    p.x = nx;
+    p.z = nz;
+    if (flying - ground > 0.06 || (flying > ground && crest > T.gravity * T.stick)) {
+      p.y = flying;
+      this.leaveGround();
+    } else {
+      p.y = ground;
+    }
+  }
+
+  private stepAir(dt: number) {
+    const p = this.pose;
+    const v = this.vel;
+    const c = this.controls;
+    this.airtime += dt;
+
+    // --- Tricks: spin or flip while held, then finish upright when released ---
+    const motionYaw = Math.atan2(v.x, -v.z);
+    // Small hops, and steering just before touchdown, only aim the skis.
+    if (c.steer === 0) this.spin = 0;
+    else if (this.spin !== c.steer && this.landingIn > T.trickLockout) this.spin = c.steer;
+    const aim = this.spin === 0 ? c.steer * 0.35 : 0;
+    const spinTarget = this.spin !== 0
+      ? this.spin * T.spinRate
+      : this.upright(p.yaw - motionYaw - aim, this.spinSpeed, T.spinRate);
+    const flipTarget = c.flip ? T.flipRate : this.upright(p.pitch, this.flipSpeed, T.flipRate);
+    this.spinSpeed += (spinTarget - this.spinSpeed) * ease(T.airSpinUp, dt);
+    this.flipSpeed += (flipTarget - this.flipSpeed) * ease(T.airSpinUp, dt);
+    p.yaw += this.spinSpeed * dt;
+    p.pitch += this.flipSpeed * dt;
+
+    // --- Flight ---
+    v.y -= T.gravity * T.airGravity * dt;
+    v.x += Math.cos(motionYaw) * p.steer * T.airSteer * dt;
+    v.z += Math.sin(motionYaw) * p.steer * T.airSteer * dt;
+    const drag = 1 - T.airDrag * this.speed * dt;
+    v.x *= drag;
+    v.z *= drag;
+    p.x += v.x * dt;
+    p.y += v.y * dt;
+    p.z += v.z * dt;
+
+    const ground = height(p.x, p.z);
+    if (p.y <= ground) this.land(ground);
+  }
+
+  /** Estimated seconds until touchdown, treating the slope below as a plane. */
+  private timeToLanding() {
+    const p = this.pose;
+    const v = this.vel;
+    const gap = Math.max(0, p.y - height(p.x, p.z));
+    // Measured over a stretch ahead, so that a kicker's edge does not count as the slope.
+    const ahead = 0.4;
+    const fall = (height(p.x + v.x * ahead, p.z + v.z * ahead) - height(p.x, p.z)) / ahead;
+    const rise = v.y - fall;
+    const g = T.gravity * T.airGravity;
+    return (rise + Math.sqrt(rise * rise + 2 * g * gap)) / g;
+  }
+
+  /** Rotation speed that settles an angle at the nearest full turn. */
+  private upright(angle: number, speed: number, maxSpeed: number) {
+    const nearest = Math.round((angle + speed * 0.2) / TAU) * TAU;
+    return clamp((nearest - angle) * T.airAssist, -maxSpeed, maxSpeed);
+  }
+
+  private land(ground: number) {
+    const p = this.pose;
+    const v = this.vel;
+    p.y = ground;
+    this.grounded = true;
+    this.landings++;
+
+    const n = normalAt(p.x, p.z, this.normal);
+    const into = v.x * n.x + v.y * n.y + v.z * n.z;
+    this.lastImpact = Math.max(0, -into);
+    if (into < 0) {
+      v.x -= n.x * into;
+      v.y -= n.y * into;
+      v.z -= n.z * into;
+    }
+
+    const motionYaw = Math.atan2(v.x, -v.z);
+    const twist = wrapAngle(p.yaw - motionYaw);
+    const tilt = wrapAngle(p.pitch);
+    const error = Math.max(Math.abs(twist), Math.abs(tilt));
+    this.lastLanding = error > T.badAngle ? 'bad' : error > T.sketchyAngle ? 'sketchy' : 'clean';
+    if (this.lastLanding !== 'clean') {
+      const bad = this.lastLanding === 'bad';
+      this.scaleVelocity(bad ? T.badKeep : T.sketchyKeep);
+      p.wobble = bad ? 1 : 0.55;
+    }
+    // Drop whole turns, in both poses so that interpolation does not unwind them.
+    this.shift('pitch', tilt - p.pitch);
+    this.shift('yaw', twist + motionYaw - p.yaw);
+    // On snow the skis may only be so sideways to the motion.
+    p.yaw = motionYaw + clamp(twist, -0.7, 0.7);
+
+    if (this.buffer > 0) this.jump(this.bufferCharge);
+  }
+
+  private shift(key: 'pitch' | 'yaw', by: number) {
+    this.pose[key] += by;
+    this.prev[key] += by;
+  }
+
+  private scaleVelocity(k: number) {
+    this.vel.x *= k;
+    this.vel.y *= k;
+    this.vel.z *= k;
+  }
+
+  private collide() {
+    const p = this.pose;
+    const o = hitObstacle(p.x, p.y, p.z, SKIER_RADIUS);
+    if (!o) return;
+    // Slide around the obstacle, on the side the skier is already on.
+    let ox = p.x - o.x;
+    let oz = p.z - o.z;
+    const len = Math.hypot(ox, oz) || 1;
+    ox /= len;
+    oz /= len;
+    const r = o.radius + SKIER_RADIUS;
+    p.x = o.x + ox * r;
+    p.z = o.z + oz * r;
+    const ground = height(p.x, p.z);
+    if (this.grounded || p.y < ground) p.y = ground;
+    const into = this.vel.x * ox + this.vel.z * oz;
+    if (into < 0) {
+      this.vel.x -= ox * into * 1.2;
+      this.vel.z -= oz * into * 1.2;
+    }
+    if (this.bumpCooldown > 0) return;
+    this.bumpCooldown = 0.5;
+    this.scaleVelocity(T.bumpKeep);
+    p.wobble = 1;
+    this.bumps++;
+  }
+}

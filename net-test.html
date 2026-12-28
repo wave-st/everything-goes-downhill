@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#12284d" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Connection test - Everything Goes Downhill</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📡</text></svg>" />
+    <link rel="stylesheet" href="/src/net/net-test.css" />
+  </head>
+  <body>
+    <main>
+      <a class="back" href="./index.html">Back to the game</a>
+      <h1>Connection test</h1>
+      <p>Checks whether two phones can talk to each other directly, without a game server.</p>
+
+      <section id="lobby" hidden>
+        <button id="create" class="big">Start a test</button>
+        <form id="join">
+          <input id="code" placeholder="or type a code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="6" aria-label="Room code" />
+          <button>Join</button>
+        </form>
+      </section>
+
+      <section id="status" data-state="idle" aria-live="polite" hidden>
+        <strong id="headline"></strong>
+        <span id="detail"></span>
+      </section>
+
+      <section id="invite" hidden>
+        <p>Open this on the other phone. Code: <b id="room"></b></p>
+        <div id="qr"></div>
+        <div class="row">
+          <button id="share">Share link</button>
+          <button id="copy">Copy link</button>
+        </div>
+        <input id="link" readonly aria-label="Link to this room" />
+      </section>
+
+      <section id="live" hidden>
+        <canvas id="pad" aria-label="Drag your dot here"></canvas>
+        <p>Drag your dot. The other one is your friend, live.</p>
+        <dl>
+          <div><dt>Round trip</dt><dd id="ping">-</dd></div>
+          <div><dt>Jitter</dt><dd id="jitter">-</dd></div>
+          <div><dt>Lost</dt><dd id="loss">-</dd></div>
+          <div><dt>Longest gap</dt><dd id="gap">-</dd></div>
+          <div class="wide"><dt>Route</dt><dd id="route">-</dd></div>
+        </dl>
+      </section>
+      <p id="relays"></p>
+    </main>
+    <script type="module" src="/src/net/net-test.ts"></script>
+  </body>
+</html>
