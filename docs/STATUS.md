@@ -7,7 +7,7 @@ Snapshot of 28 December 2026. [TODO.md](TODO.md) has the live task list, and
 
 - **Live game (`main`):** single player against five bots, multiplayer rooms for up to
   twelve, tricks, boost, crashes, a new mountain for every race.
-- **Three kinds of race:** quick (2 minutes, about 3.7 km), normal (4 minutes, 7 km) and
+- **Three kinds of race:** quick (2 minutes, about 3.6 km), normal (4 minutes, 7 km) and
   hard (3 minutes, 5 km, twice the obstacles, more snowballs, harder bots). Chosen in the
   menu or by the host; what each has is in `MODE_MIX` in `src/sim/trackMix.ts`. The
   90-second tracks remain for tests and links with `?seed=`.
@@ -47,7 +47,14 @@ middle of the piste and grows from 0.8 to 3.5 m. Everybody it comes up to is war
 A main switch and one for each item are in the menu and in the host's lobby (all on at first).
 With items on, tracks have all of their quiet stretches, because that is where the boxes are:
 a row about every 12 s. Rules and numbers are in `src/sim/items.ts`. With six bots, items cause
-about 0.3 to 0.4 more crashes for each racer, and hardly change finish times and DNFs.
+about 0.3 to 0.5 more crashes for each racer, and hardly change finish times and DNFs.
+
+## Turns
+
+A turn follows nearly every section, and no straight is longer than about 300 m (a double
+jump). `sharp` turns and long `sweep`s run up to 40 degrees across the mountain; there the
+course keeps its real width and steepness. Run-ups, bumps and narrow parts bend too.
+About 43% of a track is still straight, mostly landings. See `src/sim/trackGenerator.ts`.
 
 ## How a race ends
 
@@ -66,7 +73,7 @@ so logs of several phones can be matched. Code: `src/diagnostics/`.
 
 ## Checked
 
-- 178 tests and the build pass.
+- 179 tests and the build pass.
 - Items in Chromium with phone emulation, in portrait and landscape, and between two pages
   through a local relay: switches, a shield seen by the other page, a banana hit.
 - Three Chromium pages through a local relay: join by link and by code, race,
