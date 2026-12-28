@@ -1,4 +1,4 @@
-import type { Driver, RaceSystem, RaceViewPart, RawInput } from '../contracts';
+import type { RaceSystem, RaceViewPart } from '../contracts';
 import type { Stage } from '../render/raceView';
 
 /**
@@ -11,6 +11,5 @@ export const systems: (new () => RaceSystem)[] = [];
 
 export const viewParts: ((stage: Stage) => RaceViewPart)[] = [];
 
-const NOTHING: Readonly<RawInput> = { left: false, right: false, cancel: false };
-/** Called once per bot per race. This placeholder just lets the skis run. */
-export const makeBot = (): Driver => () => NOTHING;
+/** Called once per bot per race. */
+export { makeBot } from '../sim/bots';

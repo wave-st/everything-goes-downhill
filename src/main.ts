@@ -7,6 +7,7 @@ import { Input } from './input';
 import { Race } from './race/race';
 import { makeBot, systems, viewParts } from './race/registry';
 import { RaceView } from './render/raceView';
+import { botName, type BotLevel } from './sim/bots';
 import { clamp } from './sim/math';
 import { TICK } from './sim/skier';
 import { createTrack } from './sim/track';
@@ -24,6 +25,9 @@ renderer.toneMapping = THREE.NeutralToneMapping; // see docs/ART.md
 const hud = new Hud(restart);
 const input = new Input(canvas, restart, document.querySelector<HTMLElement>('#item')!);
 setUpFullscreen(document.querySelector<HTMLElement>('#fullscreen')!);
+
+/** `?level=easy`, `normal` or `hard`. */
+const botLevel = (['easy', 'normal', 'hard'] as BotLevel[]).find((l) => l === params.get('level')) ?? 'normal';
 
 let setup: RaceSetup;
 let view: RaceView | null = null;
@@ -51,7 +55,9 @@ function startRace(next: RaceSetup) {
 function restart() {
   if (!view) return;
   race?.dispose();
-  race = new Race(setup, { track: view.track, localDriver: () => input.state, makeBot, systems });
+  race = new Race(setup, {
+    track: view.track, localDriver: () => input.state, makeBot: (seed, id) => makeBot(seed, id, botLevel), systems,
+  });
   race.events.on(announce);
   view.start(race);
   restartIn = null;
@@ -136,11 +142,12 @@ function frame(now: number) {
 /** One local skier. `?racers=6` adds bots, for testing. */
 function defaultSetup(): RaceSetup {
   const count = clamp(Math.floor(Number(params.get('racers'))) || 1, 1, 6);
+  const seed = 1;
   return {
-    seed: 1,
+    seed,
     localId: 0,
     racers: Array.from({ length: count }, (_, i) => ({
-      name: i === 0 ? 'You' : `Bot ${i}`, kind: 'ski', hat: 'none', control: i === 0 ? 'local' : 'bot',
+      name: i === 0 ? 'You' : botName(seed, i), kind: 'ski', hat: 'none', control: i === 0 ? 'local' : 'bot',
     })),
   };
 }

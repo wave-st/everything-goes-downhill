@@ -72,7 +72,7 @@ describe('a race', () => {
   });
 
   it('puts bots that slide off back on the track, without disturbing the others', () => {
-    const { race, events } = makeRace(setupOf('local', 'bot', 'bot'));
+    const { race, events } = makeRace(setupOf('local', 'bot', 'bot'), { makeBot: () => idle });
     seconds(race, 60);
     const respawns = events.filter((e) => e.type === 'respawn');
     expect(respawns.length).toBeGreaterThan(1);
