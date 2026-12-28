@@ -18,6 +18,7 @@ const debug = new URLSearchParams(location.search).has('debug');
 if (debug) openDebugPanel();
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.toneMapping = THREE.NeutralToneMapping; // see docs/ART.md
 const scene = new THREE.Scene();
 const moveSky = buildWorld(scene);
 const chase = new ChaseCamera();

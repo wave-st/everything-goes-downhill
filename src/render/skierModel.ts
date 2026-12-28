@@ -1,0 +1,533 @@
+import * as THREE from 'three';
+import { merge } from './shapes';
+
+/** Colours of one racer. Everything else about the model is shared. */
+export interface Outfit {
+  jacket: number;
+  /** Shoulders and sleeves' cuffs. */
+  trim: number;
+  pants: number;
+  hat: number;
+  /** Scarf, backpack straps and goggle frame. */
+  accent: number;
+  pack: number;
+  skis: number;
+}
+
+export const DEFAULT_OUTFIT: Readonly<Outfit> = {
+  jacket: 0xf2404f,
+  trim: 0xfff1df,
+  pants: 0x2c3f78,
+  hat: 0x2b7bf0,
+  accent: 0xffc42b,
+  pack: 0x24407c,
+  skis: 0xffc42b,
+};
+
+const FIXED = {
+  skin: 0xffc49a,
+  hair: 0xa84f2a,
+  dark: 0x262c3f,
+  white: 0xfffaf2,
+  metal: 0xc9d4e8,
+  lens: 0xff8a3a,
+  shine: 0xffd9a0,
+  blush: 0xff9c86,
+} as const;
+
+type Paint = keyof Outfit | keyof typeof FIXED;
+const PAINTS = [...Object.keys(DEFAULT_OUTFIT), ...Object.keys(FIXED)] as Paint[];
+
+/** Measures shared by the model and its poses, in metres before the overall scale. */
+export const BODY = {
+  hipHeight: 0.8,
+  hipSide: 0.135,
+  thigh: 0.27,
+  shin: 0.27,
+  /** Where the shin meets the boot, above the snow. */
+  ankle: 0.27,
+  shoulderHeight: 0.47,
+  shoulderSide: 0.285,
+  upperArm: 0.24,
+  foreArm: 0.25,
+  neck: 0.6,
+  scarfStep: 0.17,
+} as const;
+
+/** The bones, in the order of the skin indices. */
+export const BONES = [
+  'torso', 'head', 'pom',
+  'upperArmL', 'upperArmR', 'foreArmL', 'foreArmR', 'poleL', 'poleR',
+  'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR',
+  'scarf0', 'scarf1', 'scarf2', 'scarf3',
+] as const;
+export type BoneName = (typeof BONES)[number];
+export const SCARF: readonly BoneName[] = ['scarf0', 'scarf1', 'scarf2', 'scarf3'];
+
+const PARENTS: Partial<Record<BoneName, BoneName>> = {
+  head: 'torso', pom: 'head', scarf0: 'torso', scarf1: 'scarf0', scarf2: 'scarf1', scarf3: 'scarf2',
+};
+
+/** Rest position of every bone in the space of the whole figure, feet on the origin. */
+function restPosition(name: BoneName): [number, number, number] {
+  const side = name.endsWith('L') ? -1 : 1;
+  const shoulder = BODY.hipHeight + BODY.shoulderHeight;
+  if (name.startsWith('upperArm')) return [side * BODY.shoulderSide, shoulder, 0];
+  if (name.startsWith('foreArm')) return [side * BODY.shoulderSide, shoulder - BODY.upperArm, 0];
+  if (name.startsWith('pole')) return [side * BODY.shoulderSide, shoulder - BODY.upperArm - BODY.foreArm, 0];
+  if (name.startsWith('thigh')) return [side * BODY.hipSide, BODY.hipHeight, 0];
+  if (name.startsWith('shin')) return [side * BODY.hipSide, BODY.hipHeight - BODY.thigh, 0];
+  if (name.startsWith('foot')) return [side * BODY.hipSide, 0, 0];
+  if (name.startsWith('scarf')) {
+    return [-0.07, BODY.hipHeight + BODY.neck - 0.03, 0.2 + Number(name[5]) * BODY.scarfStep];
+  }
+  if (name === 'head') return [0, BODY.hipHeight + BODY.neck, 0];
+  if (name === 'pom') return [0, BODY.hipHeight + BODY.neck + 0.6, 0.035];
+  return [0, BODY.hipHeight, 0];
+}
+
+/** One ellipse of a lofted shape. */
+interface Ring {
+  y: number;
+  r: number;
+  /** Depth, if not round. */
+  rz?: number;
+  z?: number;
+  paint?: Paint;
+  /** Darkens creases and hidden corners. */
+  shade?: number;
+}
+
+type Part = THREE.BufferGeometry;
+
+/** Paint and shading are stored per vertex, so that an outfit only needs new colours. */
+function dress(g: Part, paint: Paint, shade = 1): Part {
+  g.deleteAttribute('uv');
+  const count = g.getAttribute('position').count;
+  if (!g.index) g.setIndex([...Array(count).keys()]);
+  const style = new Float32Array(count * 2);
+  for (let i = 0; i < count; i++) {
+    style[i * 2] = PAINTS.indexOf(paint);
+    style[i * 2 + 1] = shade;
+  }
+  g.setAttribute('style', new THREE.BufferAttribute(style, 2));
+  return g;
+}
+
+/** Skins ellipses from bottom to top into one smooth closed shape. */
+function loft(rings: Ring[], paint: Paint, segments = 12): Part {
+  const positions: number[] = [];
+  const style: number[] = [];
+  const index: number[] = [];
+  let current = paint;
+  let rows = 0;
+  const addRing = (ring: Ring) => {
+    for (let s = 0; s < segments; s++) {
+      const a = (s / segments) * Math.PI * 2;
+      positions.push(Math.sin(a) * ring.r, ring.y, Math.cos(a) * (ring.rz ?? ring.r) + (ring.z ?? 0));
+      style.push(PAINTS.indexOf(current), ring.shade ?? 1);
+    }
+    rows++;
+  };
+  rings.forEach((ring, i) => {
+    if (i > 0 && (ring.paint ?? paint) !== current) {
+      // A sharp change of colour: the same ring again in the new one.
+      current = ring.paint ?? paint;
+      addRing({ ...rings[i - 1], shade: ring.shade });
+    }
+    current = ring.paint ?? paint;
+    addRing(ring);
+    if (i === 0) return;
+    const top = (rows - 1) * segments;
+    const bottom = top - segments;
+    for (let s = 0; s < segments; s++) {
+      const t = (s + 1) % segments;
+      index.push(bottom + s, bottom + t, top + s, bottom + t, top + t, top + s);
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  g.setAttribute('style', new THREE.Float32BufferAttribute(style, 2));
+  return g;
+}
+
+/** A box with rounded edges: a sphere pushed out towards the corners. */
+function pillow(w: number, h: number, d: number, paint: Paint, round = 3.2, detail = 12): Part {
+  const g = new THREE.SphereGeometry(1, detail, Math.max(6, detail - 4));
+  const p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const k = (Math.abs(x) ** round + Math.abs(y) ** round + Math.abs(z) ** round) ** (-1 / round);
+    p.setXYZ(i, (x * k * w) / 2, (y * k * h) / 2, (z * k * d) / 2);
+  }
+  g.computeVertexNormals();
+  return dress(g, paint);
+}
+
+const ball = (r: number, paint: Paint, w = 12, h = 8) => dress(new THREE.SphereGeometry(r, w, h), paint);
+
+/** Binds a whole part to one bone. */
+function attach(g: Part, bone: BoneName): Part {
+  return blend(g, bone, bone, () => 0);
+}
+
+/** Binds a part to two bones, so that it bends smoothly where they meet. */
+function blend(g: Part, a: BoneName, b: BoneName, towardsB: (p: THREE.Vector3) => number): Part {
+  const position = g.getAttribute('position');
+  const indices = new Uint16Array(position.count * 4);
+  const weights = new Float32Array(position.count * 4);
+  const p = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    const w = Math.min(1, Math.max(0, towardsB(p.fromBufferAttribute(position, i))));
+    indices[i * 4] = BONES.indexOf(a);
+    indices[i * 4 + 1] = BONES.indexOf(b);
+    weights[i * 4] = 1 - w;
+    weights[i * 4 + 1] = w;
+  }
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(indices, 4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4));
+  return g;
+}
+
+function skiPart(): Part {
+  // Cross-sections from tail to tip: position, half width, height of the sole.
+  const sections: [number, number, number, Paint][] = [
+    [0.86, 0.05, 0.05, 'jacket'], [0.8, 0.088, 0.02, 'jacket'], [0.62, 0.092, 0.012, 'jacket'],
+    [0.6, 0.09, 0.012, 'skis'], [0.1, 0.075, 0.012, 'skis'], [-0.4, 0.084, 0.012, 'skis'],
+    [-0.66, 0.095, 0.012, 'white'], [-0.7, 0.097, 0.013, 'jacket'], [-0.92, 0.102, 0.035, 'jacket'],
+    [-1.06, 0.096, 0.085, 'jacket'], [-1.17, 0.072, 0.15, 'jacket'], [-1.23, 0.03, 0.195, 'jacket'],
+  ];
+  const parts: Part[] = [];
+  const thick = 0.042;
+  sections.slice(1).forEach((b, i) => {
+    const a = sections[i];
+    const strip = (x: (w: number) => [number, number], ya: number, yb: number, paint: Paint, shade: number) => {
+      const [l0, r0] = x(a[1]);
+      const [l1, r1] = x(b[1]);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute([
+        l0, a[2] + ya, a[0], r0, a[2] + yb, a[0], l1, b[2] + ya, b[0], r1, b[2] + yb, b[0],
+      ], 3));
+      g.setIndex([0, 1, 2, 1, 3, 2]);
+      g.computeVertexNormals();
+      parts.push(dress(g, paint, shade));
+    };
+    strip((w) => [-w, 0], thick * 0.7, thick, b[3], 1);
+    strip((w) => [0, w], thick, thick * 0.7, b[3], 0.94);
+    strip((w) => [w, w], thick * 0.7, 0, 'dark', 1);
+    strip((w) => [-w, -w], 0, thick * 0.7, 'dark', 1);
+    // The sole is what the player sees in every flip.
+    strip((w) => [w, -w], 0, 0, b[3] === 'jacket' ? 'jacket' : 'white', 1);
+  });
+  return merge(parts);
+}
+
+function bootPart(): Part {
+  return merge([
+    pillow(0.17, 0.09, 0.42, 'dark', 5, 10).translate(0, 0.09, -0.02),
+    loft([
+      { y: 0.09, r: 0.085, rz: 0.19, z: -0.03, shade: 0.8 },
+      { y: 0.15, r: 0.1, rz: 0.2, z: -0.03 },
+      { y: 0.21, r: 0.105, rz: 0.165, z: 0.0 },
+      { y: 0.27, r: 0.112, rz: 0.135, z: 0.015 },
+      { y: 0.36, r: 0.125, rz: 0.14, z: 0.005 },
+      { y: 0.38, r: 0.13, rz: 0.145, z: 0.0, paint: 'accent' },
+      { y: 0.42, r: 0.128, rz: 0.142, z: -0.005, paint: 'accent' },
+      { y: 0.425, r: 0.05, rz: 0.05, paint: 'dark', shade: 0.7 },
+    ], 'white', 12),
+    pillow(0.225, 0.03, 0.09, 'dark', 4, 8).translate(0, 0.31, -0.1),
+    pillow(0.205, 0.03, 0.09, 'dark', 4, 8).translate(0, 0.2, -0.13),
+  ]);
+}
+
+function legParts(side: 'L' | 'R'): Part[] {
+  const s = side === 'L' ? -1 : 1;
+  const x = s * BODY.hipSide;
+  const knee = BODY.hipHeight - BODY.thigh;
+  const leg = loft([
+    { y: 0.27, r: 0.1, rz: 0.115, shade: 0.72 },
+    { y: 0.31, r: 0.142, rz: 0.15, shade: 0.9 },
+    { y: 0.36, r: 0.146, rz: 0.152 },
+    { y: 0.42, r: 0.132, rz: 0.138, shade: 0.93 },
+    { y: knee - 0.03, r: 0.14, rz: 0.15 },
+    { y: knee + 0.04, r: 0.146, rz: 0.155 },
+    { y: 0.66, r: 0.158, rz: 0.17 },
+    { y: 0.75, r: 0.165, rz: 0.19, shade: 0.92 },
+    { y: 0.84, r: 0.15, rz: 0.18, shade: 0.7 },
+  ], 'pants', 12).translate(x, 0, 0);
+  const patch = pillow(0.16, 0.17, 0.06, 'dark', 3, 8).translate(x, knee, -0.135);
+  return [
+    blend(leg, `shin${side}`, `thigh${side}`, (p) => (p.y - knee + 0.06) / 0.12),
+    attach(patch, `thigh${side}`),
+    attach(merge([skiPart(), bootPart()]).translate(x, 0, 0), `foot${side}`),
+  ];
+}
+
+function armParts(side: 'L' | 'R'): Part[] {
+  const s = side === 'L' ? -1 : 1;
+  const x = s * BODY.shoulderSide;
+  const top = BODY.hipHeight + BODY.shoulderHeight;
+  const elbow = top - BODY.upperArm;
+  const hand = elbow - BODY.foreArm;
+  const sleeve = loft([
+    { y: hand + 0.05, r: 0.07, shade: 0.7, paint: 'trim' },
+    { y: hand + 0.06, r: 0.094, paint: 'trim', shade: 0.94 },
+    { y: hand + 0.11, r: 0.096, paint: 'trim' },
+    { y: hand + 0.12, r: 0.1, shade: 0.86 },
+    { y: hand + 0.18, r: 0.118 },
+    { y: elbow - 0.025, r: 0.108, shade: 0.84 },
+    { y: elbow + 0.05, r: 0.128 },
+    { y: elbow + 0.115, r: 0.116, shade: 0.84 },
+    { y: elbow + 0.18, r: 0.137 },
+    { y: top + 0.05, r: 0.118 },
+    { y: top + 0.1, r: 0.05 },
+  ], 'jacket', 12).translate(x, 0, 0);
+  const mitten = merge([
+    pillow(0.15, 0.18, 0.17, 'dark', 2.6, 10).translate(x, hand - 0.01, 0),
+    pillow(0.065, 0.12, 0.075, 'dark', 2.4, 8).translate(x - s * 0.06, hand + 0.015, -0.085),
+  ]);
+  const cylinder = (r0: number, r1: number, h: number, sides: number) => new THREE.CylinderGeometry(r0, r1, h, sides);
+  const pole = merge([
+    dress(cylinder(0.026, 0.024, 0.2, 7), 'dark').translate(x, hand + 0.04, 0),
+    dress(ball(0.034, 'accent', 8, 5), 'accent').translate(x, hand + 0.145, 0),
+    dress(cylinder(0.016, 0.016, 0.3, 5), 'accent').translate(x, hand - 0.2, 0),
+    dress(cylinder(0.016, 0.011, 0.52, 5), 'metal').translate(x, hand - 0.6, 0),
+    dress(cylinder(0.02, 0.066, 0.03, 8), 'accent').translate(x, hand - 0.79, 0),
+  ]);
+  return [
+    blend(sleeve, `foreArm${side}`, `upperArm${side}`, (p) => (p.y - elbow + 0.05) / 0.1),
+    attach(mitten, `foreArm${side}`),
+    attach(pole, `pole${side}`),
+  ];
+}
+
+/** Puffy quilting: rolls of padding with a dark seam between them. */
+function jacketPart(): Part {
+  const rings: Ring[] = [
+    { y: -0.12, r: 0.2, rz: 0.17, shade: 0.55 },
+    { y: -0.13, r: 0.275, rz: 0.235, paint: 'trim', shade: 0.85 },
+    { y: -0.075, r: 0.292, rz: 0.25, paint: 'trim' },
+  ];
+  const rolls: [number, number, number][] = [
+    [-0.07, 0.29, 0.25], [0.065, 0.318, 0.272], [0.2, 0.332, 0.28], [0.335, 0.325, 0.265], [0.46, 0.255, 0.22],
+  ];
+  rolls.slice(1).forEach(([y1, r1, z1], i) => {
+    const [y0, r0, z0] = rolls[i];
+    const paint: Paint = i === 3 ? 'trim' : 'jacket';
+    const at = (t: number, puff: number, shade: number) =>
+      rings.push({
+        y: y0 + (y1 - y0) * t, r: r0 + (r1 - r0) * t + puff, rz: z0 + (z1 - z0) * t + puff, paint, shade,
+      });
+    at(0.04, -0.008, 0.72);
+    at(0.25, 0.016, 0.97);
+    at(0.6, 0.021, 1.04);
+    at(0.9, 0.004, 0.9);
+  });
+  rings.push(
+    { y: 0.49, r: 0.2, rz: 0.18, paint: 'trim', shade: 0.9 },
+    { y: 0.52, r: 0.16, rz: 0.15, paint: 'jacket', shade: 0.8 },
+    { y: 0.61, r: 0.165, rz: 0.155, paint: 'jacket', shade: 0.8 },
+  );
+  return loft(rings, 'jacket', 20);
+}
+
+function torsoParts(): Part[] {
+  const strap = (s: number) => {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(s * 0.2, 0.06, -0.24), new THREE.Vector3(s * 0.19, 0.3, -0.27),
+      new THREE.Vector3(s * 0.17, 0.46, -0.14), new THREE.Vector3(s * 0.16, 0.49, 0.06),
+      new THREE.Vector3(s * 0.15, 0.4, 0.24),
+    ]);
+    return dress(new THREE.TubeGeometry(curve, 8, 0.03, 5), 'accent');
+  };
+  const pack = merge([
+    pillow(0.4, 0.4, 0.22, 'pack', 3.4, 14).translate(0, 0.21, 0.335),
+    pillow(0.42, 0.13, 0.26, 'accent', 3, 12).translate(0, 0.385, 0.33),
+    pillow(0.27, 0.17, 0.1, 'pack', 3.4, 10).translate(0, 0.13, 0.425),
+    pillow(0.28, 0.025, 0.03, 'accent', 3, 8).translate(0, 0.2, 0.47),
+    // A rolled-up blanket on the bottom.
+    dress(new THREE.CapsuleGeometry(0.075, 0.3, 3, 8), 'trim').rotateZ(Math.PI / 2).translate(0, -0.03, 0.33),
+    pillow(0.035, 0.17, 0.17, 'accent', 3, 8).translate(-0.12, -0.03, 0.33),
+    pillow(0.035, 0.17, 0.17, 'accent', 3, 8).translate(0.12, -0.03, 0.33),
+  ]);
+  const wrap = merge([
+    dress(new THREE.TorusGeometry(0.165, 0.062, 7, 16), 'accent').rotateX(Math.PI / 2 - 0.12).scale(1, 1, 0.98)
+      .translate(0, 0.565, 0),
+    pillow(0.15, 0.13, 0.11, 'accent', 2.6, 8).translate(-0.07, 0.56, 0.18),
+  ]);
+  const zip = pillow(0.03, 0.5, 0.03, 'trim', 4, 6).translate(0, 0.2, -0.29);
+  return [jacketPart(), pack, strap(-1), strap(1), wrap, zip].map((p) =>
+    attach(p.translate(0, BODY.hipHeight, 0), 'torso'),
+  );
+}
+
+function headParts(): Part[] {
+  // All of it above the neck joint; the face looks along -z.
+  const c = 0.25;
+  const face = merge([
+    dress(new THREE.SphereGeometry(0.265, 16, 12), 'skin').scale(1.04, 1, 0.98).translate(0, c, 0),
+    ball(0.05, 'blush', 8, 6).scale(1, 0.9, 0.9).translate(0, c - 0.055, -0.265),
+    ball(0.055, 'skin', 8, 6).scale(0.6, 1, 0.8).translate(-0.272, c - 0.05, 0.02),
+    ball(0.055, 'skin', 8, 6).scale(0.6, 1, 0.8).translate(0.272, c - 0.05, 0.02),
+  ]);
+  // Hair peeking out from under the hat.
+  const hair = dress(new THREE.SphereGeometry(0.278, 14, 6, 0, Math.PI, Math.PI * 0.42, Math.PI * 0.27), 'hair')
+    .translate(0, c, 0.008);
+  const lens = new THREE.SphereGeometry(0.29, 14, 6, Math.PI * 1.12, Math.PI * 0.76, Math.PI * 0.39, Math.PI * 0.17);
+  const frame = new THREE.SphereGeometry(0.282, 14, 6, Math.PI * 1.06, Math.PI * 0.88, Math.PI * 0.35, Math.PI * 0.25);
+  const goggles = merge([
+    dress(frame, 'dark').translate(0, c - 0.005, -0.005),
+    dress(lens, 'lens').translate(0, c - 0.003, -0.01),
+    ball(0.05, 'shine', 8, 5).scale(1.6, 0.5, 0.35).rotateY(0.38).translate(-0.11, c + 0.045, -0.272),
+    // The strap runs round the back of the head, just under the hat.
+    dress(new THREE.CylinderGeometry(0.284, 0.284, 0.06, 20, 1, true), 'accent').translate(0, c + 0.005, 0.002),
+  ]);
+  return [face, hair, goggles].map((p) => attach(p.translate(0, BODY.hipHeight + BODY.neck, 0), 'head'));
+}
+
+/** The default hat. Others can replace it: anything that covers the head from here up. */
+function beanieParts(): Part[] {
+  const rings: Ring[] = [
+    { y: 0.29, r: 0.27, rz: 0.262, paint: 'trim', shade: 0.75 },
+    { y: 0.285, r: 0.302, rz: 0.294, paint: 'trim', shade: 0.9 },
+    { y: 0.33, r: 0.317, rz: 0.309, paint: 'trim' },
+    { y: 0.385, r: 0.306, rz: 0.299, paint: 'trim', shade: 0.95 },
+    { y: 0.39, r: 0.285, rz: 0.279, shade: 0.72 },
+    { y: 0.42, r: 0.288, rz: 0.282 },
+    { y: 0.475, r: 0.256, rz: 0.252, z: 0.006 },
+    { y: 0.48, r: 0.254, rz: 0.25, z: 0.006, paint: 'accent' },
+    { y: 0.515, r: 0.222, rz: 0.22, z: 0.012, paint: 'accent' },
+    { y: 0.52, r: 0.218, rz: 0.216, z: 0.012 },
+    { y: 0.57, r: 0.14, rz: 0.14, z: 0.024 },
+    { y: 0.6, r: 0.04, rz: 0.04, z: 0.032 },
+  ];
+  const beanie = loft(rings, 'hat', 20).rotateX(0.1).translate(0, -0.005, 0);
+  // Knitted ribs around the brim.
+  const p = beanie.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    if (p.getY(i) > 0.45 || Math.hypot(p.getX(i), p.getZ(i)) < 0.29) continue;
+    const k = 1 + (i % 2 ? 0.022 : -0.012);
+    p.setX(i, p.getX(i) * k);
+    p.setZ(i, p.getZ(i) * k);
+  }
+  const pom = new THREE.IcosahedronGeometry(0.115, 2);
+  const q = pom.getAttribute('position');
+  for (let i = 0; i < q.count; i++) {
+    const [x, y, z] = [q.getX(i), q.getY(i), q.getZ(i)];
+    const k = 1 + 0.11 * Math.sin(x * 71 + 1) * Math.sin(y * 67) * Math.sin(z * 73 + 2);
+    q.setXYZ(i, x * k, y * k, z * k);
+  }
+  const y = BODY.hipHeight + BODY.neck;
+  return [
+    attach(beanie.translate(0, y, 0), 'head'),
+    attach(dress(pom, 'white').translate(0, y + 0.66, 0.035), 'pom'),
+  ];
+}
+
+function scarfPart(): Part {
+  const [x, y, z0] = restPosition('scarf0');
+  const steps = 9;
+  const rings: Ring[] = [];
+  const long = BODY.scarfStep * SCARF.length;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    rings.push({
+      y: t * long, r: 0.062 + t * 0.03, rz: 0.02,
+      paint: i === steps || i === steps - 2 ? 'trim' : 'accent', shade: 0.94 + 0.06 * (i % 2),
+    });
+  }
+  rings.push({ y: long + 0.002, r: 0.02, rz: 0.01, paint: 'trim' });
+  const g = loft(rings, 'accent', 8).rotateX(Math.PI / 2).translate(x, y, z0);
+  // Every ring is shared by the two scarf bones around it.
+  const position = g.getAttribute('position');
+  const indices = new Uint16Array(position.count * 4);
+  const weights = new Float32Array(position.count * 4);
+  for (let i = 0; i < position.count; i++) {
+    const along = Math.max(0, (position.getZ(i) - z0) / BODY.scarfStep - 0.5);
+    const first = Math.min(SCARF.length - 1, Math.floor(along));
+    const second = Math.min(SCARF.length - 1, first + 1);
+    const w = first === second ? 0 : along - first;
+    indices.set([BONES.indexOf(SCARF[first]), BONES.indexOf(SCARF[second])], i * 4);
+    weights.set([1 - w, w], i * 4);
+  }
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(indices, 4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4));
+  return g;
+}
+
+let shared: { geometry: THREE.BufferGeometry; material: THREE.Material; inverses: THREE.Matrix4[] } | null = null;
+const dressed = new Map<string, THREE.BufferGeometry>();
+
+function sharedParts() {
+  if (shared) return shared;
+  const geometry = merge([
+    ...torsoParts(), ...headParts(), ...beanieParts(), scarfPart(),
+    ...armParts('L'), ...armParts('R'), ...legParts('L'), ...legParts('R'),
+  ]);
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3);
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  material.onBeforeCompile = (shader) => {
+    // The camera sees the shaded side most of the time. A soft light from the
+    // camera shows the shapes, and a rim lifts the figure off the snow.
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <lights_fragment_end>',
+      /* glsl */ `#include <lights_fragment_end>
+  float facing = saturate(dot(normal, normalize(vViewPosition)));
+  float rim = 1.0 - facing;
+  rim *= rim * rim;
+  reflectedLight.directDiffuse += diffuseColor.rgb * 0.16 * facing * facing;
+  reflectedLight.directDiffuse += vec3(1.0, 0.9, 0.76) * rim * (0.2 + 0.35 * saturate(normal.y - normal.x * 0.8));`,
+    );
+  };
+  const inverses = BONES.map((name) => {
+    const [x, y, z] = restPosition(name);
+    return new THREE.Matrix4().makeTranslation(-x, -y, -z);
+  });
+  return (shared = { geometry, material, inverses });
+}
+
+/** The shared shape in one outfit's colours. Same outfit, same geometry. */
+function dressedGeometry(outfit: Outfit): THREE.BufferGeometry {
+  const key = Object.values(outfit).join();
+  const known = dressed.get(key);
+  if (known) return known;
+  const base = sharedParts().geometry;
+  const style = base.getAttribute('style');
+  const colors = new Uint16Array(style.count * 3);
+  const looks = { ...FIXED, ...outfit };
+  const palette = PAINTS.map((paint) => new THREE.Color(looks[paint]));
+  const c = new THREE.Color();
+  for (let i = 0; i < style.count; i++) {
+    c.copy(palette[style.getX(i)]).multiplyScalar(style.getY(i));
+    colors.set([c.r, c.g, c.b].map((v) => Math.round(Math.min(1, v) * 65535)), i * 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setIndex(base.index);
+  for (const name of ['position', 'normal', 'skinIndex', 'skinWeight']) g.setAttribute(name, base.getAttribute(name));
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3, true));
+  g.boundingSphere = base.boundingSphere;
+  dressed.set(key, g);
+  return g;
+}
+
+/** A skier in its rest pose: one mesh, one draw call. Move the bones to pose it. */
+export function buildSkier(outfit: Outfit): { mesh: THREE.SkinnedMesh; bones: Record<BoneName, THREE.Bone> } {
+  const { material, inverses } = sharedParts();
+  const mesh = new THREE.SkinnedMesh(dressedGeometry(outfit), material);
+  mesh.boundingSphere = mesh.geometry.boundingSphere;
+  const bones = {} as Record<BoneName, THREE.Bone>;
+  for (const name of BONES) {
+    const bone = (bones[name] = new THREE.Bone());
+    bone.position.set(...restPosition(name));
+    const parent = PARENTS[name];
+    if (parent) {
+      const from = restPosition(parent);
+      bone.position.sub(new THREE.Vector3(...from));
+      bones[parent].add(bone);
+    } else mesh.add(bone);
+  }
+  mesh.bind(new THREE.Skeleton(BONES.map((name) => bones[name]), inverses), new THREE.Matrix4());
+  return { mesh, bones };
+}
