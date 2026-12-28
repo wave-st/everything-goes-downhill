@@ -19,15 +19,16 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 | A4 Track generator | doing | F1 | local `a4-tracks` |
 | A5 Bots | doing | F1 | local `a5-bots` |
 | A6 Items | todo | F1 | |
-| A7 Race flow and results | todo | F1 | |
-| B1 Menus and HUD | todo | F1 | |
+| A7 Race flow and results | doing | F1 | first small version in M1 |
+| B1 Menus and HUD | doing | F1 | first small version in M1 |
 | B2 Skiers, snowboarders and hats | todo | F1 | |
 | B3 Sound and vibration | todo | F1 | |
 | B4 Records, ghosts, daily track, unlocks | todo | F1 | |
-| C1 Multiplayer rooms | todo | F1 | |
-| C2 Multiplayer race sync | todo | F1 | |
+| C1 Multiplayer rooms | doing | F1 | first small version in M1 |
+| C2 Multiplayer race sync | doing | F1 | first small version in M1 |
 | D1 Automatic quality and speed | todo | F1 | |
 | D2 Install and play offline | todo | S1 merged | |
+| M1 Multiplayer prototype | doing | F1 | local `m1-multiplayer` |
 | Z1 Integration and balance | todo | all above | |
 | Z2 Ponytail review | blocked | owner's go-ahead | |
 
@@ -79,6 +80,9 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
   without steering, the skis go straight. The low-speed rescue (`stallSpeed`) stays.
 - Also asked for after playing: a closer camera in landscape (`camLandscapeZoom`) and a
   fullscreen button. Both still need a look on a real phone.
+- After the art pass the owner reports 60 fps on their phone (model not recorded) and is
+  happy with the look.
+- Connecting two devices is untested: the owner has only one phone.
 
 ### F1 Shared foundation
 Turn the one-skier prototype into a race of 1 to 6 racers that features plug into,
@@ -309,6 +313,22 @@ export interface Transport {
   close(): void;
 }
 ```
+
+### M1 Multiplayer prototype
+The owner's priority: the smallest version of A7, B1, C1 and C2 that friends can
+really play. Those tasks keep whatever is left.
+
+- [ ] Menu: single player or multiplayer
+- [ ] Create a room, share by link or QR code, join by link or code
+- [ ] Lobby that shows who is there; only the host can start
+- [ ] Up to 6 people race on the same track, with a shared countdown
+- [ ] Everyone sees the others move, jump, crash and finish smoothly
+- [ ] Results, then back to the same lobby
+- [ ] A player leaving doesn't break the race; the host leaving ends it with a clear message
+- [ ] Every message from other browsers is checked
+- [ ] Not in this version: collisions between players, items, host takeover, chat
+
+**Notes:**
 
 ### C1 Multiplayer rooms
 **Owns:** `src/net/transport.ts`, `src/net/room.ts`, `src/net/lobby.ts`, `tests/lobby.test.ts`; builds on `src/net/connection.ts`
