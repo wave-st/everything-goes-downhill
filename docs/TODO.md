@@ -1,0 +1,340 @@
+# To-do list
+
+Read [PLAN.md](PLAN.md) first: it holds the rules, starting values and shared
+contracts these tasks refer to.
+
+## Progress
+
+Status: `todo`, `doing`, `review`, `done`, `blocked`
+
+| Task | Status | Needs | Owner / branch |
+|---|---|---|---|
+| S1 Feel prototype and connection test | doing | – | `claude/inspiring-turing-085ojm` |
+| S2 Playtest on real phones | todo | S1 published | a person |
+| F1 Shared foundation | todo | S1 merged | |
+| A1 Tricks and boost | todo | F1 | |
+| A2 Crashes and ragdolls | todo | F1 | |
+| A3 Racers bumping into each other | todo | F1 | |
+| A4 Track generator | todo | F1 | |
+| A5 Bots | todo | F1 | |
+| A6 Items | todo | F1 | |
+| A7 Race flow and results | todo | F1 | |
+| B1 Menus and HUD | todo | F1 | |
+| B2 Skiers, snowboarders and hats | todo | F1 | |
+| B3 Sound and vibration | todo | F1 | |
+| B4 Records, ghosts, daily track, unlocks | todo | F1 | |
+| C1 Multiplayer rooms | todo | F1 | |
+| C2 Multiplayer race sync | todo | F1 | |
+| D1 Automatic quality and speed | todo | F1 | |
+| D2 Install and play offline | todo | S1 merged | |
+| Z1 Integration and balance | todo | all above | |
+| Z2 Ponytail review | blocked | owner's go-ahead | |
+
+## How to work on a task
+
+1. Pick a `todo` task whose needs are `done`. Set it to `doing` with your branch
+   name. Change only your own row, so that parallel edits merge cleanly.
+2. Use one branch per task, started from the latest `main`.
+3. Stay in the files the task owns. Outside them, add only your line in
+   `src/race/registry.ts`. If something else has to change, record it under
+   the task's **Notes**.
+4. If a feature you would like to use isn't there yet, test against
+   `src/contracts.ts` with a small fake. Don't wait for it, and don't build it.
+5. Before `review`: `npm test` and `npm run build` pass, there are headless tests
+   for the rules, and anything visible has been looked at in Chromium with phone
+   emulation in portrait and landscape.
+6. Tick the boxes and write **Notes**: what was decided, and what is unverified.
+   Never tick something that was not checked.
+7. Pushing to `main` publishes the game. Merge only with the owner's approval.
+
+---
+
+## Start here
+
+### S1 Feel prototype and connection test
+- [ ] One slope and one skier: carving, tuck, jump, spin, flip, chase camera
+- [ ] `?debug` tuning panel
+- [ ] Connection test page with room link and QR code
+- [ ] GitHub Pages workflow, merged and deployed
+
+**Notes:**
+
+### S2 Playtest on real phones (needs a person)
+- [ ] The slope is fun with no other features
+- [ ] Frame rate on a mid-range Android phone (write down the model)
+- [ ] Two phones connect on the same Wi-Fi
+- [ ] Two phones connect on Wi-Fi and mobile data
+- [ ] Preferred `?debug` values recorded here
+
+**Notes:**
+
+### F1 Shared foundation
+Turn the one-skier prototype into a race of 1 to 6 racers that features plug into,
+with no new gameplay. Blocks the A, B, C and D1 tasks, so keep it small.
+
+**Owns:** `src/contracts.ts`, `src/race/registry.ts`, `src/race/race.ts`, `src/main.ts`, and changes to existing `src/sim` and `src/render` files
+
+- [ ] `src/contracts.ts` as written in the plan, plus a simple `EventBus`
+- [ ] The current slope becomes a `Track` object passed to the sim, obstacles and
+      world renderer, instead of values imported directly
+- [ ] `Race` takes a `RaceSetup`, steps every local and bot racer with its
+      `Driver`, runs the systems, and can be created and disposed repeatedly
+- [ ] `RacerActions` work: push, a placeholder crash (short stop, then respawn),
+      boost and give item. A hook lets remote racers' poses be set from outside
+- [ ] `SkierSim` emits jump and land events; `main.ts` reacts to those events
+- [ ] One character drawn per racer, sharing geometry
+- [ ] An item input (button and E key) that reaches systems as "use item"
+- [ ] Placeholder driver for bots: hold no input
+- [ ] Single-skier feel unchanged: existing sim tests still pass
+- [ ] Test: six racers, same seed and inputs, give the same result twice
+
+**Notes:**
+
+---
+
+## Gameplay
+
+### A1 Tricks and boost
+**Owns:** `src/sim/tricks.ts`, `src/render/boostEffects.ts`, `tests/tricks.test.ts`
+
+- [ ] Count spins and flips per jump, allowing slight under-rotation
+- [ ] Score, combine and bank them by landing quality; emit `trick`
+- [ ] Near misses, once per obstacle per run
+- [ ] Fill the boost meter and trigger boost when full
+- [ ] Boost trail and speed effect
+- [ ] Tests: 0, 1 and 2 rotations, just under a full turn, combo, each landing quality
+
+**Notes:**
+
+### A2 Crashes and ragdolls
+**Owns:** `src/sim/ragdoll.ts`, `src/render/ragdollView.ts`, `tests/ragdoll.test.ts`; replaces F1's placeholder crash
+
+- [ ] Verlet body that starts with the racer's pose and speed, slides and tumbles
+      on the track, and never goes below the ground or explodes
+- [ ] Skis or board and hat fly off, and are back on respawn
+- [ ] Respawn on the track within 1.5 s, facing downhill, with 1.5 s of protection
+- [ ] The camera follows without spinning
+- [ ] A crash from a jump looks different from one into a tree
+- [ ] Tests: top-speed crash, crash on a steep edge, crash while already crashed
+
+**Notes:**
+
+### A3 Racers bumping into each other
+**Owns:** `src/sim/collisions.ts`, `tests/collisions.test.ts`
+
+- [ ] Racers push each other apart; a much faster one shoves harder
+- [ ] A very hard hit crashes the slower racer; protected racers are never crashed
+- [ ] In multiplayer each browser applies only its own racer's half
+- [ ] Riders in the air can bounce off heads
+- [ ] Tests: side hit, rear hit, exact overlap, protected racer
+
+**Notes:**
+
+### A4 Track generator
+**Owns:** `src/sim/trackGenerator.ts`, `src/render/trackDressing.ts`, `tests/trackGenerator.test.ts`
+
+- [ ] `generateTrack(seed)` returns a `Track` of about 90 s
+- [ ] Built from sections: bends, rollers, kickers, narrows, tree fields and
+      a shortcut that is riskier but faster
+- [ ] Easier at the start, wilder towards the end, a wide run-out after the finish
+- [ ] Item boxes in rows across the track, about every 12 s
+- [ ] Always beatable: no blocked line, no kicker aimed into trees
+- [ ] Banners, fences, start gate and finish arch
+- [ ] Tests: same seed gives the same track; 200 seeds all have a clear path and
+      a sensible run time; generation under 200 ms here
+
+**Notes:**
+
+### A5 Bots
+**Owns:** `src/sim/bots.ts`, `tests/bots.test.ts`
+
+- [ ] A `Driver` that uses the same inputs as a player, with no speed cheats
+- [ ] Follows the track, avoids obstacles, jumps on kickers, sometimes does tricks
+- [ ] Three skill levels and visibly different personalities, including mistakes
+- [ ] Uses items at sensible moments, when it has any
+- [ ] Mild catch-up through skill, not extra speed
+- [ ] Tests: each level finishes on several tracks, and better levels are faster
+
+**Notes:**
+
+### A6 Items
+**Owns:** `src/sim/items.ts`, `src/render/itemView.ts`, `tests/items.test.ts`
+
+- [ ] Boxes that give an item by race position and reappear after a few seconds
+- [ ] All six items from the plan, with visuals
+- [ ] Item state can be exported and applied, so C2 can sync it
+- [ ] Pickup decisions go through one function that C2 can hand to the host
+- [ ] Simple pools: no allocation during a race
+- [ ] Tests: every item, hits on protected racers, last place gets better items
+
+**Notes:**
+
+### A7 Race flow and results
+**Owns:** `src/race/flow.ts`, `tests/flow.test.ts`
+
+- [ ] 3-2-1-go countdown with input locked, and a small boost for good timing
+- [ ] Live placings by distance, then by finish time
+- [ ] Ends when all finish, or 20 s after the first person does
+- [ ] Produces a `RaceResult`; instant restart works at any point
+- [ ] Start time can be supplied from outside, for C2
+- [ ] Tests: ties, racers who don't finish, restart during countdown and finish
+
+**Notes:**
+
+---
+
+## Look, sound and reasons to come back
+
+### B1 Menus and HUD
+**Owns:** `src/ui/`, `index.html`, `src/style.css`; replaces `src/hud.ts`
+
+- [ ] Title → choose rider → race → results → race again, in at most two taps
+- [ ] HUD: place, progress, speed, boost meter, item button, trick messages
+- [ ] Results with placings and times
+- [ ] Pause, and automatic pause in single player when the tab is hidden
+- [ ] Settings: sound, vibration, quality
+- [ ] Buttons at least 48 px, clear of notches and of the steering area
+- [ ] Entry points for multiplayer and the daily track (hidden until they exist)
+- [ ] Names shown as text, never as HTML
+
+**Notes:**
+
+### B2 Skiers, snowboarders and hats
+**Owns:** `src/render/character.ts`, `src/render/hats.ts`, `src/sim/riderKinds.ts`
+
+- [ ] Snowboarder model with sideways stance and its own carve, tuck and air poses
+- [ ] Skier and boarder differences as in the plan, applied in one place
+- [ ] Six colours that are easy to tell apart, and name tags for other racers
+- [ ] At least six silly hats, listed by id
+- [ ] A small turntable view for the menu
+- [ ] Tests: neither type wins by more than 2% on average with the same scripted input
+
+**Notes:**
+
+### B3 Sound and vibration
+**Owns:** `src/audio/`
+
+- [ ] All sound made with Web Audio: wind and carving that follow speed and slip,
+      plus jump, landing, crash, boost, item, countdown and finish sounds
+- [ ] A light looping tune that speeds up near the finish
+- [ ] Starts on the first tap; stops when the tab is hidden
+- [ ] Short vibrations for landings and crashes where supported
+- [ ] Mute settings, remembered
+- [ ] Driven only by events and `RaceContext`; quieter for distant racers
+
+**Notes:**
+
+### B4 Records, ghosts, daily track and unlocks
+**Owns:** `src/save/`, `src/render/ghostView.ts`, `tests/save.test.ts`
+
+- [ ] Versioned local storage that survives missing, full or corrupt data
+- [ ] Best time per track seed, keeping the most recent 20 tracks
+- [ ] Record the local racer about 15 times a second in a compact form; replay the
+      best run as a see-through ghost that touches nothing
+- [ ] Daily seed from the UTC date
+- [ ] Unlock hats for simple goals such as total airtime, wins and crashes
+- [ ] Tests: ghost round trip, corrupt data, date change
+
+**Notes:**
+
+---
+
+## Multiplayer
+
+C1 and C2 meet at one small interface, `Transport`. Whoever starts first commits
+it exactly like this to `src/net/transport.ts`:
+
+```ts
+export interface Transport {
+  readonly selfId: string;
+  peers(): readonly string[];
+  sendFast(data: ArrayBuffer): void;                 // to all; may be lost
+  sendReliable(data: object, to?: string): void;     // JSON; to all if `to` is absent
+  onFast(cb: (from: string, data: ArrayBuffer) => void): void;
+  onReliable(cb: (from: string, data: unknown) => void): void;
+  onPeers(cb: (peers: readonly string[]) => void): void;
+  close(): void;
+}
+```
+
+### C1 Multiplayer rooms
+**Owns:** `src/net/transport.ts`, `src/net/room.ts`, `src/net/lobby.ts`, `tests/lobby.test.ts`; builds on `src/net/connection.ts`
+
+- [ ] `Transport` over Trystero for up to 6 people, fully meshed
+- [ ] Create a room, share by link or QR code, join by link
+- [ ] Lobby: names, rider, hat, ready, and the host's start button
+- [ ] Host choice and takeover; a full room and a late joiner get a clear message
+- [ ] The host sends one `RaceSetup`, with bots filling free slots
+- [ ] Plain-language connection problems with a useful hint
+- [ ] Not in the first download: loaded when multiplayer is opened
+- [ ] Tested with three Chromium pages through a local relay. Real networks
+      need a person, so say so in the notes
+
+**Notes:**
+
+### C2 Multiplayer race sync
+Can be built entirely against a fake in-memory `Transport` with delay and loss.
+
+**Owns:** `src/net/sync.ts`, `src/net/messages.ts`, `src/net/clock.ts`, `tests/sync.test.ts`
+
+- [ ] Clock sync, so that "go" happens together within about 50 ms
+- [ ] Compact position packets 15 times a second, with a sequence number
+- [ ] Smooth remote racers from about 120 ms in the past; brief prediction in gaps
+- [ ] Reliable events for crashes, items and finishes, with repeats ignored
+- [ ] Host decides pickups and results, and simulates bots; a new host takes over
+      all three
+- [ ] A leaver or a hidden tab doesn't stall the race
+- [ ] Every incoming message is checked; bad ones are dropped
+- [ ] Tests: 150 ms delay, 40 ms jitter, 5% loss, a leaver, a host change, garbage data
+
+**Notes:**
+
+---
+
+## Technical
+
+### D1 Automatic quality and speed
+**Owns:** `src/render/quality.ts`, plus performance fixes in render files (note each one)
+
+- [ ] Quality steps: resolution, particles, view distance, tree count
+- [ ] Steps down when frames are slow and up only with care, without flickering
+- [ ] Manual setting available for B1
+- [ ] `?debug` shows draw calls, triangles and frame time
+- [ ] Six racers stay within the plan's budgets
+- [ ] No steady memory growth over ten restarts
+
+**Notes:**
+
+### D2 Install and play offline
+**Owns:** `public/`, `src/pwa.ts`, the service worker, and the needed `vite.config.ts` change
+
+- [ ] Manifest and icons that work under `/everything-goes-downhill/`
+- [ ] Single player works offline after one visit
+- [ ] New versions arrive on the next visit, never in the middle of a race
+- [ ] Screen stays awake during a race where supported
+- [ ] Tested in Chromium against the built site under that path, including an update
+
+**Notes:**
+
+---
+
+## Finish
+
+### Z1 Integration and balance
+- [ ] All features on together, single player and multiplayer
+- [ ] Full race with bots runs in Chromium with no console errors
+- [ ] Items, boost, rider types and bots balanced
+- [ ] Download size and draw calls within budget
+- [ ] README up to date
+- [ ] Real-phone session: feel, frame rate, multiplayer over Wi-Fi and mobile data
+
+**Notes:**
+
+### Z2 Ponytail review
+On hold: start only when the owner says so. Follow the `ponytail-review`
+instructions from https://github.com/DietrichGebert/ponytail.
+
+- [ ] Review done and findings listed
+- [ ] "Must fix" findings resolved
+
+**Notes:**

@@ -1,0 +1,247 @@
+# Everything Goes Downhill: plan and spec
+
+What we are building and the rules that keep separate pieces of work compatible.
+Progress is tracked in [TODO.md](TODO.md).
+
+## 1. The game
+
+A lightweight 3D downhill race for skiers and snowboarders, played in Chrome on
+Android. Six racers, runs of about 90 seconds, a silly low-poly mountain.
+Going fast is easy; staying upright is not. Crashes are funny and cost about
+1.5 seconds.
+
+**Core loop:** jump → tricks → clean landing → boost → more speed → bigger jumps.
+
+**Modes**
+- Single player against bots, a daily track, and your own ghost.
+- Realtime multiplayer for 2 to 6 people in private rooms joined by link or QR
+  code. Bots fill empty places. No game server.
+
+**Not in the first version:** accounts, global leaderboards, matchmaking with
+strangers, voice chat, tilt steering, ads, payments.
+
+### Controls
+
+| Input | On the ground | In the air |
+|---|---|---|
+| Hold left or right half of the screen | Carve | Spin |
+| Hold both halves | Tuck; release to jump | Flip |
+| Item button | Use item | Use item |
+
+Desktop: arrows or A/D, Down or Space for both sides, E for item, R to restart.
+Portrait and landscape both work.
+
+### Rules and starting values
+
+These are first guesses to tune by playing, not fixed requirements.
+
+**Tricks and boost**
+- Each full 360° of spin or flip scores 100. A second trick type in the same
+  jump multiplies that jump by 1.5.
+- A clean landing banks the score, a sketchy one banks half, a bad one banks none.
+- 300 banked points fill the boost meter. Boost starts automatically when it is
+  full: 2.5 s, about 35% more acceleration and a higher top speed.
+- Passing a tree or rock closely without touching it banks 25.
+
+**Crashes**
+- Bad landings, hard obstacle hits and item hits turn the racer into a ragdoll.
+- Back in control within 1.5 s, on the track, with 1.5 s of protection.
+
+**Racer types**
+- Skier: about 4% higher top speed.
+- Snowboarder: about 15% faster turning and spinning.
+
+**Items.** Hold one at a time. Racers further behind get stronger ones.
+
+| Id | Effect | Mostly given to |
+|---|---|---|
+| `rocket` | 2 s of strong thrust with weak steering | back |
+| `snowball` | Flies at the racer ahead; a hit causes a crash | middle |
+| `banana` | Dropped behind; touching it spins you out | front |
+| `spring` | Instant huge jump | anyone |
+| `megaball` | 4 s rolling inside a giant snowball that flattens others | back |
+| `goat` | A goat charges down the course, knocking racers over | back |
+
+## 2. Technical choices
+
+| Part | Choice |
+|---|---|
+| Language and build | TypeScript (strict), Vite, multi-page static build |
+| 3D | Three.js |
+| Physics | Our own arcade simulation; no physics engine |
+| Ragdoll | Small Verlet point-and-stick simulation |
+| Multiplayer | WebRTC through Trystero; public relays only make introductions |
+| Art and sound | Made in code; no downloaded assets |
+| Hosting | GitHub Pages at https://wave-st.github.io/everything-goes-downhill/, deployed from `main` |
+
+**Budgets**
+- First load under 1 MB in total, and under about 250 KB gzipped for the game
+  without multiplayer. Multiplayer code loads only when someone opens it.
+- 60 fps on a mid-range Android phone; never below 30 after quality reduction.
+- With six racers: at most 100 draw calls and 150,000 triangles.
+- No allocation in per-tick or per-frame code. No real-time shadow maps.
+
+## 3. Architecture
+
+```
+src/sim/      Rules and physics. No DOM, no Three.js, runs in Node.
+src/render/   Draws what the sim says. Never changes it.
+src/race/     Race flow: countdown, placings, results.
+src/net/      Connection, rooms, sync. Loaded on demand.
+src/ui/       Screens and HUD.
+src/audio/    Sound and vibration.
+src/save/     Local storage: records, ghosts, unlocks.
+src/main.ts   Wires them together. Holds no game rules.
+tests/        Headless tests.
+```
+
+**Rules**
+- The sim runs at a fixed 120 Hz (`TICK`) and is independent of the frame rate.
+- Coordinates: downhill is `-z`, up is `+y`, units are metres. A yaw of 0 faces
+  downhill and positive turns right.
+- Random numbers in the sim and track come only from `makeRandom(seed)`.
+  `Math.random()` is allowed only for visuals and for creating room codes.
+- Tunable numbers for skiing live in `src/tuning.ts`; a new feature keeps its
+  own constants at the top of its own file.
+
+### Shared contracts
+
+Task F1 creates `src/contracts.ts` with these types. Features depend on this
+file, not on one another. **It is frozen once F1 lands.** If a task needs a
+change, make it a separate small commit and say so in the task's notes.
+
+`RawInput` and `SkierPose` already exist in `src/sim`.
+
+```ts
+export type RacerId = number;              // 0..5, a slot in the race
+export type RiderKind = 'ski' | 'board';
+export type ItemId = 'rocket' | 'snowball' | 'banana' | 'spring' | 'megaball' | 'goat';
+
+/** Where a racer is and what state they are in, as every system sees it. */
+export interface RacerView {
+  readonly id: RacerId;
+  readonly name: string;
+  readonly kind: RiderKind;
+  readonly hat: string;                    // cosmetic id, 'none' by default
+  readonly control: 'local' | 'bot' | 'remote';
+  readonly pose: Readonly<SkierPose>;
+  readonly vel: Readonly<Vec3>;
+  readonly grounded: boolean;
+  readonly distance: number;               // metres down the course
+  readonly crashed: boolean;
+  readonly protectedFor: number;           // seconds left
+  readonly boostFor: number;               // seconds left
+  readonly boostMeter: number;             // 0..1
+  readonly item: ItemId | null;
+  readonly finishTime: number | null;
+}
+
+/** Requests to change a racer. Only the browser that owns the racer obeys them. */
+export interface RacerActions {
+  push(id: RacerId, dx: number, dy: number, dz: number): void;   // velocity change, m/s
+  crash(id: RacerId, cause: CrashCause): void;                   // ignored while protected
+  boost(id: RacerId, seconds: number): void;
+  giveItem(id: RacerId, item: ItemId | null): void;
+}
+export type CrashCause = 'landing' | 'obstacle' | 'racer' | ItemId;
+
+/** A track is a pure function of its seed. */
+export interface Track {
+  readonly seed: number;
+  readonly length: number;                 // finish line distance
+  readonly obstacles: readonly Obstacle[];
+  readonly kickers: readonly Kicker[];
+  readonly itemBoxes: readonly { x: number; z: number }[];
+  centerX(distance: number): number;
+  halfWidth(distance: number): number;
+  height(x: number, z: number): number;
+  normalAt(x: number, z: number, out: Vec3): Vec3;
+}
+
+/** Things that happened. Sound, HUD, effects and unlocks listen to these. */
+export type GameEvent =
+  | { type: 'jump' | 'boost' | 'respawn'; racer: RacerId }
+  | { type: 'land'; racer: RacerId; quality: Landing; airtime: number; impact: number }
+  | { type: 'trick'; racer: RacerId; spins: number; flips: number; points: number }
+  | { type: 'nearMiss'; racer: RacerId }
+  | { type: 'crash'; racer: RacerId; cause: CrashCause }
+  | { type: 'itemPickup' | 'itemUse'; racer: RacerId; item: ItemId }
+  | { type: 'countdown'; left: number }    // 3, 2, 1, then 0 for go
+  | { type: 'finish'; racer: RacerId; place: number; time: number };
+
+export interface EventBus {
+  emit(event: GameEvent): void;
+  on(listener: (event: GameEvent) => void): () => void;   // returns "stop listening"
+}
+
+export interface RaceContext {
+  readonly track: Track;
+  readonly racers: readonly RacerView[];
+  readonly localId: RacerId;
+  readonly time: number;                   // seconds since go; negative in countdown
+  readonly actions: RacerActions;
+  readonly events: EventBus;
+}
+
+/** Gameplay that runs every tick: tricks, collisions, items. */
+export interface RaceSystem {
+  start(ctx: RaceContext): void;
+  tick(ctx: RaceContext, dt: number): void;
+}
+
+/** Drawing or sound that runs every frame. */
+export interface RaceViewPart {
+  start(ctx: RaceContext): void;
+  frame(ctx: RaceContext, dt: number): void;
+  dispose(): void;
+}
+
+/** Supplies input for a racer: fingers, a bot, or nothing. */
+export type Driver = (ctx: RaceContext, id: RacerId, dt: number) => Readonly<RawInput>;
+
+/** What the menu hands over to start a race. */
+export interface RaceSetup {
+  seed: number;
+  localId: RacerId;
+  racers: { name: string; kind: RiderKind; hat: string; control: RacerView['control'] }[];
+}
+
+export interface RaceResult {
+  seed: number;
+  order: { id: RacerId; name: string; time: number | null }[];   // null: did not finish
+}
+```
+
+`src/race/registry.ts`, also from F1, holds the lists of systems and view parts.
+Adding a feature means one import and one line there. That is meant to be the only
+shared file most tasks touch.
+
+### Multiplayer design
+
+- **Joining:** a room code in the link. Public relays introduce the browsers,
+  then data goes directly between them. Each player connects to every other.
+- **Ownership:** each browser simulates only its own racer, so controls never
+  lag. The host also simulates the bots.
+- **Host:** the connected player with the lowest peer id. The host decides the
+  seed, slots, start time, item pickups and final results. If the host leaves,
+  the next lowest id takes over.
+- **Positions:** sent 15 times a second on an unordered channel that drops lost
+  packets. Others are drawn about 120 ms in the past and smoothed.
+- **Events** (item use, crashes, finishes): sent reliably, each with an id so a
+  repeat is ignored.
+- **Being hit:** the browser that owns the victim decides.
+- **Same track:** only the seed is sent. Tiny height differences between
+  browsers do no harm, because positions come from each racer's owner.
+- **Untrusted data:** other browsers can send anything. Check type, length and
+  range of every message, and show names as text, never as HTML.
+
+**Known limits:** introductions depend on public relays. Some mobile networks
+block direct connections; a TURN relay would fix most of those later. Cheating
+can't really be prevented.
+
+## 4. Order of work
+
+1. **Feel prototype and two-phone connection test.** Playtest on real phones.
+2. **F1, the shared foundation.** The only step that blocks everything else.
+3. **Feature tasks,** mostly in parallel.
+4. **Integration, balance and release checks.**
