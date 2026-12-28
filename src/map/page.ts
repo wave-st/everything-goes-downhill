@@ -1,12 +1,15 @@
 import type { TrackLength } from '../contracts';
 import { type GeneratedTrack, type SectionKind, generateTrack } from '../sim/trackGenerator';
-import { MIX_KEYS, MIX_RANGES, type TrackMix, readMix, standardMix, writeMix } from '../sim/trackMix';
+import { MIX_KEYS, MIX_RANGES, type TrackMix, isMode, modeMix, readMix, standardMix, writeMix } from '../sim/trackMix';
+import { LENGTHS } from '../ui/lengthChoice';
 
 /** The page for trying out how full a map should be. The settings stay on the device and go into the address of the ride. */
 
-const STORAGE = 'downhill-map';
+const STORAGE = 'downhill-map-2';
 const MAX_SEED = 0x7fffffff;
-const LENGTHS: [TrackLength | '', string, string][] = [['', 'Test', '1.5 min'], ['quick', 'Quick', '3-4 min'], ['normal', 'Normal', '5-7 min']];
+const CHOICES: [TrackLength | '', string, string][] = [['', 'Test', '1.5 min'], ...LENGTHS];
+/** What the game uses for this kind of race. */
+const usualMix = (kind: TrackLength | '') => (kind ? modeMix(kind) : standardMix());
 
 const TEXTS: Record<keyof TrackMix, [name: string, about: string]> = {
   trees: ['Trees in the way', 'Spread over the whole piste'],
@@ -19,6 +22,7 @@ const TEXTS: Record<keyof TrackMix, [name: string, about: string]> = {
   width: ['Track width', ''],
   forest: ['Forest beside the track', ''],
   avalanches: ['Avalanche zones', 'Snowballs roll across. Placed at random where nobody is in the air'],
+  snowballs: ['Snowballs in a zone', ''],
 };
 
 const get = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -26,8 +30,8 @@ const canvas = get<HTMLCanvasElement>('map');
 const seedField = get<HTMLInputElement>('seed');
 const note = get('note');
 
-let mix = standardMix();
 let length: TrackLength | '' = 'quick';
+let mix = usualMix(length);
 let seed = randomSeed();
 load();
 
@@ -35,13 +39,15 @@ const refreshers: (() => void)[] = [];
 let track: GeneratedTrack;
 let due = 0;
 
-for (const [value, name, time] of LENGTHS) {
+for (const [value, name, time] of CHOICES) {
   const button = document.createElement('button');
   button.type = 'button';
   const small = document.createElement('small');
   small.textContent = time;
   button.append(name, small);
   button.onclick = () => {
+    // Settings that were changed by hand stay.
+    if (writeMix(mix) === writeMix(usualMix(length))) mix = usualMix(value);
     length = value;
     changed();
   };
@@ -50,7 +56,7 @@ for (const [value, name, time] of LENGTHS) {
 }
 
 for (const key of MIX_KEYS) {
-  const [min, max, step, standard] = MIX_RANGES[key];
+  const [min, max, step] = MIX_RANGES[key];
   const [name, about] = TEXTS[key];
   const row = document.createElement('label');
   const value = document.createElement('output');
@@ -66,7 +72,7 @@ for (const key of MIX_KEYS) {
   refreshers.push(() => {
     slider.value = String(mix[key]);
     value.textContent = describe(key);
-    row.className = mix[key] === standard ? 'slider' : 'slider changed';
+    row.className = mix[key] === usualMix(length)[key] ? 'slider' : 'slider changed';
   });
   get('settings').append(row);
 }
@@ -84,7 +90,8 @@ function describe(key: keyof TrackMix) {
     case 'quiet': return count('rest');
     case 'width': return `about ${Math.round(averageWidth())} m`;
     case 'avalanches': return String(track.avalanches.length);
-    case 'forest': return `${Math.round(mix.forest * 100)}%`;
+    case 'snowballs':
+    case 'forest': return `${Math.round(mix[key] * 100)}%`;
   }
 }
 
@@ -197,7 +204,7 @@ seedField.onchange = () => {
   changed();
 };
 get('reset').onclick = () => {
-  mix = standardMix();
+  mix = usualMix(length);
   changed();
 };
 get('copy').onclick = async () => {
@@ -230,7 +237,7 @@ function load() {
     if (typeof saved !== 'object' || saved === null) return;
     const { mix: m, length: l, seed: s } = saved as Record<string, unknown>;
     if (typeof m === 'string') mix = readMix(m);
-    if (l === '' || l === 'quick' || l === 'normal') length = l;
+    if (l === '' || isMode(l)) length = l;
     if (Number.isInteger(s) && (s as number) >= 2 && (s as number) <= MAX_SEED) seed = s as number;
   } catch {
     // Start with the standard.

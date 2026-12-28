@@ -8,6 +8,8 @@ import { Racer, type RemoteState } from './racer';
 
 /** How long a crashed racer is out. */
 const CRASH_TIME = 2.4;
+/** Racers side by side at the start. */
+const START_ROW = 6;
 /** With `RaceSetup.elastic`: gaps (m) from which it can be felt, and at which it is strongest. */
 const ELASTIC_FROM = 10;
 const ELASTIC_FULL = 150;
@@ -223,7 +225,9 @@ export class Race implements RaceContext {
   }
 }
 
-/** One racer starts in the middle; more of them side by side, every second one a little behind. */
+/** One racer starts in the middle; more of them side by side, every second one a little behind. The rest in a second row. */
 function startSpot(id: RacerId, count: number) {
-  return { distance: count > 1 ? (id % 2) * -3 : 0, offset: (id - (count - 1) / 2) * 3 };
+  const row = Math.floor(id / START_ROW);
+  const beside = Math.min(START_ROW, count - row * START_ROW);
+  return { distance: count > 1 ? (id % 2) * -3 - row * 9 : 0, offset: ((id % START_ROW) - (beside - 1) / 2) * 3 };
 }

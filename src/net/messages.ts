@@ -1,9 +1,10 @@
 import type { CrashCause, SkierPose, TrackLength, Vec3 } from '../contracts';
+import { isMode } from '../sim/trackMix';
 import { cleanName } from '../ui/playerName';
 
 /** Raise this whenever messages, tracks or rules change. Different versions don't race each other. */
-export const PROTOCOL = 5;
-export const MAX_PLAYERS = 6;
+export const PROTOCOL = 6;
+export const MAX_PLAYERS = 12;
 /** Seeds are whole numbers from 1 to this. */
 export const MAX_SEED = 0x7fffffff;
 /** Far more than anybody can score in one run. */
@@ -74,7 +75,7 @@ function readPlayers(v: unknown): Player[] | null {
 
 function readPlan(v: unknown): RacePlan | null {
   if (!isObject(v) || !isInt(v.id, 0xffffffff) || !isInt(v.seed, MAX_SEED) || v.seed < 1) return null;
-  if (v.length !== 'quick' && v.length !== 'normal') return null;
+  if (!isMode(v.length)) return null;
   if (typeof v.elastic !== 'boolean' || typeof v.avalanches !== 'boolean') return null;
   if (v.at !== null && !isNumber(v.at)) return null;
   const players = readPlayers(v.players);

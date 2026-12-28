@@ -9,7 +9,7 @@ import { clamp, makeRandom } from './math';
  */
 
 /** Metres of piste for one zone of the standard amount. */
-const SPACING = 1800;
+const SPACING = 1300;
 /** 5 to 8 seconds at the usual 35 m/s, so less than 10 for slow riders too. */
 const SHORTEST = 170;
 const LONGEST = 280;
@@ -17,8 +17,10 @@ const LONGEST = 280;
 const LEAD_IN = 35;
 const LEAD_OUT = 12;
 /** Metres between two lanes. */
-const LANE_GAP = [27, 38] as const;
-const FEWEST = 4;
+const LANE_GAP = [21, 30] as const;
+const FEWEST = 5;
+/** Seconds from one ball to the next in the same lane. */
+const PERIOD = [3.2, 4.4] as const;
 /** Balls start this far up the hillside, and break up this far beyond the other edge. */
 export const HILLSIDE = 32;
 const BEYOND = 8;
@@ -55,9 +57,9 @@ const timeFor = (lane: Pick<AvalancheLane, 'across' | 'speed'>) => {
 };
 const rolledAfter = (lane: AvalancheLane, t: number) => lane.speed * (t - SET_OFF * (1 - Math.exp(-t / SET_OFF)));
 
-/** Where the ball of a lane is. False while there is none. */
-export function ballAt(track: Track, lane: AvalancheLane, time: number, out: Ball): boolean {
-  const t = time + lane.phase - Math.floor((time + lane.phase) / lane.period) * lane.period;
+/** Where a ball of a lane is; the first is the latest one that set off. False if there is none. */
+export function ballAt(track: Track, lane: AvalancheLane, time: number, out: Ball, which = 0): boolean {
+  const t = time + lane.phase - Math.floor((time + lane.phase) / lane.period) * lane.period + which * lane.period;
   if (t >= lane.lasts) return false;
   const s = rolledAfter(lane, t);
   const d = lane.d + DRIFT * s;
@@ -95,7 +97,9 @@ type Shape = Pick<Track, 'halfWidth' | 'length'>;
  * Picks the zones. `isFree` tells whether riders are on the snow at this distance and
  * can see what is ahead: nobody can dodge in the air. Lanes only go there.
  */
-export function planAvalanches(seed: number, shape: Shape, amount: number, isFree: (d: number) => boolean): AvalancheZone[] {
+export function planAvalanches(
+  seed: number, shape: Shape, amount: number, snowballs: number, isFree: (d: number) => boolean,
+): AvalancheZone[] {
   if (amount <= 0) return [];
   const random = makeRandom(Math.imul(seed, 0x2545f491) ^ 0x19);
   const between = (a: number, b: number) => a + random() * (b - a);
@@ -131,16 +135,16 @@ export function planAvalanches(seed: number, shape: Shape, amount: number, isFre
           continue;
         }
         const lane = {
-          d: enters, side, start, across, radius: between(1.5, 2.3), speed: between(11, 14), lasts: 0, period: 0, phase: 0,
+          d: enters, side, start, across, radius: between(1.7, 2.6), speed: between(13, 17), lasts: 0, period: between(...PERIOD) / snowballs, balls: 0, phase: 0,
         };
         lane.lasts = timeFor(lane);
-        lane.period = lane.lasts + between(0.3, 1.8);
+        lane.balls = Math.ceil(lane.lasts / lane.period);
         lane.phase = random() * lane.period;
         zone.lanes.push(lane);
         if (random() < 0.6) side = -side;
         d += between(...LANE_GAP);
       }
-      const share = zone.lanes.length / ((long - LEAD_IN - LEAD_OUT) / 33);
+      const share = zone.lanes.length / ((long - LEAD_IN - LEAD_OUT) / 26);
       if (zone.lanes.length >= FEWEST && share > bestShare) [best, bestShare] = [zone, share];
     }
     // The last lanes may be missing: nobody should look out for nothing.
@@ -172,14 +176,21 @@ export class Avalanches implements RaceSystem {
         if (d < zone.from || d > zone.to || racer.control === 'remote' || racer.crashed || racer.protectedFor > 0) continue;
         for (let i = 0; i < zone.lanes.length; i++) {
           const lane = zone.lanes[i];
-          if (d < lane.d - 5 || d > lane.d + DRIFT * lane.across + 5 || !ballAt(ctx.track, lane, ctx.time, ball)) continue;
-          if (!touches(ball, racer.pose)) continue;
+          if (d < lane.d - 5 || d > lane.d + DRIFT * lane.across + 5 || !this.isHit(ctx, lane, racer.pose)) continue;
           ctx.actions.push(racer.id, ball.vx * 0.7, 4, ball.vz * 0.7);
           ctx.actions.crash(racer.id, 'avalanche');
           break;
         }
       }
     }
+  }
+
+  /** Leaves the ball in `this.ball`. */
+  private isHit(ctx: RaceContext, lane: AvalancheLane, rider: Readonly<Vec3>) {
+    for (let which = 0; which < lane.balls; which++) {
+      if (ballAt(ctx.track, lane, ctx.time, this.ball, which) && touches(this.ball, rider)) return true;
+    }
+    return false;
   }
 }
 

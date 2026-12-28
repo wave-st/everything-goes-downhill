@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { RacerView, RaceSetup } from '../src/contracts';
+import type { RacerView, RaceSetup, TrackLength } from '../src/contracts';
 import { COUNTDOWN, FINISH_WAIT as WAITS, RaceFlow, mostStylish, type FlowOptions } from '../src/race/flow';
 import { Race } from '../src/race/race';
 import { makeBot } from '../src/race/registry';
@@ -136,7 +136,7 @@ describe('race flow', () => {
   });
 
   it('leaves more time on a normal track, but only 10 s once the third is down', () => {
-    const finish = (length: 'quick' | 'normal', ...times: number[]) => {
+    const finish = (length: TrackLength, ...times: number[]) => {
       const { race, flow } = makeFlow(['local', 'remote', 'remote', 'remote', 'remote'], { length });
       times.forEach((time, i) => setRemote(race, i + 1, track.length, time));
       race.skip(100);

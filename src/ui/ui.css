@@ -109,13 +109,14 @@ body:not(.managed) :is(#pause, #place, #closing, #progress) { display: none; }
   background: repeating-conic-gradient(var(--navy) 0 25%, #fff 0 50%) 0 0 / 6px 6px;
 }
 #progress > * { position: absolute; left: 0; top: 0; transition: transform .12s linear; }
-#progress i { width: 14px; height: 14px; margin: -8px 0 0 -5px; border: 2px solid var(--navy); border-radius: 50%; }
-#progress i.me { z-index: 2; width: 22px; height: 22px; margin: -11px 0 0 -9px; border-width: 3px; box-shadow: 0 0 0 2px var(--sunny); }
+#progress i { position: absolute; width: 17px; height: 17px; margin: -9px 0 0 -7px; border: 2px solid var(--navy); border-radius: 50%; }
+#progress .me { z-index: 1; }
+#progress .me i { width: 21px; height: 21px; margin: -11px 0 0 -9px; box-shadow: 0 0 0 2px var(--sunny); }
 #progress span {
-  max-width: 76px; margin: -7px 0 0 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 3px;
+  position: absolute; max-width: 76px; margin: -7px 0 0 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 3px;
   font-size: 11px; line-height: 14px; font-weight: 800; border-radius: 5px; background: #22315c8c; color: var(--cream);
 }
-#progress span.me { z-index: 1; background: var(--sunny); color: var(--navy); font-weight: 900; }
+#progress .me span { background: var(--sunny); color: var(--navy); font-weight: 900; }
 /* The last seconds, once somebody is down. */
 #closing {
   left: 58%; top: 33%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 4px 16px; white-space: nowrap;

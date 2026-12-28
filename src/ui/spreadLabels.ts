@@ -1,7 +1,7 @@
 import { clamp } from '../sim/math';
 
-/** Height of a name in pixels, as in `ui.css`. */
-const LINE = 15;
+/** Room for one racer's circle and name in pixels, as in `ui.css`. Less if the bar is too short for everybody. */
+export const LINE = 19;
 /** Names keep their order until someone is ahead by this many metres, so that they don't flicker. */
 const HOLD = 2;
 
@@ -10,7 +10,7 @@ const middles: number[] = [];
 const sizes: number[] = [];
 
 /**
- * Puts names as close as possible to their markers without overlaps. `order` holds
+ * Puts racers as close as possible to where they are without overlaps, so that nobody hides behind another. `order` holds
  * the indices from top to bottom and is kept from call to call. It follows `progress`,
  * in metres, because on a long track a clear lead may be less than a pixel. `y` and `out`
  * are in pixels from the top.
@@ -24,11 +24,12 @@ export function spreadLabels(order: number[], progress: readonly number[], y: re
       order[k] = other;
     }
   }
+  const line = Math.min(LINE, height / n);
   // Names that would overlap form a group, which sits around the middle of its markers.
-  const room = Math.max(0, height - (n - 1) * LINE);
+  const room = Math.max(0, height - (n - 1) * line);
   let groups = 0;
   for (let i = 0; i < n; i++) {
-    let middle = y[order[i]] - i * LINE;
+    let middle = y[order[i]] - i * line;
     let size = 1;
     while (groups > 0 && middles[groups - 1] > middle) {
       groups--;
@@ -39,6 +40,6 @@ export function spreadLabels(order: number[], progress: readonly number[], y: re
     sizes[groups++] = size;
   }
   for (let g = 0, i = 0; g < groups; g++) {
-    for (let k = 0; k < sizes[g]; k++, i++) out[order[i]] = clamp(middles[g], 0, room) + i * LINE;
+    for (let k = 0; k < sizes[g]; k++, i++) out[order[i]] = clamp(middles[g], 0, room) + i * line;
   }
 }

@@ -9,7 +9,7 @@ import { Lobby, joinScreen } from '../ui/lobby';
 import { Results, watchRace } from '../ui/raceScreen';
 import { relayCounts } from './connection';
 import { Mesh } from './mesh';
-import type { RacePlan } from './messages';
+import { MAX_PLAYERS, type RacePlan } from './messages';
 import { Room, type Closed } from './room';
 import { RaceSync } from './sync';
 
@@ -22,7 +22,7 @@ const TICK_MS = 200;
 const LOG_ROUTES_MS = 15_000;
 
 const CLOSED: Record<Closed, [string, string]> = {
-  full: ['This room is full', 'Six players is the limit. Ask the host for a new room.'],
+  full: ['This room is full', `${MAX_PLAYERS} players is the limit. Ask the host for a new room.`],
   version: ['Different versions', 'You and the host have different versions of the game. Both of you should reload the page.'],
   'host-left': ['The host left', 'The room is closed. Create a new one, or join another.'],
 };

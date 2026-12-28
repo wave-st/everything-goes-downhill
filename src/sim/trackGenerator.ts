@@ -58,8 +58,9 @@ const BOX_ROW = [-8, -4, 0, 4, 8];
 
 /** Metres before the last stretch, and chapters, for each length. Without one: about 90 seconds. */
 const LENGTHS: Record<TrackLength, { goal: number; chapters: number }> = {
-  quick: { goal: 7300, chapters: 3 }, // 3 to 4 minutes
-  normal: { goal: 12700, chapters: 5 }, // 5 to 7 minutes
+  quick: { goal: 4000, chapters: 2 }, // 2 minutes
+  normal: { goal: 8300, chapters: 4 }, // 4 minutes
+  hard: { goal: 5600, chapters: 3 }, // 3 minutes, as there is more to steer around
 };
 
 type Mix = Partial<Record<SectionKind, number>>;
@@ -340,7 +341,7 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
     const jumps = options.filter((kind) => isOneOf(JUMPS, kind));
     const turns = options.filter((kind) => isOneOf(TURNS, kind));
     // Never long without a jump, and never long in a straight line.
-    const pool = d - lastTurn > 330 && turns.length > 0 ? turns : d - lastJump > 480 / mix.jumps && jumps.length > 0 ? jumps : options;
+    const pool = d - lastTurn > 270 && turns.length > 0 ? turns : d - lastJump > 480 / mix.jumps && jumps.length > 0 ? jumps : options;
     // Tension wants release, and what was not there yet comes first.
     const weights = pool.map((kind) => (style.mix[kind] ?? 0) * amount(kind) * 0.6 ** (used[kind] ?? 0)
       * (isOneOf(TIGHT, before) && isOneOf(JUMPS, kind) ? 3 : 1));
@@ -508,7 +509,7 @@ export function generateTrack(seed: number, size?: TrackLength, mix: TrackMix = 
 
   const itemBoxes = plan.boxes.flatMap((d) => BOX_ROW.map((u) => ({ x: centerX(d) + u, z: -d })));
   const shape: Shape = { centerX, halfWidth, baseHeight, kickers, length };
-  const avalanches = planAvalanches(seed, shape, mix.avalanches, (d) => canDodge(d, plan, shape));
+  const avalanches = planAvalanches(seed, shape, mix.avalanches, mix.snowballs, (d) => canDodge(d, plan, shape));
   /** Avalanches have swept the hillsides bare, so that the snowballs can be seen, and their paths. */
   const isSwept = (o: Obstacle) => {
     const d = -o.z;

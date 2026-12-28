@@ -437,9 +437,13 @@ class Bot {
       if (zone.to < d || zone.from > d + horizon) continue;
       for (let i = 0; i < zone.lanes.length; i++) {
         const s = laneAt(zone.lanes[i], u) - d;
-        if (s < 0 || s > horizon || !ballAt(track, zone.lanes[i], ctx.time + s / speed, ball)) continue;
-        const gap = Math.abs(this.pathAt(u, slope, to, length, s) - ball.u) - ball.radius - 0.45;
-        if (gap < margin) pressure += (1 - Math.max(0, gap) / margin + (gap < 0.2 ? 1 : 0)) * (1.5 - s / horizon);
+        if (s < 0 || s > horizon) continue;
+        const at = this.pathAt(u, slope, to, length, s);
+        for (let which = 0; which < zone.lanes[i].balls; which++) {
+          if (!ballAt(track, zone.lanes[i], ctx.time + s / speed, ball, which)) continue;
+          const gap = Math.abs(at - ball.u) - ball.radius - 0.45;
+          if (gap < margin) pressure += (1 - Math.max(0, gap) / margin + (gap < 0.2 ? 1 : 0)) * (1.5 - s / horizon);
+        }
       }
     }
     return pressure;

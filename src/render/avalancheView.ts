@@ -9,7 +9,7 @@ import { disposeTree } from './resources';
 import { canvasTexture, merge, paint } from './shapes';
 
 /** Balls drawn at once: those of the next zone, and of one just behind it. */
-const MOST = 32;
+const MOST = 64;
 const BEHIND = 40;
 /** Balls that break up further away than this do so without a cloud. */
 const CLOUD_REACH = 110;
@@ -118,23 +118,25 @@ export class AvalancheView implements RaceViewPart {
         balls.position.copy(still.position);
         shadows.position.copy(still.position);
       }
-      for (let i = 0; i < zone.lanes.length && count < MOST; i++) {
+      for (let i = 0; i < zone.lanes.length; i++) {
         const lane = zone.lanes[i];
-        const isRolling = ballAt(ctx.track, lane, this.time, ball);
-        if (!isRolling) {
-          if (this.rolling.get(lane)) this.breakUp(ctx.track, lane, d, effects);
-          this.rolling.set(lane, false);
-          continue;
+        for (let which = 0; which < lane.balls && count < MOST; which++) {
+          const isRolling = ballAt(ctx.track, lane, this.time, ball, which);
+          if (which === lane.balls - 1) {
+            // The oldest one: once it is gone, it has broken up.
+            if (!isRolling && this.rolling.get(lane)) this.breakUp(ctx.track, lane, d, effects);
+            this.rolling.set(lane, isRolling);
+          }
+          if (!isRolling) continue;
+          at.set(ball.x, ball.y, ball.z).sub(balls.position);
+          axis.set(ball.vz, 0, -ball.vx).normalize();
+          turn.setFromAxisAngle(axis, ball.rolled / lane.radius);
+          balls.setMatrixAt(count, matrix.compose(at, turn, size.setScalar(ball.radius)));
+          ctx.track.normalAt(ball.x, ball.z, axis as THREE.Vector3);
+          at.y += 0.06 - ball.radius * 0.9;
+          turn.setFromUnitVectors(UP, axis);
+          shadows.setMatrixAt(count++, matrix.compose(at, turn, size.setScalar(ball.radius * 1.5)));
         }
-        this.rolling.set(lane, true);
-        at.set(ball.x, ball.y, ball.z).sub(balls.position);
-        axis.set(ball.vz, 0, -ball.vx).normalize();
-        turn.setFromAxisAngle(axis, ball.rolled / lane.radius);
-        balls.setMatrixAt(count, matrix.compose(at, turn, size.setScalar(ball.radius)));
-        ctx.track.normalAt(ball.x, ball.z, axis as THREE.Vector3);
-        at.y += 0.06 - ball.radius * 0.9;
-        turn.setFromUnitVectors(UP, axis);
-        shadows.setMatrixAt(count++, matrix.compose(at, turn, size.setScalar(ball.radius * 1.5)));
       }
     }
     balls.count = shadows.count = count;

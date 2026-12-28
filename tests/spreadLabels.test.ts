@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { spreadLabels } from '../src/ui/spreadLabels';
+import { LINE, spreadLabels } from '../src/ui/spreadLabels';
 
 const spread = (y: number[], order = y.map((_, i) => i)) => {
   const out = y.map(() => 0);
@@ -12,16 +12,16 @@ it('leaves names beside their markers when there is room', () => {
 });
 
 it('spreads a bunch evenly around its middle, and keeps it on the bar', () => {
-  expect(spread([100, 100, 100]).out).toEqual([85, 100, 115]);
-  expect(spread([0, 0, 0, 0, 0, 0]).out).toEqual([0, 15, 30, 45, 60, 75]);
-  expect(spread([200, 200, 200]).out).toEqual([170, 185, 200]);
+  expect(spread([100, 100, 100]).out).toEqual([100 - LINE, 100, 100 + LINE]);
+  expect(spread([0, 0, 0, 0, 0, 0]).out).toEqual([0, 1, 2, 3, 4, 5].map((i) => i * LINE));
+  expect(spread([200, 200, 200]).out).toEqual([200 - 2 * LINE, 200 - LINE, 200]);
   for (let run = 0; run < 300; run++) {
     const y = Array.from({ length: 6 }, (_, i) => ((run * 37 + i * i * 53) % 201) * (run % 3 ? 1 : 0.2));
     const { out, order } = spread(y);
     order.forEach((id, i) => {
       expect(out[id]).toBeGreaterThanOrEqual(0);
       expect(out[id]).toBeLessThanOrEqual(200);
-      if (i > 0) expect(out[id] - out[order[i - 1]]).toBeGreaterThanOrEqual(15 - 1e-9);
+      if (i > 0) expect(out[id] - out[order[i - 1]]).toBeGreaterThanOrEqual(LINE - 1e-9);
     });
   }
 });

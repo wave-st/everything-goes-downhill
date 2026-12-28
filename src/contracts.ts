@@ -9,7 +9,7 @@ import type { Kicker, Vec3 } from './sim/terrain';
  */
 export type { Kicker, Landing, Obstacle, RawInput, SkierPose, Vec3 };
 
-export type RacerId = number; // 0..5, a slot in the race
+export type RacerId = number; // 0..11, a slot in the race
 export type RiderKind = 'ski' | 'board';
 export type ItemId = 'rocket' | 'snowball' | 'banana' | 'spring' | 'megaball' | 'goat';
 export type CrashCause = 'landing' | 'obstacle' | 'racer' | 'avalanche' | ItemId;
@@ -56,6 +56,7 @@ export interface AvalancheLane {
   readonly speed: number;
   readonly lasts: number; // seconds one ball rolls
   readonly period: number; // seconds from one ball to the next
+  readonly balls: number; // rolling at the same time, at most
   readonly phase: number;
 }
 export interface AvalancheZone {
@@ -125,8 +126,8 @@ export interface RaceViewPart {
 /** Supplies input for a racer: fingers, a bot, or nothing. Also asked during the countdown. */
 export type Driver = (ctx: RaceContext, id: RacerId, dt: number) => Readonly<RawInput>;
 
-/** How long it takes to come down: 3 to 4 minutes, or 5 to 7. */
-export type TrackLength = 'quick' | 'normal';
+/** How long it takes to come down: 2 minutes, 4, or 3 with a lot in the way. */
+export type TrackLength = 'quick' | 'normal' | 'hard';
 
 /** What the menu hands over to start a race. */
 export interface RaceSetup {

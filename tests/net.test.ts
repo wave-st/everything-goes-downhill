@@ -126,7 +126,7 @@ describe('messages', () => {
       { t: 'hello', v: PROTOCOL, name: 'x', host: 'k'.repeat(65), since: 1 },
       { t: 'room', members: [], race: null }, { t: 'room', members: 'abc', race: null },
       { t: 'room', members: [player, player], race: null },
-      { t: 'room', members: Array.from({ length: 7 }, (_, i) => ({ id: `${i}`, name: 'x' })), race: null },
+      { t: 'room', members: Array.from({ length: 13 }, (_, i) => ({ id: `${i}`, name: 'x' })), race: null },
       { t: 'room', members: [player], race: { ...plan, seed: -1 } },
       { t: 'room', members: [player], race: { ...plan, seed: 1.5 } },
       { t: 'room', members: [player], race: { ...plan, seed: 0 } },
@@ -229,11 +229,11 @@ describe('a room', () => {
     expect(host.room.raceTime()).toBeLessThan(-COUNTDOWN);
   });
 
-  it('is full with six', () => {
-    const { players } = makeRoom(GOOD, 6);
+  it('is full with twelve', () => {
+    const { players } = makeRoom(GOOD, 12);
     expect(players.filter((p) => p.closed === 'full')).toHaveLength(1);
-    expect(players.filter((p) => p.closed === null && p.room.isIn)).toHaveLength(6);
-    expect(players[0].room.members.length).toBe(6);
+    expect(players.filter((p) => p.closed === null && p.room.isIn)).toHaveLength(12);
+    expect(players[0].room.members.length).toBe(12);
   });
 
   it('stays with its host when they reload the page or copy the tab, and a guest never takes over', () => {
@@ -495,4 +495,22 @@ describe('cheating', () => {
     expect(Math.abs(host.flow!.race.racers[id(cheat)].pose.x)).toBeLessThan(300);
     expect(host.flow!.race.racers[id(victim)].distance).toBeGreaterThan(at - 20);
   });
+});
+
+describe('a full room of twelve', () => {
+  it('lets twelve in and no more, races, and agrees about the result', () => {
+    const { net, players, host } = makeRoom(GOOD, 12);
+    expect(host.room.members.length).toBe(12);
+    const inside = players.filter((p) => p.room.isIn);
+    expect(inside.length).toBe(12);
+    host.room.start({ elastic: true });
+    play(net, players, 25);
+    for (const p of inside) {
+      expect(p.flow!.race.racers.length).toBe(12);
+      // Everybody sees everybody moving.
+      for (const r of p.flow!.race.racers) expect(r.distance).toBeGreaterThan(100);
+    }
+    const starts = inside.map((p) => p.wentAt!);
+    expect(Math.max(...starts) - Math.min(...starts)).toBeLessThan(100);
+  }, 60_000);
 });

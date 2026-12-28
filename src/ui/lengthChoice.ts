@@ -1,20 +1,22 @@
 import type { TrackLength } from '../contracts';
+import { isMode } from '../sim/trackMix';
 import { button, el } from './dom';
 
 const STORAGE = 'downhill-length';
-const LENGTHS: [TrackLength, string, string][] = [['quick', 'Quick', '3-4 min'], ['normal', 'Normal', '5-7 min']];
+export const LENGTHS: [TrackLength, string, string][] = [['quick', 'Quick', '2 min'], ['normal', 'Normal', '4 min'], ['hard', 'Hard', '3 min']];
 
 /** For when storage is blocked: remembered for this visit only. */
 let chosen: TrackLength = 'quick';
 try {
-  if (localStorage.getItem(STORAGE) === 'normal') chosen = 'normal';
+  const saved = localStorage.getItem(STORAGE);
+  if (isMode(saved)) chosen = saved;
 } catch {
   // Quick, then.
 }
 
 export const loadLength = () => chosen;
 
-/** Two buttons for how long the next mountain is. The choice stays on this device. */
+/** Three buttons for how long and how hard the next mountain is. The choice stays on this device. */
 export function lengthChoice() {
   const buttons = LENGTHS.map(([length, name, time]) => {
     const node = button('', () => {
@@ -31,7 +33,7 @@ export function lengthChoice() {
   });
   const show = () => buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(LENGTHS[i][0] === chosen)));
   show();
-  const row = el('div', { className: 'row', ariaLabel: 'Length of the race' }, ...buttons);
+  const row = el('div', { className: 'row', ariaLabel: 'Kind of race' }, ...buttons);
   row.setAttribute('role', 'group');
   return row;
 }

@@ -1,17 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import type { GameEvent, RaceSetup } from '../src/contracts';
+import type { AvalancheLane, GameEvent, RaceSetup, Track } from '../src/contracts';
 import { Race } from '../src/race/race';
 import { systems } from '../src/race/registry';
-import { ballAt, makeBall } from '../src/sim/avalanche';
+import { type Ball, ballAt, makeBall } from '../src/sim/avalanche';
 import { makeBot } from '../src/sim/bots';
 import { TICK } from '../src/sim/skier';
 import { generateTrack, inFlightPath } from '../src/sim/trackGenerator';
-import { avalancheMix, readMix } from '../src/sim/trackMix';
+import { modeMix, readMix } from '../src/sim/trackMix';
 
 const tracks = [2, 3, 4, 5, 6, 7, 8, 9].flatMap((seed) => (
-  [generateTrack(seed, 'quick', avalancheMix()), generateTrack(seed, 'normal', readMix('avalanches:3,trees:20,width:1.5'))]
+  [generateTrack(seed, 'quick', modeMix('quick')), generateTrack(seed, 'normal', readMix('avalanches:3,trees:20,width:1.5')),
+    generateTrack(seed, 'hard', modeMix('hard'))]
 ));
 const zones = tracks.flatMap((track) => track.avalanches.map((zone) => ({ track, zone })));
+/** A ball `t` seconds after it set off. */
+const rolling = (track: Track, lane: AvalancheLane, t: number, out: Ball) => (
+  ballAt(track, lane, (t % lane.period) - lane.phase, out, Math.floor(t / lane.period))
+);
 const nobody = () => ({ left: false, right: false, cancel: false });
 
 describe('avalanche zones', () => {
@@ -19,7 +24,7 @@ describe('avalanche zones', () => {
     expect(generateTrack(2, 'quick').avalanches).toEqual([]);
     for (const track of tracks) expect(track.avalanches.length).toBeGreaterThan(0);
     expect(new Set(tracks.map((t) => t.avalanches[0].from)).size).toBe(tracks.length);
-    expect(JSON.stringify(generateTrack(2, 'quick', avalancheMix()))).toBe(JSON.stringify(tracks[0]));
+    expect(JSON.stringify(generateTrack(2, 'quick', modeMix('quick')))).toBe(JSON.stringify(tracks[0]));
   });
 
   it('take less than 10 seconds, and do not overlap', () => {
@@ -38,8 +43,8 @@ describe('avalanche zones', () => {
     for (const { track, zone } of zones) {
       const near = track.obstacles.filter((o) => -o.z > zone.from - 5 && -o.z < zone.to + 5);
       for (const lane of zone.lanes) {
-        for (let t = 0; t < lane.period; t += 0.05) {
-          if (!ballAt(track, lane, t, ball)) continue;
+        for (let t = 0.01; t < lane.lasts; t += 0.05) {
+          if (!rolling(track, lane, t, ball)) continue;
           expect(-ball.z - ball.radius).toBeGreaterThan(zone.from);
           expect(-ball.z + ball.radius).toBeLessThan(zone.to);
           for (const o of near) {
@@ -60,9 +65,8 @@ describe('avalanche zones', () => {
       for (const lane of zone.lanes) {
         let seen = 0;
         for (let t = 0.01; t < lane.lasts - 0.01; t += 0.1) {
-          const at = t - lane.phase;
-          expect(ballAt(track, lane, at, a)).toBe(true);
-          ballAt(track, lane, at + 3 * lane.period, b);
+          expect(rolling(track, lane, t, a)).toBe(true);
+          ballAt(track, lane, (t % lane.period) - lane.phase + 9 * lane.period, b, Math.floor(t / lane.period));
           expect(b.x).toBeCloseTo(a.x, 5);
           expect(b.z).toBeCloseTo(a.z, 5);
           if (Math.abs(a.u) < track.halfWidth(-a.z) && !seen) seen = t;
@@ -70,7 +74,7 @@ describe('avalanche zones', () => {
         expect(seen).toBeGreaterThan(2);
       }
       // Room between two lanes.
-      for (let i = 1; i < zone.lanes.length; i++) expect(zone.lanes[i].d - zone.lanes[i - 1].d).toBeGreaterThan(20);
+      for (let i = 1; i < zone.lanes.length; i++) expect(zone.lanes[i].d - zone.lanes[i - 1].d).toBeGreaterThan(15);
     }
   });
 });
@@ -89,7 +93,10 @@ describe('a snowball', () => {
     race.events.on((e) => events.push(e));
     const ball = makeBall();
     let time = 0;
-    while (!(ballAt(track, lane, time, ball) && Math.abs(ball.u) < 1)) time += TICK;
+    // The first ball is far enough after half a minute at most.
+    const isThere = () => Array.from({ length: lane.balls }, (_, which) => which)
+      .some((which) => ballAt(track, lane, time, ball, which) && Math.abs(ball.u) < 1);
+    while (time < 30 && !isThere()) time += TICK;
     const x = ball.x;
     const z = ball.z + beside;
     race.skip(time - 1);

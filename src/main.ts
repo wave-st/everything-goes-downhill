@@ -13,7 +13,7 @@ import { RaceView } from './render/raceView';
 import { botName, type BotLevel } from './sim/bots';
 import { clamp } from './sim/math';
 import { FIRST_SLOPE_SEED, createTrack } from './sim/track';
-import { avalancheMix, readMix } from './sim/trackMix';
+import { isMode, modeMix, readMix } from './sim/trackMix';
 import { COMBO, Tricks, trickPoints } from './sim/tricks';
 import { openApp } from './ui/app';
 import type { Game, RaceRules } from './ui/game';
@@ -37,8 +37,8 @@ const hud = new Hud(tryRestart);
 const input = new Input(canvas, tryRestart, document.querySelector<HTMLElement>('#item')!);
 setUpFullscreen(document.querySelector<HTMLElement>('#fullscreen')!);
 
-/** `?level=easy`, `normal` or `hard`. */
-const botLevel = (['easy', 'normal', 'hard'] as BotLevel[]).find((l) => l === params.get('level')) ?? 'normal';
+/** `?level=easy`, `normal` or `hard`. Otherwise it depends on the kind of race. */
+const botLevel = (['easy', 'normal', 'hard'] as BotLevel[]).find((l) => l === params.get('level'));
 
 /** From the map builder. Only its test rides use this, so it never changes while the page is open. */
 const mapText = params.get('map');
@@ -78,7 +78,7 @@ function startRace(next: RaceSetup, nextRules: RaceRules = {}) {
     view?.dispose();
     builtLength = setup.length;
     builtAvalanches = !!setup.avalanches;
-    const mix = mapMix ?? (setup.avalanches ? avalancheMix() : undefined);
+    const mix = mapMix ?? (setup.length && modeMix(setup.length, setup.avalanches));
     view = new RaceView(createTrack(setup.seed, setup.length, mix), setup.racers.length, viewParts);
     resize();
   }
@@ -97,7 +97,7 @@ function restart() {
   if (!view) return;
   race?.dispose();
   race = new Race(setup, {
-    track: view.track, localDriver: () => input.state, makeBot: (seed, id) => makeBot(seed, id, botLevel), systems,
+    track: view.track, localDriver: () => input.state, makeBot: (seed, id) => makeBot(seed, id, botLevel ?? (setup.length === 'hard' ? 'hard' : 'normal')), systems,
     countdown: rules.countdown, putBack: rules.remotes ? true : undefined,
   });
   flow = new RaceFlow(race, { ...rules, length: setup.length, remotes: rules.remotes?.(race) });
@@ -232,13 +232,14 @@ function frame(now: number) {
   drawn?.();
 }
 
-/** One local skier. `?racers=6` adds bots, `?seed=7` and `?length=quick` or `normal` pick another track, for testing. */
+/** One local skier. `?racers=6` adds bots, `?seed=7` and `?length=quick`, `normal` or `hard` pick another track, for testing. */
 function defaultSetup(): RaceSetup {
   const count = clamp(Math.floor(Number(params.get('racers'))) || 1, 1, 6);
+  const length = params.get('length');
   const seed = Math.trunc(Number(params.get('seed'))) || FIRST_SLOPE_SEED;
   return {
     seed,
-    length: (['quick', 'normal'] as TrackLength[]).find((l) => l === params.get('length')),
+    length: isMode(length) ? length : undefined,
     localId: 0,
     racers: Array.from({ length: count }, (_, i) => ({
       name: i === 0 ? 'You' : botName(seed, i), kind: 'ski', hat: 'none', control: i === 0 ? 'local' : 'bot',

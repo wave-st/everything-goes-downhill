@@ -1,4 +1,6 @@
-/** How much of everything a generated track gets. The standard values give the normal tracks. */
+import type { TrackLength } from '../contracts';
+
+/** How much of everything a generated track gets. The standard values add and remove nothing. */
 export interface TrackMix {
   /** Times the usual amount. */
   jumps: number;
@@ -11,8 +13,10 @@ export interface TrackMix {
   /** Per kilometre, spread over the whole piste, on top of the usual ones. */
   trees: number;
   rocks: number;
-  /** Zones with rolling snowballs: 1 for one about every 1800 m. */
+  /** Zones with rolling snowballs: 1 for one about every 1300 m. */
   avalanches: number;
+  /** Times the usual number of snowballs in every zone. */
+  snowballs: number;
 }
 
 type Range = readonly [min: number, max: number, step: number, standard: number];
@@ -28,13 +32,26 @@ export const MIX_RANGES: Readonly<Record<keyof TrackMix, Range>> = {
   width: [0.6, 2, 0.05, 1],
   forest: [0, 1.6, 0.1, 1],
   avalanches: [0, 3, 0.5, 0],
+  snowballs: [0.5, 2, 0.25, 1],
 };
 export const MIX_KEYS = Object.keys(MIX_RANGES) as (keyof TrackMix)[];
 
 export const standardMix = () => Object.fromEntries(MIX_KEYS.map((key) => [key, MIX_RANGES[key][3]])) as unknown as TrackMix;
 
-/** The normal tracks, with avalanches. */
-export const avalancheMix = (): TrackMix => ({ ...standardMix(), avalanches: 1 });
+/** What the game itself uses for each kind of race. */
+const MODE_MIX: Readonly<Record<TrackLength, Partial<TrackMix>>> = {
+  quick: { trees: 6, rocks: 4, quiet: 0.3, avalanches: 1 },
+  normal: { trees: 6, rocks: 4, quiet: 0.3, avalanches: 1 },
+  hard: { trees: 20, rocks: 12, quiet: 0, tight: 1.5, jumps: 1.25, avalanches: 1.5, snowballs: 1.5 },
+};
+export const MODES = Object.keys(MODE_MIX) as TrackLength[];
+export const isMode = (value: unknown): value is TrackLength => MODES.some((mode) => mode === value);
+
+export function modeMix(mode: TrackLength, hasAvalanches = true): TrackMix {
+  const mix = { ...standardMix(), ...MODE_MIX[mode] };
+  if (!hasAvalanches) mix.avalanches = 0;
+  return mix;
+}
 
 /** `jumps:2,trees:20`: only what differs from the standard. */
 export const writeMix = (mix: TrackMix) =>

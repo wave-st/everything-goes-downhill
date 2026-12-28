@@ -8,14 +8,12 @@ import { spreadLabels } from './spreadLabels';
 export class ProgressBar {
   private race: Race | null = null;
   private height = 0;
-  private markers: HTMLElement[] = [];
-  private labels: HTMLElement[] = [];
+  private rows: HTMLElement[] = [];
   private order: number[] = [];
   private progress: number[] = [];
   private y: number[] = [];
-  private labelY: number[] = [];
+  private rowY: number[] = [];
   private shownY: number[] = [];
-  private shownLabelY: number[] = [];
 
   constructor(private readonly root: HTMLElement) {
     // Measured only when the size changes, never while updating.
@@ -26,22 +24,20 @@ export class ProgressBar {
     this.race = race;
     const { racers, localId } = race;
     this.root.hidden = racers.length < 2;
-    this.markers = racers.map((r) => {
+    // Everybody has a circle, moved apart where several are close together.
+    this.rows = racers.map((r) => {
       const { hat, jacket } = OUTFITS[r.id % OUTFITS.length];
-      const marker = el('i', { className: r.id === localId ? 'me' : '' });
+      const marker = el('i');
       marker.style.background = `linear-gradient(${css(hat)} 42%, ${css(jacket)} 42%)`;
-      return marker;
+      const isMe = r.id === localId;
+      return el('div', { className: isMe ? 'me' : '' }, marker, el('span', {}, isMe ? 'You' : r.name));
     });
-    this.labels = racers.map((r) => (
-      el('span', { className: r.id === localId ? 'me' : '' }, r.id === localId ? 'You' : r.name)
-    ));
-    this.root.replaceChildren(...this.markers, ...this.labels);
+    this.root.replaceChildren(...this.rows);
     this.order = racers.map((r) => r.id);
     this.progress = racers.map(() => 0);
     this.y = racers.map(() => 0);
-    this.labelY = racers.map(() => 0);
+    this.rowY = racers.map(() => 0);
     this.shownY = racers.map(() => -1);
-    this.shownLabelY = racers.map(() => -1);
   }
 
   /** Call about ten times a second. The stylesheet makes the steps smooth. */
@@ -54,10 +50,9 @@ export class ProgressBar {
       this.progress[r.id] = progress;
       this.y[r.id] = clamp(progress / track.length, 0, 1) * this.height;
     }
-    spreadLabels(this.order, this.progress, this.y, this.labelY, this.height);
+    spreadLabels(this.order, this.progress, this.y, this.rowY, this.height);
     for (let id = 0; id < racers.length; id++) {
-      move(this.markers[id], this.y[id], this.shownY, id);
-      move(this.labels[id], this.labelY[id], this.shownLabelY, id);
+      move(this.rows[id], this.rowY[id], this.shownY, id);
     }
   }
 }

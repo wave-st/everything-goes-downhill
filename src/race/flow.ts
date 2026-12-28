@@ -6,10 +6,10 @@ import type { Race } from './race';
 /** Seconds of 3-2-1 before go. */
 export const COUNTDOWN = 3;
 /** The first racer down starts this countdown. Whoever isn't down when it ends did not finish. */
-export const FINISH_WAIT: Readonly<Record<TrackLength, number>> = { quick: 30, normal: 60 };
+export const FINISH_WAIT: Readonly<Record<TrackLength, number>> = { quick: 30, normal: 60, hard: 45 };
 /** Once the third racer is down, no more than this is left. */
 export const THIRD_WAIT = 10;
-/** And after this in any case. A normal track takes 5 to 8 minutes. */
+/** And after this in any case. A normal track takes about 4 minutes. */
 export const TIME_LIMIT = 900;
 /** A browser that fell further behind than this skips the time instead of simulating it. */
 const MAX_CATCH_UP = 0.5;

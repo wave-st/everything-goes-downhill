@@ -6,10 +6,11 @@ Snapshot of 28 December 2026. [TODO.md](TODO.md) has the live task list, and
 ## Where things are
 
 - **Live game (`main`):** single player against five bots, multiplayer rooms for up to
-  six, tricks, boost, crashes, a new mountain for every race.
-- **Two lengths:** quick (3 to 4 minutes, about 7.5 km) and normal (5 to 7 minutes, about
-  13 km), chosen in the menu or by the host. The 90-second tracks remain for tests and
-  links with `?seed=`.
+  twelve, tricks, boost, crashes, a new mountain for every race.
+- **Three kinds of race:** quick (2 minutes, about 4 km), normal (4 minutes, 8.5 km) and
+  hard (3 minutes, 6 km, twice the obstacles, more snowballs, harder bots). Chosen in the
+  menu or by the host; what each has is in `MODE_MIX` in `src/sim/trackMix.ts`. The
+  90-second tracks remain for tests and links with `?seed=`.
 - `m1-multiplayer` and `a4-lengths` are merged and no longer needed.
 
 ## Map builder
@@ -30,12 +31,13 @@ Single player does not use it.
 ## Avalanche zones
 
 A switch in the menu and in the host's lobby (on at first), and a slider in the map
-builder. Quick tracks get about 3 zones and normal ones 6, each 140 to 280 m (4 to 8
-seconds), at random where nobody is in the air. Yellow signs on both sides mark them.
-Balls follow fixed lanes, seen as grooves in the snow, always from the same side; they
-are in sight for over 2 seconds before they reach the piste. Where a ball is follows
-from the track and the race time, so nothing is sent between browsers. See
-`src/sim/avalanche.ts`. Bots are hit in about 1 of 10 zones.
+builder. Quick tracks get about 2 zones, normal ones 5 and hard ones 4, each up to
+280 m (8 seconds), at random where nobody is in the air. Yellow signs on both sides mark
+them. Balls follow fixed lanes, seen as grooves in the snow, always from the same side,
+one every 3 to 4 seconds (2 to 3 in hard races). They are in sight for over 2 seconds
+before they reach the piste. Where a ball is follows from the track and the race time,
+so nothing is sent between browsers. See `src/sim/avalanche.ts`. Bots are hit in about
+1 of 5 zones.
 
 ## How a race ends
 
@@ -54,7 +56,7 @@ so logs of several phones can be matched. Code: `src/diagnostics/`.
 
 ## Checked
 
-- 158 tests and the build pass.
+- 160 tests and the build pass.
 - Three Chromium pages through a local relay: join by link and by code, race,
   countdown, DNF, the same results everywhere, logs, second race on a new mountain.
 - Single player with touch in portrait and landscape, up to the results.

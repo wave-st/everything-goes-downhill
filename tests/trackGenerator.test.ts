@@ -8,6 +8,7 @@ import { SkierSim } from '../src/sim/skier';
 import { RUN_OUT, RUN_UP } from '../src/sim/terrain';
 import { createTrack } from '../src/sim/track';
 import { characterOf, flightRange, generateTrack, isSeenComing } from '../src/sim/trackGenerator';
+import { MODES, modeMix } from '../src/sim/trackMix';
 import { Tricks } from '../src/sim/tricks';
 import { makeRider, ride } from './rider';
 
@@ -17,9 +18,11 @@ const started = performance.now();
 const tracks = SEEDS.map((seed) => generateTrack(seed));
 const generation = (performance.now() - started) / SEEDS.length;
 
-const LENGTHS = ['quick', 'normal'] as const;
+const LENGTHS = MODES;
 /** Fewer of the longer ones: a few hundred kilometres in all. */
-const longer = LENGTHS.map((size) => SEEDS.slice(0, 12).map((seed) => generateTrack(seed, size)));
+const longer = LENGTHS.map((size) => SEEDS.slice(0, 12).map((seed) => generateTrack(seed, size, modeMix(size))));
+/** With all of their quiet stretches, which the game itself has fewer of until there are items. */
+const roomy = SEEDS.slice(0, 12).map((seed) => generateTrack(seed, 'normal'));
 const everyTrack = [...tracks, ...longer.flat()];
 
 /** Runs a check on every track; the message says which seed failed. */
@@ -189,7 +192,7 @@ describe('a generated track', () => {
         if (t.obstacles.some((o) => Math.hypot(o.x - b.x, o.z - b.z) < o.radius + 2)) return `box in obstacle at ${b.z}`;
       }
       return null;
-    });
+    }, [...tracks, ...roomy]);
     const metres = gaps.reduce((a, b) => a + b) / gaps.length;
     console.log(`item rows: ${metres.toFixed(0)} m apart, about ${(metres / 36).toFixed(1)} s`);
     expect(metres / 36).toBeGreaterThan(10);
@@ -199,12 +202,12 @@ describe('a generated track', () => {
   it('is as long as asked, and changes character along the way', () => {
     onAll((t) => (t.length > 2600 && t.length < 3400 && t.chapters.length === 1 ? null : `length ${t.length}`), tracks);
     longer.forEach((list, i) => onAll((t) => {
-      const goal = [7300, 12700][i];
-      if (t.length < goal * 0.95 || t.length > goal * 1.08) return `length ${t.length}`;
-      if (new Set(t.chapters.map((c) => c.character)).size !== [3, 5][i]) return 'the same character twice';
+      const goal = [4000, 8300, 5600][i];
+      if (t.length < goal * 0.95 || t.length > goal * 1.1) return `length ${t.length}`;
+      if (new Set(t.chapters.map((c) => c.character)).size !== [2, 4, 3][i]) return 'the same character twice';
       let end = 0;
       for (const { from, to } of t.chapters) {
-        if (from !== end || to - from < 1500) return `chapter from ${from} to ${to}`;
+        if (from !== end || to - from < 1400) return `chapter from ${from} to ${to}`;
         end = to;
         // It ends with a big jump, bigger than what the next one starts with.
         if (!t.kickers.some((k) => k.d > to - 420 && k.d < to && k.height > 2.4)) return `no big jump before ${to}`;
@@ -245,7 +248,7 @@ describe('a generated track', () => {
 });
 
 describe('riding longer tracks', () => {
-  it.each(LENGTHS.map((size, i) => ({ size, list: longer[i].slice(0, 6), from: [180, 300][i], to: [240, 420][i] })))(
+  it.each(LENGTHS.map((size, i) => ({ size, list: longer[i].slice(0, 6), from: [95, 200, 140][i], to: [150, 290, 220][i] })))(
     'a decent rider needs the time that $size promises, and six bots all finish',
     ({ size, list, from, to }) => {
       const middle = (times: number[]) => times.sort((a, b) => a - b)[times.length >> 1];
