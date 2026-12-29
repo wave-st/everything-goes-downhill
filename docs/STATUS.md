@@ -25,8 +25,8 @@ The ordinary game does not use the settings: to make some the standard, change t
 
 `camera.html`, not linked in the game: sliders for camera height and angle on a real quick
 track. A bot skis, or you do with "Ride myself". "Copy settings" gives a line such as
-`camHeight 3.4, camTilt 2`; to make it the standard, change `src/tuning.ts`. `camTilt` is
-0 in the game, so the camera there is as before.
+`camHeight 3.5, camTilt 3`; to make it the standard, change `src/tuning.ts`. Those two are
+the owner's choice and what the game uses now (before: 2.9 and 0).
 
 ## Close races
 

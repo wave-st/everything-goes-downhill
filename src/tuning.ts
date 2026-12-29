@@ -54,8 +54,8 @@ export const TUNING = {
 
   // Camera
   camDistance: 7.2,
-  camHeight: 2.9,
-  camTilt: 0, // degrees the view is turned further down; below 0 it looks further up
+  camHeight: 3.5,
+  camTilt: 3, // degrees the view is turned further down; below 0 it looks further up
   camFov: 60,
   camFovSpeed: 20, // extra field of view at full speed
   camTurn: 4.5, // how fast the camera swings behind the skier

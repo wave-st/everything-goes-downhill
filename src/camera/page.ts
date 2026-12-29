@@ -17,7 +17,7 @@ const SEED = 7;
 const REST = 2;
 const SETTINGS = [
   { id: 'height', key: 'camHeight', step: 0.1, show: (v: number) => `${v.toFixed(1)} m` },
-  { id: 'angle', key: 'camTilt', step: 0.5, show: (v: number) => (v === 0 ? 'standard' : `${Math.abs(v)}° further ${v > 0 ? 'down' : 'up'}`) },
+  { id: 'angle', key: 'camTilt', step: 0.5, show: (v: number) => (v === 0 ? '0°' : `${Math.abs(v)}° ${v > 0 ? 'down' : 'up'}`) },
 ] as const;
 const standard = { ...TUNING };
 
