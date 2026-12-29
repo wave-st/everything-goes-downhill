@@ -73,7 +73,7 @@ so logs of several phones can be matched. Code: `src/diagnostics/`.
 
 ## Checked
 
-- 179 tests and the build pass.
+- 181 tests and the build pass.
 - Items in Chromium with phone emulation, in portrait and landscape, and between two pages
   through a local relay: switches, a shield seen by the other page, a banana hit.
 - Three Chromium pages through a local relay: join by link and by code, race,

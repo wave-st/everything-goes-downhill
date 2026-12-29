@@ -45,6 +45,10 @@ These are first guesses to tune by playing, not fixed requirements.
 - The boost meter shows how much boost is left.
 - Later, perhaps: a reward for passing a tree or rock closely without touching it.
 
+**Beside the track**
+- Deep snow: 15% slower, within half a second and until back on the track.
+  Nothing changes in the air.
+
 **Crashes**
 - Bad landings, hard obstacle hits and item hits turn the racer into a ragdoll.
 - After a tumble of 3.4 s and 1 s of lying still, back in control at starting speed, on the track, with 1.5 s of protection.

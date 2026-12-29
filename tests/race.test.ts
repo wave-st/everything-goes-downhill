@@ -84,7 +84,9 @@ describe('a race', () => {
 
   it('leaves a lone racer who slides off to the restart', () => {
     const { race, events } = makeRace(setupOf('local'));
-    seconds(race, 60);
+    // Far up the hillside.
+    race.local.sim.reset(300, track.halfWidth(300) + 60);
+    seconds(race, 5);
     expect(race.local.sim.outOfBounds).toBe(true);
     expect(count(events, 'respawn')).toBe(0);
   });

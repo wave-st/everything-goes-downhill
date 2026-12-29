@@ -8,6 +8,10 @@ import { courseYaw, isOutOfBounds, type Vec3 } from './terrain';
 export const TICK = 1 / 120;
 const SKIER_RADIUS = 0.45;
 const TAU = Math.PI * 2;
+/** This far (m) beyond the edge of the track the snow is deep. It takes hold and lets go within these times (s). */
+const WILD_FROM = 0.5;
+const SINK_TIME = 0.5;
+const CLIMB_TIME = 1.5;
 /** Extra downhill pull while boosting. */
 const BOOST_PULL = 0.7;
 /** Push for whoever is far behind (m/s²), and the speeds between which it fades: ramps are not made for more. */
@@ -76,6 +80,8 @@ export class SkierSim {
   private buffer = 0;
   private bufferCharge = 0;
   private bumpCooldown = 0;
+  /** How deep in the snow beside the track, 0..1. */
+  private sunk = 0;
 
   constructor(
     readonly track: Track,
@@ -215,7 +221,7 @@ export class SkierSim {
     v.y = -(n.x * v.x + n.z * v.z) / n.y;
     this.controls.reset();
     this.grounded = true;
-    this.airtime = this.slip = 0;
+    this.airtime = this.slip = this.sunk = 0;
     this.spinSpeed = this.flipSpeed = this.buffer = this.bumpCooldown = 0;
     this.outOfBounds = this.jumped = false;
     Object.assign(this.prev, p);
@@ -340,7 +346,14 @@ export class SkierSim {
     const regained = Math.sqrt(Math.max(0, before * before - across * across));
     if (along > 0) along = lerp(along, regained, T.slideKeep);
 
-    const drag = lerp(T.drag, T.tuckDrag, p.tuck) * (1 + HOLD_DRAG * Math.max(0, -this.elastic)) * before * before;
+    // Beside the track: the speed itself sinks at once, and drag keeps the top speed just as much lower.
+    const isWild = Math.abs(p.x - this.track.centerX(-p.z)) > this.track.halfWidth(-p.z) + WILD_FROM;
+    const sunk = clamp(this.sunk + (isWild ? dt / SINK_TIME : -dt / CLIMB_TIME), 0, 1);
+    if (sunk > this.sunk) along *= T.wildKeep ** (sunk - this.sunk);
+    this.sunk = sunk;
+    const deep = lerp(1, 1 / (T.wildKeep * T.wildKeep), sunk);
+
+    const drag = deep * lerp(T.drag, T.tuckDrag, p.tuck) * (1 + HOLD_DRAG * Math.max(0, -this.elastic)) * before * before;
     const brake = this.finished ? 9 : 0;
     const slowdown = drag + T.snowFriction + T.carveFriction * Math.abs(Math.sin(this.slip)) + brake;
     // Friction never stops the skier completely.
