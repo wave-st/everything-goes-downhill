@@ -129,12 +129,17 @@ body:not(.managed) :is(#pause, #place, #closing, #progress) { display: none; }
   font-size: 11px; line-height: 14px; font-weight: 800; border-radius: 5px; background: #22315c8c; color: var(--cream);
 }
 #progress .me span { background: var(--sunny); color: var(--navy); font-weight: 900; }
-/* The last seconds, once somebody is down. */
+/* The last seconds, once somebody is down. Right below the numbers and buttons, so that it leaves the slope free. */
 #closing {
-  left: 58%; top: 33%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 4px 16px; white-space: nowrap;
-  border: 3px solid var(--navy); border-radius: 18px; background: var(--coral); color: #fff; font-size: 18px; font-weight: 900; font-style: italic;
+  left: max(50%, 204px); /* right of the names */
+  top: calc(max(12px, env(safe-area-inset-top)) + 114px); transform: translateX(-50%); display: flex; align-items: center; gap: 6px;
+  padding: 1px 12px; white-space: nowrap; border: 3px solid var(--navy); border-radius: 14px; background: var(--coral); color: #fff;
+  font-size: 15px; font-weight: 900; font-style: italic;
 }
-#closing b { min-width: 1.2em; text-align: center; font-size: 34px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+#closing b { min-width: 1.2em; text-align: center; font-size: 22px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+@media (min-height: 501px) {
+  body:has(#closing:not([hidden])) :is(#air, #toast) { top: max(22%, calc(max(12px, env(safe-area-inset-top)) + 150px)); }
+}
 body.no-restart #restart { display: none; }
 body.no-restart #fullscreen { margin-right: 0; }
 body.no-restart #pause { margin-right: 62px; }
@@ -167,7 +172,9 @@ body.menu :is(.hud, .round) { visibility: hidden; }
   #place { top: max(12px, env(safe-area-inset-top)); margin-right: 186px; }
   body.no-restart #place { margin-right: 124px; }
   #progress { bottom: max(18px, env(safe-area-inset-bottom)); }
-  #closing { left: 50%; top: 29%; }
+  /* In the top row, between the speed and the place. */
+  #closing { left: calc(max(16px, env(safe-area-inset-left)) + 160px); top: max(12px, env(safe-area-inset-top)); transform: none; }
+  body:has(#closing:not([hidden])) #air { left: 48px; }
   body.managed #hint { padding-left: max(124px, calc(env(safe-area-inset-left) + 112px)); }
 }
 
