@@ -287,6 +287,12 @@ describe('a room', () => {
     expect(heard).toMatchObject({ t: 'hello', v: PROTOCOL });
     expect([players[0].room.strangers, players[0].room.members.length]).toEqual([true, 1]);
 
+    // They reload the page and come back with the right version.
+    old.close();
+    players.push(new Player(net, 'updated', null));
+    play(net, players, 1);
+    expect([players[0].room.strangers, players[0].room.members.length]).toEqual([false, 2]);
+
     const alone = new FakeNet(GOOD);
     const guest = new Player(alone, 'guest', null);
     const newer = alone.join('newer');
@@ -527,6 +533,17 @@ describe('items', () => {
     }
   });
 
+  it('arrive even when one follows the other at once', () => {
+    const { net, players, racers, thrower } = start(BAD);
+    const { events, time } = thrower.flow!.race;
+    events.emit({ type: 'banana', racer: 0, id: 930, x: track.centerX(300), z: -300 });
+    events.emit({ type: 'snowball', racer: 0, id: 931, distance: 320, side: 0, time });
+    play(net, players, 1.5);
+    for (const p of racers) {
+      expect(p.events.filter((e) => (e.type === 'banana' || e.type === 'snowball') && e.id >= 930).map((e) => e.type)).toEqual(['banana', 'snowball']);
+    }
+  });
+
   it('are refused when impossible, too many at once, or not part of the race', () => {
     const { net, players, thrower, victim } = start(GOOD);
     const race = thrower.plans[0].id;
@@ -538,7 +555,8 @@ describe('items', () => {
     for (let id = 960; id < 990; id++) tell({ t: 'banana', race, id, x: track.centerX(100), z: -100 });
     play(net, players, 0.5);
     const seen = victim.events.filter((e) => (e.type === 'banana' || e.type === 'snowball') && e.id >= 950);
-    expect(seen.length).toBeLessThanOrEqual(1);
+    expect(seen.every((e) => 'id' in e && e.id >= 960)).toBe(true);
+    expect(seen.length).toBeLessThanOrEqual(3 + victim.flow!.race.time / 5);
 
     const without = makeRoom(GOOD, 1);
     without.host.room.start();

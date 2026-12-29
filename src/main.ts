@@ -106,9 +106,9 @@ function startRace(next: RaceSetup, nextRules: RaceRules = {}) {
   log('race built', { seed: setup.seed, length: setup.length, avalanches: setup.avalanches, ravines: setup.ravines, twisty: setup.twisty, wild: setup.wild, items: setup.items?.join(','), me: setup.localId, racers, tookMs: Math.round(performance.now() - began) });
 }
 
-/** The restart button and key. */
+/** The restart button and key. The pause screen has a button of its own. */
 function tryRestart() {
-  if (!rules.noRestart) restart();
+  if (!rules.noRestart && !paused) restart();
 }
 
 /** Starts the same race again, at once. */
