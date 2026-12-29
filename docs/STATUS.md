@@ -21,6 +21,13 @@ real counts and test rides. "Copy settings" gives a line such as `trees:20,jumps
 The ordinary game does not use the settings: to make some the standard, change them in
 `src/sim/trackMix.ts`. Ramps, landings and crests stay clear whatever is chosen.
 
+## Camera test
+
+`camera.html`, not linked in the game: sliders for camera height and angle on a real quick
+track. A bot skis, or you do with "Ride myself". "Copy settings" gives a line such as
+`camHeight 3.4, camTilt 2`; to make it the standard, change `src/tuning.ts`. `camTilt` is
+0 in the game, so the camera there is as before.
+
 ## Close races
 
 The host's switch "Keep the race close" (on at first) pushes racers who are far behind

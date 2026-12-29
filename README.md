@@ -41,6 +41,8 @@ Add `?debug` to the address for sliders over the main constants. They apply inst
 
 With `?debug`, the console also has `game.race`, `game.restart()` and `game.startRace(setup)`. `?debug`, `?racers=6` and `?seed=7` skip the menu and start at once.
 
+`camera.html` is a page for only the camera: height and angle, with a bot skiing.
+
 ## Connection test
 
 `net-test.html`, also linked from the menu, checks whether two phones can talk directly:

@@ -6,7 +6,7 @@ export default defineConfig({
   build: {
     target: 'es2022',
     rollupOptions: {
-      input: { game: 'index.html', 'net-test': 'net-test.html', map: 'map.html' },
+      input: { game: 'index.html', 'net-test': 'net-test.html', map: 'map.html', camera: 'camera.html' },
     },
   },
 });
