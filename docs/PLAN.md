@@ -49,6 +49,11 @@ These are first guesses to tune by playing, not fixed requirements.
 - Deep snow: 15% slower, within half a second and until back on the track.
   Nothing changes in the air.
 
+**Wild mountain** (a switch, off at first)
+- Ice patches: a little extra pull, no friction, 20% of the usual grip and half the turning.
+  There is always at least 6 m of snow beside them. Nothing changes in the air.
+- One mountain in three is at night, chosen by the seed. Night only changes the looks.
+
 **Crashes**
 - Bad landings, hard obstacle hits and item hits turn the racer into a ragdoll.
 - After a tumble of 3.4 s and 1 s of lying still, back in control at starting speed, on the track, with 1.5 s of protection.
@@ -168,6 +173,14 @@ export interface RavineZone {
   readonly to: number;
 }
 
+/** An oval of ice on the piste, which follows the bends of the course. See src/sim/ice.ts. */
+export interface IcePatch {
+  readonly d: number; // distance down the course to its middle
+  readonly u: number; // offset of its middle from the middle of the course
+  readonly halfLength: number;
+  readonly halfWidth: number;
+}
+
 /** A track is a pure function of its seed and `TrackLength`. */
 export interface Track {
   readonly seed: number;
@@ -176,6 +189,7 @@ export interface Track {
   readonly kickers: readonly Kicker[];
   readonly itemBoxes: readonly { x: number; z: number }[];
   readonly ravines: readonly RavineZone[];
+  readonly ice: readonly IcePatch[]; // in the order in which they come
   centerX(distance: number): number;
   halfWidth(distance: number): number;
   height(x: number, z: number): number;
@@ -243,6 +257,7 @@ export interface RaceSetup {
   items?: readonly ItemId[]; // what boxes give; without any there are no boxes
   ravines?: boolean; // parts of the track are a narrow path between ravines
   twisty?: boolean; // the Twisty Mountain Special: many more sharp turns
+  wild?: boolean; // "wild mountain": ice patches, and some mountains are at night
   localId: RacerId;
   racers: { name: string; kind: RiderKind; hat: string; control: RacerView['control'] }[];
 }

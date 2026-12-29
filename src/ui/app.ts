@@ -6,7 +6,7 @@ import { button, el, isShown, logsButton, messageScreen, nameField, showScreen }
 import type { Game } from './game';
 import { loadLength } from './lengthChoice';
 import { cleanName, loadName, saveName } from './playerName';
-import { avalanches, chosenItems, ravines, twisty } from './switches';
+import { avalanches, chosenItems, ravines, twisty, wild } from './switches';
 import { raceOptions } from './raceOptions';
 import { Results, watchRace } from './raceScreen';
 
@@ -79,6 +79,7 @@ export function openApp(game: Game) {
       avalanches: avalanches.isOn,
       ravines: ravines.isOn,
       twisty: twisty.isOn,
+      wild: wild.isOn,
       items: chosenItems(),
       localId: 0,
       racers: Array.from({ length: BOTS + 1 }, (_, i) => ({
@@ -99,6 +100,7 @@ export function openApp(game: Game) {
     setup.avalanches = avalanches.isOn;
     setup.ravines = ravines.isOn;
     setup.twisty = twisty.isOn;
+    setup.wild = wild.isOn;
     setup.items = chosenItems();
     isSolo = true;
     stopWatching();

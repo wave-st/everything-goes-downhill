@@ -152,7 +152,7 @@ export class Room {
   }
 
   /** Only the host can. Everyone who is in takes part. */
-  start({ length = 'quick', elastic = false, avalanches = false, ravines = false, twisty = false, items = [] }: Partial<Pick<RacePlan, 'length' | 'elastic' | 'avalanches' | 'ravines' | 'twisty' | 'items'>> = {}) {
+  start({ length = 'quick', elastic = false, avalanches = false, ravines = false, twisty = false, wild = false, items = [] }: Partial<Pick<RacePlan, 'length' | 'elastic' | 'avalanches' | 'ravines' | 'twisty' | 'wild' | 'items'>> = {}) {
     if (this.closed || !this.isHost || this.race) return;
     this.race = {
       id: Math.floor(this.random() * 0xffffffff),
@@ -162,6 +162,7 @@ export class Room {
       avalanches,
       ravines,
       twisty,
+      wild,
       items,
       players: this.members.map((m) => ({ ...m })),
       at: null,
@@ -291,7 +292,7 @@ export class Room {
   // ---------------------------------------------------------------- starting a race
 
   private plan(plan: RacePlan) {
-    log('race planned', { race: plan.id, seed: plan.seed, length: plan.length, elastic: plan.elastic, avalanches: plan.avalanches, ravines: plan.ravines, twisty: plan.twisty, items: plan.items.join(','), players: plan.players.map((p) => tag(p.id)).join(',') });
+    log('race planned', { race: plan.id, seed: plan.seed, length: plan.length, elastic: plan.elastic, avalanches: plan.avalanches, ravines: plan.ravines, twisty: plan.twisty, wild: plan.wild, items: plan.items.join(','), players: plan.players.map((p) => tag(p.id)).join(',') });
     this.planned = plan;
     this.goAt = null;
     this.options.events.onRace(plan);

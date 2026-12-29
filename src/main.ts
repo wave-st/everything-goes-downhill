@@ -9,6 +9,7 @@ import { Input } from './input';
 import { Race } from './race/race';
 import { makeBot, systems, viewParts } from './race/registry';
 import { RaceFlow } from './race/flow';
+import { isNightSeed } from './render/atmosphere';
 import { RaceView } from './render/raceView';
 import { botName, type BotLevel } from './sim/bots';
 import { Items, makeThreat } from './sim/items';
@@ -54,6 +55,7 @@ let builtAvalanches = false;
 let builtItems = false;
 let builtRavines = false;
 let builtTwisty = false;
+let builtWild = false;
 let race: Race | null = null;
 let flow: RaceFlow | null = null;
 let rules: RaceRules = {};
@@ -82,7 +84,8 @@ function startRace(next: RaceSetup, nextRules: RaceRules = {}) {
   // Which items there are makes no difference to the track.
   const hasItems = !!setup.items?.length;
   const isSameTrack = view?.track.seed === setup.seed && builtLength === setup.length && builtAvalanches === !!setup.avalanches
-    && builtItems === hasItems && builtRavines === !!setup.ravines && builtTwisty === !!setup.twisty;
+    && builtItems === hasItems && builtRavines === !!setup.ravines && builtTwisty === !!setup.twisty
+    && builtWild === !!setup.wild;
   if (!view || !isSameTrack || view.characters.length !== setup.racers.length) {
     view?.dispose();
     builtLength = setup.length;
@@ -90,13 +93,17 @@ function startRace(next: RaceSetup, nextRules: RaceRules = {}) {
     builtItems = hasItems;
     builtRavines = !!setup.ravines;
     builtTwisty = !!setup.twisty;
-    const mix = mapMix ?? (setup.length && modeMix(setup.length, setup.avalanches, hasItems, setup.ravines, setup.twisty));
-    view = new RaceView(createTrack(setup.seed, setup.length, mix), setup.racers.length, viewParts);
+    builtWild = !!setup.wild;
+    const mix = mapMix ?? (
+      setup.length && modeMix(setup.length, setup.avalanches, hasItems, setup.ravines, setup.twisty, setup.wild)
+    );
+    const isNight = params.has('night') || (!!setup.wild && isNightSeed(setup.seed));
+    view = new RaceView(createTrack(setup.seed, setup.length, mix), setup.racers.length, viewParts, isNight);
     resize();
   }
   restart();
   const racers = setup.racers.map((r) => r.control).join(',');
-  log('race built', { seed: setup.seed, length: setup.length, avalanches: setup.avalanches, ravines: setup.ravines, twisty: setup.twisty, items: setup.items?.join(','), me: setup.localId, racers, tookMs: Math.round(performance.now() - began) });
+  log('race built', { seed: setup.seed, length: setup.length, avalanches: setup.avalanches, ravines: setup.ravines, twisty: setup.twisty, wild: setup.wild, items: setup.items?.join(','), me: setup.localId, racers, tookMs: Math.round(performance.now() - began) });
 }
 
 /** The restart button and key. */
@@ -251,7 +258,7 @@ function frame(now: number) {
   drawn?.();
 }
 
-/** One local skier. `?racers=6` adds bots, `?seed=7` and `?length=quick`, `normal` or `hard` pick another track, for testing. */
+/** One local skier. `?racers=6` adds bots, `?seed=7` and `?length=quick`, `normal` or `hard` pick another track, `?wild` and `?night` change the mountain, for testing. */
 function defaultSetup(): RaceSetup {
   const count = clamp(Math.floor(Number(params.get('racers'))) || 1, 1, 6);
   const length = params.get('length');
@@ -259,6 +266,7 @@ function defaultSetup(): RaceSetup {
   return {
     seed,
     length: isMode(length) ? length : undefined,
+    wild: params.has('wild'),
     localId: 0,
     racers: Array.from({ length: count }, (_, i) => ({
       name: i === 0 ? 'You' : botName(seed, i), kind: 'ski', hat: 'none', control: i === 0 ? 'local' : 'bot',

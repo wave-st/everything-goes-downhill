@@ -9,16 +9,76 @@ import { canvasTexture } from './shapes';
  * The haze and the sky share one colour function, written straight in screen
  * colours, so far things dissolve into exactly the sky behind them.
  */
-export const PALETTE = {
+export interface Look {
+  sun: number;
+  sunPower: number;
+  skyLight: number;
+  bounce: number;
+  skyPower: number;
+  fill: number;
+  fillPower: number;
+  /** Away from the sun; towards it the haze is warmer. */
+  haze: number;
+  skyLow: number;
+  skyHigh: number;
+  glow: number;
+  /** Far mountains, in light and in shade. */
+  lit: number;
+  shade: number;
+  rockLit: number;
+  rockShade: number;
+  clouds: number;
+  cloudOpacity: number;
+  /** Tint of snow drawn without lights, such as spray and tracks. */
+  loose: number;
+}
+
+const DAY: Look = {
   sun: 0xffeac4,
+  sunPower: 3.9,
   skyLight: 0xa9cbff,
   bounce: 0xc0d8f2,
+  skyPower: 1.9,
   fill: 0xd9e6ff,
-  hazeCool: 0xcfe5fa,
-  hazeWarm: 0xffe8cd,
+  fillPower: 1.5,
+  haze: 0xcfe5fa,
   skyLow: 0x8dc6f6,
   skyHigh: 0x2f7fd6,
-} as const;
+  glow: 0xfff6de,
+  lit: 0xfffaf0,
+  shade: 0x8fb4e6,
+  rockLit: 0x9aa3c4,
+  rockShade: 0x5f7fba,
+  clouds: 0xffffff,
+  cloudOpacity: 0.9,
+  loose: 0xffffff,
+};
+
+/** A full moon where the sun was. Bright enough to see everything that matters as early as by day. */
+const NIGHT: Look = {
+  sun: 0xc3d4ff,
+  sunPower: 1.5,
+  skyLight: 0x6f93ea,
+  bounce: 0x5f7fce,
+  skyPower: 0.95,
+  fill: 0x9db4f5,
+  fillPower: 0.7,
+  haze: 0x2a4078,
+  skyLow: 0x1a2a62,
+  skyHigh: 0x070b26,
+  glow: 0xe9f0ff,
+  lit: 0x7f97d0,
+  shade: 0x2c4180,
+  rockLit: 0x4a5a92,
+  rockShade: 0x1f2f66,
+  clouds: 0x5068a8,
+  cloudOpacity: 0.35,
+  loose: 0x8ea2dc,
+};
+export const lookOf = (isNight: boolean) => (isNight ? NIGHT : DAY);
+
+/** On a wild mountain one race in three is at night. Follows from the seed, so that everybody sees the same. */
+export const isNightSeed = (seed: number) => makeRandom(Math.imul(seed, 0x2c1b3c6d) ^ 0x4e)() < 1 / 3;
 
 /** Where the light comes from: a morning sun from the left, a little ahead. */
 export const SUN = new THREE.Vector3(-0.72, 0.52, -0.42).normalize();
@@ -34,10 +94,13 @@ const glsl = (hex: number) =>
   `vec3(${[16, 8, 0].map((s) => (((hex >> s) & 255) / 255).toFixed(4)).join(',')})`;
 const glslVector = (v: THREE.Vector3) => `vec3(${v.toArray().map((n) => n.toFixed(4)).join(',')})`;
 
+/** Towards the sun the haze is warmer, by these factors. */
+const WARMER = new THREE.Vector3(1.2319, 1.0131, 0.82);
+/** `cool` is the colour of the scene's fog, which three.js passes on as it appears on screen. */
 const HAZE_GLSL = /* glsl */ `
-vec3 hazeColor(vec3 dir) {
+vec3 hazeColor(vec3 dir, vec3 cool) {
   float toSun = max(dot(dir, ${glslVector(GLOW)}), 0.0);
-  return mix(${glsl(PALETTE.hazeCool)}, ${glsl(PALETTE.hazeWarm)}, toSun * toSun * toSun * 0.9);
+  return mix(cool, cool * ${glslVector(WARMER)}, toSun * toSun * toSun * 0.9);
 }`;
 
 // Every fogged material gets this haze, whoever makes it. Imported before anything compiles.
@@ -64,18 +127,18 @@ Object.assign(THREE.ShaderChunk, {
   float fogDepth = length(vFogDir);
   float fogFactor = clamp((fogDepth - fogNear) / (fogFar - fogNear), 0.0, 1.0);
   fogFactor *= 0.5 + 0.5 * fogFactor;
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeColor(vFogDir / fogDepth), fogFactor);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeColor(vFogDir / fogDepth, fogColor), fogFactor);
 #endif`,
 });
 
-export function addLight(scene: THREE.Scene) {
-  scene.fog = new THREE.Fog(PALETTE.hazeCool, FOG_NEAR, FOG_FAR);
-  const sky = new THREE.HemisphereLight(PALETTE.skyLight, PALETTE.bounce, 1.9);
-  const sun = new THREE.DirectionalLight(PALETTE.sun, 3.9);
+export function addLight(scene: THREE.Scene, look: Look) {
+  scene.fog = new THREE.Fog(look.haze, FOG_NEAR, FOG_FAR);
+  const sky = new THREE.HemisphereLight(look.skyLight, look.bounce, look.skyPower);
+  const sun = new THREE.DirectionalLight(look.sun, look.sunPower);
   sun.position.copy(SUN);
   // Players see everything from its shaded side. This light from behind the
   // camera brightens what stands up, and hardly touches the slope itself.
-  const fill = new THREE.DirectionalLight(PALETTE.fill, 1.5);
+  const fill = new THREE.DirectionalLight(look.fill, look.fillPower);
   fill.position.set(0.25, 0.3, 1);
   // Where a light is only gives its direction, so lights stay behind when RaceView moves the scene.
   for (const light of [sky, sun, fill]) {
@@ -86,27 +149,50 @@ export function addLight(scene: THREE.Scene) {
 }
 
 /** The same haze as the shader's, for baked colours. Colours here are screen colours. */
-function haze(dir: THREE.Vector3, out: THREE.Color): THREE.Color {
-  const toSun = Math.max(dir.dot(GLOW), 0);
-  return out.copy(HAZE_COOL).lerp(HAZE_WARM, toSun ** 3 * 0.9);
+function haze(cool: THREE.Color, dir: THREE.Vector3, out: THREE.Color): THREE.Color {
+  const warm = Math.max(dir.dot(GLOW), 0) ** 3 * 0.9;
+  return out.setRGB(
+    cool.r * (1 + (WARMER.x - 1) * warm), cool.g * (1 + (WARMER.y - 1) * warm), cool.b * (1 + (WARMER.z - 1) * warm),
+    THREE.LinearSRGBColorSpace,
+  );
 }
 const screenColor = (hex: number) => new THREE.Color().setHex(hex, THREE.LinearSRGBColorSpace);
-const HAZE_COOL = screenColor(PALETTE.hazeCool);
-const HAZE_WARM = screenColor(PALETTE.hazeWarm);
 
 /** Sky, mountains and clouds. They follow the camera, so they are endlessly far away. */
-export function addSky(scene: THREE.Scene): (camera: THREE.Camera) => void {
+export function addSky(scene: THREE.Scene, look: Look): (camera: THREE.Camera) => void {
   const sky = new THREE.Group();
-  const clouds = cloudMesh();
-  sky.add(mountainMesh(), domeMesh(), clouds);
+  const time = { value: 0 };
+  sky.add(mountainMesh(look), domeMesh(look, time), cloudMesh(look));
   scene.add(sky);
-  return (camera) => sky.position.copy(camera.position);
+  return (camera) => {
+    sky.position.copy(camera.position);
+    time.value = (performance.now() / 1000) % 3600;
+  };
 }
 
-function domeMesh() {
+/** Stars, and northern lights: slow green curtains with violet tops. */
+const NIGHT_SKY = /* glsl */ `
+  vec3 grid = dir * 85.0;
+  vec3 cell = floor(grid);
+  vec3 chance = fract(sin(vec3(dot(cell, vec3(127.1, 311.7, 74.7)), dot(cell, vec3(269.5, 183.3, 246.1)), dot(cell, vec3(113.5, 271.9, 124.6)))) * 43758.5453);
+  float star = chance.x > 0.965 ? smoothstep(0.2, 0.04, length(fract(grid) - 0.3 - 0.4 * chance)) : 0.0;
+  color += star * (0.35 + 0.65 * chance.y) * smoothstep(0.08, 0.3, up);
+  float angle = atan(dir.x, -dir.z);
+  for (int i = 0; i < 2; i++) {
+    float k = float(i);
+    float wave = 0.09 * sin(angle * 3.1 + time * 0.09 + k * 2.4) + 0.05 * sin(angle * 7.3 - time * 0.13 + k);
+    float above = up - (0.15 + k * 0.17 + wave);
+    float curtain = smoothstep(-0.015, 0.02, above) * exp(-max(above, 0.0) * 9.0);
+    float rays = 0.6 + 0.4 * sin(angle * 41.0 + time * 0.35 + 3.0 * sin(angle * 9.0 + time * 0.1));
+    float strength = curtain * rays * (0.55 + 0.45 * sin(angle * 2.0 + time * 0.07 + k * 3.0));
+    color += strength * mix(vec3(0.1, 0.62, 0.4), vec3(0.4, 0.2, 0.62), smoothstep(0.02, 0.22, above));
+  }`;
+
+function domeMesh(look: Look, time: { value: number }) {
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
+    uniforms: { time },
     vertexShader: /* glsl */ `
 varying vec3 vDir;
 void main() {
@@ -115,15 +201,17 @@ void main() {
 }`,
     fragmentShader: /* glsl */ `
 varying vec3 vDir;
+uniform float time;
 ${HAZE_GLSL}
 void main() {
   vec3 dir = normalize(vDir);
   float up = max(dir.y, 0.0);
   float toSun = max(dot(dir, ${glslVector(GLOW)}), 0.0);
-  vec3 color = mix(hazeColor(dir), ${glsl(PALETTE.skyLow)}, smoothstep(0.0, 0.26, up));
-  color = mix(color, ${glsl(PALETTE.skyHigh)}, smoothstep(0.12, 0.72, up));
-  float glow = pow(toSun, 9.0) * 0.28 + pow(toSun, 90.0) * 0.45 + smoothstep(0.9984, 0.999, toSun);
-  color = mix(color, vec3(1.0, 0.965, 0.87), min(glow, 1.0));
+  vec3 color = mix(hazeColor(dir, ${glsl(look.haze)}), ${glsl(look.skyLow)}, smoothstep(0.0, 0.26, up));
+  color = mix(color, ${glsl(look.skyHigh)}, smoothstep(0.12, 0.72, up));
+  ${look === NIGHT ? NIGHT_SKY : ''}
+  float glow = (pow(toSun, 9.0) * 0.28 + pow(toSun, 90.0) * 0.45) * ${look === NIGHT ? '0.45' : '1.0'} + smoothstep(0.9984, 0.999, toSun);
+  color = mix(color, ${glsl(look.glow)}, min(glow, 1.0));
   // A little grain hides the colour steps of long gradients.
   color += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   gl_FragColor = vec4(color, 1.0);
@@ -169,7 +257,7 @@ function rangeHeight(x: number, z: number): number {
   return y + (fbm(x / 42, z / 42, 3) - 0.5) * 24;
 }
 
-function mountainMesh() {
+function mountainMesh(look: Look) {
   const { arc, columns, rows, near, far } = RANGE;
   const grid: THREE.Vector3[] = [];
   const random = makeRandom(5);
@@ -186,10 +274,11 @@ function mountainMesh() {
   const count = columns * rows * 6;
   const positions = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
-  const lit = screenColor(0xfffaf0);
-  const shade = screenColor(0x8fb4e6);
-  const rockLit = screenColor(0x9aa3c4);
-  const rockShade = screenColor(0x5f7fba);
+  const lit = screenColor(look.lit);
+  const shade = screenColor(look.shade);
+  const rockLit = screenColor(look.rockLit);
+  const rockShade = screenColor(look.rockShade);
+  const cool = screenColor(look.haze);
   const [color, dark, air] = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
   const [ab, ac, middle] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   let v = 0;
@@ -206,7 +295,7 @@ function mountainMesh() {
       // Thicker air further away and lower down.
       const thick = clamp(
         0.24 + 0.24 * smoothstep(420, 850, distance) + 0.75 * smoothstep(30, -80, p.y), 0, 1);
-      dark.copy(color).lerp(haze(middle.copy(p).normalize(), air), thick).toArray(colors, v * 3);
+      dark.copy(color).lerp(haze(cool, middle.copy(p).normalize(), air), thick).toArray(colors, v * 3);
       v++;
     }
   };
@@ -237,7 +326,7 @@ function screenMaterial(parameters: THREE.MeshBasicMaterialParameters) {
 }
 
 /** Soft fair-weather clouds: a few large cards around the horizon, all in one mesh. */
-function cloudMesh() {
+function cloudMesh(look: Look) {
   const random = makeRandom(12);
   const texture = canvasTexture(512, 256, (ctx) => {
     for (const top of [0, 128]) {
@@ -283,7 +372,9 @@ function cloudMesh() {
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   g.setIndex(index);
-  const mesh = new THREE.Mesh(g, screenMaterial({ map: texture, transparent: true, opacity: 0.9, depthWrite: false }));
+  const mesh = new THREE.Mesh(g, screenMaterial({
+    map: texture, color: screenColor(look.clouds), transparent: true, opacity: look.cloudOpacity, depthWrite: false,
+  }));
   mesh.frustumCulled = false;
   mesh.renderOrder = -1;
   return mesh;

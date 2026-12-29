@@ -21,6 +21,8 @@ export interface TrackMix {
   ravines: number;
   /** The Twisty Mountain Special, 0 or 1: sharp turns all the time, and long ones that go far across. */
   twisty: number;
+  /** Patches of ice: 1 for one about every 500 m. */
+  ice: number;
 }
 
 type Range = readonly [min: number, max: number, step: number, standard: number];
@@ -39,6 +41,7 @@ export const MIX_RANGES: Readonly<Record<keyof TrackMix, Range>> = {
   snowballs: [0.5, 2, 0.25, 1],
   ravines: [0, 3, 0.5, 0],
   twisty: [0, 1, 1, 0],
+  ice: [0, 3, 0.5, 0],
 };
 export const MIX_KEYS = Object.keys(MIX_RANGES) as (keyof TrackMix)[];
 
@@ -53,13 +56,19 @@ const MODE_MIX: Readonly<Record<TrackLength, Partial<TrackMix>>> = {
 export const MODES = Object.keys(MODE_MIX) as TrackLength[];
 export const isMode = (value: unknown): value is TrackLength => MODES.some((mode) => mode === value);
 
+/** Only on a wild mountain. */
+const WILD_ICE: Readonly<Record<TrackLength, number>> = { quick: 1, normal: 1, hard: 1.5 };
+
 /** Items need all of the quiet stretches: that is where their boxes are. */
-export function modeMix(mode: TrackLength, hasAvalanches = true, hasItems = false, hasRavines = true, isTwisty = false): TrackMix {
+export function modeMix(
+  mode: TrackLength, hasAvalanches = true, hasItems = false, hasRavines = true, isTwisty = false, isWild = false,
+): TrackMix {
   const mix = { ...standardMix(), ...MODE_MIX[mode] };
   if (!hasAvalanches) mix.avalanches = 0;
   if (hasItems) mix.quiet = 1;
   if (!hasRavines) mix.ravines = 0;
   if (isTwisty) mix.twisty = 1;
+  if (isWild) mix.ice = WILD_ICE[mode];
   return mix;
 }
 

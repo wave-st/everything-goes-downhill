@@ -30,6 +30,7 @@ export const elastic = new Switch('downhill-elastic', 'Keep the race close', 'Pu
 export const avalanches = new Switch('downhill-avalanches', 'Avalanche zones', 'Dodge the rolling snowballs');
 export const ravines = new Switch('downhill-ravines', 'Ravines', 'Cross narrow ridges without falling in');
 export const twisty = new Switch('downhill-twisty', 'Twisty Mountain Special', 'Sharp turns all the way down', false);
+export const wild = new Switch('downhill-wild', 'Wild mountain', 'Slippery ice, and some races at night', false);
 
 const items = new Switch('downhill-items', 'Items', 'From the boxes on the piste');
 const NAMES: Record<GameItem, string> = { banana: 'Banana', snowball: 'Snowball', shield: 'Shield' };

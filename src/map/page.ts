@@ -25,6 +25,7 @@ const TEXTS: Record<keyof TrackMix, [name: string, about: string]> = {
   snowballs: ['Snowballs in a zone', ''],
   ravines: ['Ravines', 'A narrow path with a drop on both sides'],
   twisty: ['Twisty Mountain Special', 'Sharp turns all the way down'],
+  ice: ['Ice patches', 'Fast, but hardly any grip. In the game only on a wild mountain'],
 };
 
 const get = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -93,6 +94,7 @@ function describe(key: keyof TrackMix) {
     case 'width': return `about ${Math.round(averageWidth())} m`;
     case 'avalanches': return String(track.avalanches.length);
     case 'ravines': return String(track.ravines.length);
+    case 'ice': return String(track.ice.length);
     case 'twisty': return mix.twisty ? 'on' : 'off';
     case 'snowballs':
     case 'forest': return `${Math.round(mix[key] * 100)}%`;
@@ -176,6 +178,12 @@ function draw() {
         ctx.fill();
       }
     }
+  }
+  ctx.fillStyle = '#5cc8e6';
+  for (const { d, u, halfLength, halfWidth } of track.ice) {
+    ctx.beginPath();
+    ctx.ellipse(x(d, u), y(d), halfWidth * wide, Math.max(1.5, (halfLength / track.length) * (h - 2 * pad)), 0, 0, 7);
+    ctx.fill();
   }
   const dot = length === '' ? 1.6 : 1.1;
   for (const o of track.obstacles) {

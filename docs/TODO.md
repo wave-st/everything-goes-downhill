@@ -19,9 +19,11 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 | A4 Track generator | review | F1 | merged |
 | A4b Track lengths | review | A4 | merged |
 | A4c Ravines | review | A4 | `claude/funny-goldberg-6hrijw` |
+| A4d Wild mountain: ice and night | review | A4 | `claude/amazing-goldberg-gbiqv8` |
 | A5 Bots | review | F1 | merged |
 | A6 Items | doing: three of the items are live | F1 | `claude/blissful-darwin-2is86e` |
 | A7 Race flow and results | doing | F1 | first small version in M1 |
+| A8 Yeti | todo | A4d | |
 | B1 Menus and HUD | doing | F1 | first small version in M1 |
 | B2 Skiers, snowboarders and hats | todo | F1 | |
 | B3 Sound and vibration | todo | F1 | |
@@ -272,6 +274,18 @@ Narrow ridges between two ravines, with a switch. Asked for by the owner.
 Notes: `src/contracts.ts` gained `RavineZone`, `Track.ravines`, `RaceSetup.ravines` and
 the crash cause `ravine`. The multiplayer protocol is now 14.
 
+### A4d Wild mountain
+
+Ice patches and night races behind one switch, off at first. Asked for by the owner.
+
+- [x] Ice in the generator, the skier's grip, bots, look, map builder slider
+- [x] Night: sky, light, torches, headlamp, lamps on rivals
+- [x] One switch in the menu and the lobby, sent by the host
+- [ ] Try on a real phone: is ice fun, can night be read outdoors, frame rate at night
+
+Notes: `src/contracts.ts` gained `IcePatch`, `Track.ice` and `RaceSetup.wild`. The multiplayer
+protocol is now 16. If the headlamp is too slow, replace the spotlight by a glow on the snow.
+
 ### A5 Bots
 **Owns:** `src/sim/bots.ts`, `tests/bots.test.ts`
 
@@ -333,6 +347,16 @@ the crash cause `ravine`. The multiplayer protocol is now 14.
   tracks, 60 s on normal ones, and at most 10 s once the third is down. The rest are DNF and
   keep their order, by the distance each browser reports for its own racer.
   Still missing: the boost for good timing, and tests for ties and restarts.
+
+### A8 Yeti
+**Owns:** `src/sim/yeti.ts`, `src/render/yetiView.ts`, `tests/yeti.test.ts`
+
+- [ ] Part of the wild mountain: chases whoever is last, and can be outrun
+- [ ] Throws whoever it catches forward down the course, which helps them catch up
+- [ ] Every browser decides for its own racer only
+- [ ] Tests: never throws anybody off the track or into a ravine; leaves protected racers alone
+
+**Notes:**
 
 ---
 

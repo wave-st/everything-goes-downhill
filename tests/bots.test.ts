@@ -42,7 +42,7 @@ function makeTrack({ center, half, trees, kickers: every }: Shape): Track {
   }
   for (let d = 150; trees > 0 && d < length; d += trees) obstacles.push(add(d, (random() * 2 - 1) * half(d)));
   return {
-    seed: 1, length, obstacles, kickers, itemBoxes: [], avalanches: [], ravines: [], centerX, halfWidth: half, height, baseHeight,
+    seed: 1, length, obstacles, kickers, itemBoxes: [], avalanches: [], ravines: [], ice: [], centerX, halfWidth: half, height, baseHeight,
     normalAt: (x, z, out) => surfaceNormal(height, x, z, out),
   };
 }
