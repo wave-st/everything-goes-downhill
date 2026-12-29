@@ -143,6 +143,8 @@ describe('messages', () => {
       { t: 'room', members: [player], race: { ...plan, items: ['shield', 'shield'] } }, { t: 'room', members: [player], race: { ...plan, items: 'shield' } },
       { t: 'banana', race: 1, id: -1, x: 0, z: 0 }, { t: 'banana', race: 1, id: 1, x: NaN, z: 0 }, { t: 'banana', race: 1, id: 1, x: 0 },
       { t: 'snowball', race: 1, id: 1, distance: 1e9, side: 0, time: 5 }, { t: 'snowball', race: 1, id: 1, distance: 5, side: 0, time: -5 },
+      { t: 'missile', race: 1, id: 1, target: 12, distance: 5, side: 0 }, { t: 'missile', race: 1, id: 1, distance: 5, side: 0 },
+      { t: 'blast', race: 1, owner: 12, id: 1, x: 0, z: 0, time: 5 }, { t: 'blast', race: 1, owner: 1, id: 1, x: 0, z: 0 },
       { t: 'itemGone', race: 1, owner: 12, item: 'banana', id: 1 }, { t: 'itemGone', race: 1, owner: 1, item: 'tree', id: 1 },
       { t: 'finish', race: 1, time: -3, style: 0 }, { t: 'finish', race: 1, time: 1e9, style: 0 }, { t: 'finish', race: 1, time: 60 },
     ];
@@ -475,7 +477,7 @@ describe('someone leaving', () => {
 describe('items', () => {
   const start = (conditions: Conditions) => {
     const { net, players, host } = makeRoom(conditions, 2, [0, 5000, -300]);
-    host.room.start({ items: ['banana', 'snowball', 'shield'] });
+    host.room.start({ items: ['banana', 'snowball', 'shield', 'missile', 'boost'] });
     play(net, players, 14);
     // In the order of their slots, on open snow.
     const racers = [...players].sort((a, b) => a.flow!.race.localId - b.flow!.race.localId);
@@ -527,6 +529,33 @@ describe('items', () => {
     }
   });
 
+  it('show a missile everywhere, and it goes off where its target says, and only its target', () => {
+    const { net, players, racers, thrower, victim } = start(BAD);
+    const race = thrower.plans[0].id;
+    put(thrower, 440, 0);
+    put(victim, 500, 0);
+    play(net, players, 0.5, () => put(victim, 500, 0));
+    victim.flow!.race.actions.shield(1, 0);
+    thrower.flow!.race.events.emit({ type: 'missile', racer: 0, id: 902, target: 1, distance: 440, side: 0 });
+    let refused = false;
+    play(net, players, 5, () => {
+      if (!victim.flow!.race.local.crashed) put(victim, 500, 0);
+      if (refused || !victim.flow!.race.system(Items)!.missiles.some((m) => m.live)) return;
+      refused = true;
+      // The thrower may not decide.
+      thrower.transport.sendReliable({ t: 'blast', race, owner: 0, id: 902, x: track.centerX(500), z: -500, time: 1 });
+    });
+    expect(refused).toBe(true);
+    for (const p of racers) {
+      expect(p.events.filter((e) => e.type === 'missile' && e.id === 902)).toHaveLength(1);
+      expect(p.events.filter((e) => e.type === 'blast' && e.racer === 1 && e.owner === 0 && e.id === 902)).toHaveLength(1);
+      expect(p.events).toContainEqual({ type: 'crash', racer: 1, cause: 'missile' });
+      const missile = p.flow!.race.system(Items)!.missiles.find((m) => m.id === 902)!;
+      expect(missile.live).toBe(false);
+      expect(missile.z).toBeCloseTo(-500, 0);
+    }
+  });
+
   it('are refused when impossible, too many at once, or not part of the race', () => {
     const { net, players, thrower, victim } = start(GOOD);
     const race = thrower.plans[0].id;
@@ -535,9 +564,11 @@ describe('items', () => {
     tell({ t: 'banana', race, id: 950, x: 900, z: -500 });
     tell({ t: 'banana', race, id: 951, x: 0, z: 9000 });
     tell({ t: 'snowball', race, id: 952, distance: 300, side: 0, time: time + 60 });
+    tell({ t: 'missile', race, id: 953, target: 0, distance: 100, side: 0 });
+    tell({ t: 'missile', race, id: 954, target: 7, distance: 100, side: 0 });
     for (let id = 960; id < 990; id++) tell({ t: 'banana', race, id, x: track.centerX(100), z: -100 });
     play(net, players, 0.5);
-    const seen = victim.events.filter((e) => (e.type === 'banana' || e.type === 'snowball') && e.id >= 950);
+    const seen = victim.events.filter((e) => (e.type === 'banana' || e.type === 'snowball' || e.type === 'missile') && e.id >= 950);
     expect(seen.length).toBeLessThanOrEqual(1);
 
     const without = makeRoom(GOOD, 1);

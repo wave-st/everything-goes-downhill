@@ -94,7 +94,7 @@ export class Race implements RaceContext {
     crash: (id, cause) => {
       const racer = this.owned(id);
       if (!racer || racer.crashed || racer.protectedFor > 0) return;
-      if (racer.shieldFor > 0 && (cause === 'banana' || cause === 'snowball')) return;
+      if (racer.shieldFor > 0 && (cause === 'banana' || cause === 'snowball' || cause === 'missile')) return;
       racer.crashed = true;
       racer.crashFor = cause === 'ravine' ? FALL_TIME : CRASH_TIME;
       racer.tumbled = false;

@@ -3,6 +3,7 @@ import { ballAt, laneAt, makeBall } from './avalanche';
 import { type GameItem, Items, MOST_BANANAS, MOST_SNOWBALLS, SNOWBALL_SPEED, isGameItem, makeThreat, sideAt, snowballAt } from './items';
 import { TUNING as T } from '../tuning';
 import { clamp, lerp, makeRandom, wrapAngle } from './math';
+import { BLAST_RADIUS } from './missile';
 import { ravineAt } from './ravine';
 import { courseYaw } from './terrain';
 
@@ -209,7 +210,7 @@ class Bot {
   // --- Item ---
   private itemFor = 0;
   private itemDelay = 0;
-  /** A snowball is coming, and whether this bot will think of its shield in time. */
+  /** A snowball or missile is coming, and whether this bot will think of its shield in time. */
   private readonly threat = makeThreat();
   private threatened = false;
   private alert = false;
@@ -475,7 +476,7 @@ class Bot {
     return pressure;
   }
 
-  /** The same for bananas on the way, and for snowballs of others that catch up. */
+  /** The same for bananas on the way, and for snowballs and missiles of others that catch up. */
   private thrown(
     ctx: RaceContext, items: Items, me: RacerView, u: number, slope: number, to: number, length: number, speed: number, horizon: number,
   ) {
@@ -500,6 +501,11 @@ class Bot {
       if (behind < 0 || time > notice) continue;
       const gap = Math.abs(this.pathAt(u, slope, to, length, time * speed) - sideAt(track, s, d + time * speed)) - ball.radius - 0.45;
       if (gap < 1.5) pressure += 1.5 * (1 - Math.max(0, gap) / 1.5);
+    }
+    for (const m of items.missiles) {
+      if (!m.live || m.target !== me.id || m.left > notice) continue;
+      const gap = Math.abs(this.pathAt(u, slope, to, length, m.left * speed) - m.u);
+      if (gap < BLAST_RADIUS) pressure += 1.5 * (1 - gap / BLAST_RADIUS);
     }
     return pressure;
   }
@@ -735,6 +741,7 @@ class Bot {
       return isComing && this.alert && this.threat.side === 0 && this.threat.in < 1.5;
     }
     if (this.itemFor < this.itemDelay || !me.grounded) return false;
+    if (item === 'boost') return !this.careful && ((this.pressure < 0.3 && this.lipIn > 1) || this.itemFor > this.itemDelay + ITEM_PATIENCE);
     const u = me.pose.x - ctx.track.centerX(me.distance);
     let isAnyoneAhead = false;
     for (const o of ctx.racers) {
@@ -744,6 +751,7 @@ class Bot {
         if (ahead < -5 && ahead > -BANANA_AIM) return true;
       } else if (ahead > 8) {
         isAnyoneAhead = true;
+        if (item === 'missile') return true;
         if (ahead < SNOWBALL_AIM && Math.abs(o.pose.x - ctx.track.centerX(o.distance) - u) < 4) return true;
       }
     }

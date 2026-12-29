@@ -42,8 +42,11 @@ so nothing is sent between browsers. See `src/sim/avalanche.ts`. Bots are hit in
 ## Items
 
 Boxes on the piste give a banana,
-a snowball or a shield. The snowball rolls ahead at 68 m/s for 700 m, keeps its place beside the
+a snowball, a shield, a missile or a boost. The snowball rolls ahead at 68 m/s for 700 m, keeps its place beside the
 middle of the piste and grows from 0.8 to 3.5 m. Everybody it comes up to is warned up to 3 s before.
+The missile flies over everybody to whoever was first at its launch, who is warned like for a
+snowball. Its explosion knocks over everybody within 4 m except for its owner. In the last
+second it can hardly steer, so a sudden turn or a big jump gets away. The boost lasts 3 s.
 A main switch and one for each item are in the menu and in the host's lobby (all on at first).
 With items on, tracks have all of their quiet stretches, because that is where the boxes are:
 a row about every 12 s. Rules and numbers are in `src/sim/items.ts`. With six bots, items cause
@@ -92,7 +95,7 @@ so logs of several phones can be matched. Code: `src/diagnostics/`.
 
 ## Checked
 
-- 194 tests and the build pass.
+- 200 tests and the build pass.
 - Items in Chromium with phone emulation, in portrait and landscape, and between two pages
   through a local relay: switches, a shield seen by the other page, a banana hit.
 - Three Chromium pages through a local relay: join by link and by code, race,

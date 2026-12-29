@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { RaceContext, RaceViewPart } from '../contracts';
 import { makeBall } from '../sim/avalanche';
 import { Items, MOST_BANANAS, MOST_SNOWBALLS, SNOWBALL_RANGE, SNOWBALL_SPEED, snowballAt } from '../sim/items';
+import { BLAST_RADIUS, MOST_MISSILES } from '../sim/missile';
 import { FOG_FAR } from './atmosphere';
 import { ballGeometry, softDisc } from './avalancheView';
 import type { Stage } from './raceView';
@@ -15,6 +16,10 @@ const BEHIND = 30;
 const CLOUD_REACH = 110;
 /** Seconds between two puffs of snow behind a rolling snowball. */
 const PUFF_EVERY = 0.08;
+/** Seconds an explosion lasts. */
+const BLAST_TIME = 0.55;
+const HOT = new THREE.Color(0xfff2a0);
+const COOL = new THREE.Color(0xff4a1c);
 /** The shield flickers for this long before it is gone. */
 const FLICKER = 1;
 /** Seconds after its start when a snowball is as good as gone. */
@@ -22,12 +27,14 @@ const LAST_SEEN = SNOWBALL_RANGE / SNOWBALL_SPEED - 0.05;
 const STEP = 256;
 const UP = new THREE.Vector3(0, 1, 0);
 
-/** Item boxes, bananas, thrown snowballs and shields. One draw call for each kind. */
+/** Item boxes, bananas, thrown snowballs, missiles with their explosions, and shields. One draw call for each kind. */
 export class ItemView implements RaceViewPart {
   private readonly root = new THREE.Group();
   private readonly boxes: THREE.InstancedMesh;
   private readonly bananas: THREE.InstancedMesh;
   private readonly balls: THREE.InstancedMesh;
+  private readonly missiles: THREE.InstancedMesh;
+  private readonly blasts: THREE.InstancedMesh;
   private readonly shadows: THREE.InstancedMesh;
   private readonly shields: THREE.InstancedMesh;
   private readonly meshes: THREE.InstancedMesh[];
@@ -36,8 +43,11 @@ export class ItemView implements RaceViewPart {
   private time = 0;
   private lastTime = 0;
   private puffIn = 0;
+  private puffs = false;
   private boxThere: boolean[] = [];
   private ballThere: boolean[] = [];
+  /** Race time of the last explosion shown, for every missile. */
+  private blastSeen: number[] = [];
 
   private readonly ball = makeBall();
   private readonly spot = new THREE.Vector3();
@@ -45,6 +55,7 @@ export class ItemView implements RaceViewPart {
   private readonly turn = new THREE.Quaternion();
   private readonly size = new THREE.Vector3();
   private readonly axis = new THREE.Vector3();
+  private readonly color = new THREE.Color();
   private readonly matrix = new THREE.Matrix4();
   private readonly speed = { x: 0, y: 2, z: 0 };
 
@@ -61,16 +72,22 @@ export class ItemView implements RaceViewPart {
     this.boxes = make(new THREE.BoxGeometry(1.5, 1.5, 1.5), new THREE.MeshBasicMaterial({ map: boxTexture() }), BOXES);
     this.bananas = make(bananaGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), racers * MOST_BANANAS);
     this.balls = make(ballGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), racers * MOST_SNOWBALLS);
+    this.missiles = make(missileGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), racers * MOST_MISSILES);
+    this.blasts = make(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshBasicMaterial({
+      transparent: true, opacity: 0.8, depthWrite: false,
+    }), racers * MOST_MISSILES);
+    this.blasts.renderOrder = 4;
+    for (let i = 0; i < racers * MOST_MISSILES; i++) this.blasts.setColorAt(i, HOT);
     this.shadows = make(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
       map: softDisc(), color: 0x1d3f78, transparent: true, opacity: 0.6, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
-    }), racers * (MOST_SNOWBALLS + MOST_BANANAS));
+    }), racers * (MOST_SNOWBALLS + MOST_BANANAS + MOST_MISSILES));
     this.shadows.renderOrder = 2;
     this.shields = make(new THREE.IcosahedronGeometry(1.45, 2), new THREE.MeshBasicMaterial({
       color: 0x35d6ff, transparent: true, opacity: 0.36, depthWrite: false,
     }), racers);
     this.shields.renderOrder = 4;
-    this.meshes = [this.boxes, this.bananas, this.balls, this.shadows, this.shields];
+    this.meshes = [this.boxes, this.bananas, this.balls, this.missiles, this.blasts, this.shadows, this.shields];
     stage.scene.add(this.root);
   }
 
@@ -80,6 +97,7 @@ export class ItemView implements RaceViewPart {
     this.time = this.lastTime = ctx.time;
     this.boxThere = ctx.track.itemBoxes.map(() => true);
     this.ballThere = this.items?.snowballs.map(() => false) ?? [];
+    this.blastSeen = this.items?.missiles.map(() => -Infinity) ?? [];
     ctx.events.on((e) => {
       // Snowballs fall apart by themselves, below.
       if (e.type !== 'itemGone' || e.item === 'snowball' || !this.items) return;
@@ -102,9 +120,13 @@ export class ItemView implements RaceViewPart {
     const { x, y, z } = this.stage.camera.position;
     this.root.position.set(x, y, z).divideScalar(STEP).round().multiplyScalar(STEP);
     for (const mesh of this.meshes) mesh.count = 0;
+    this.puffIn -= dt;
+    this.puffs = this.puffIn <= 0;
+    if (this.puffs) this.puffIn = PUFF_EVERY;
     this.drawBoxes(ctx, items, -z);
     this.drawBananas(items, -z);
-    this.drawBalls(ctx, items, dt);
+    this.drawBalls(ctx, items);
+    this.drawMissiles(ctx, items);
     this.drawShields(ctx);
     for (const mesh of this.meshes) {
       mesh.visible = mesh.count > 0;
@@ -149,11 +171,9 @@ export class ItemView implements RaceViewPart {
     }
   }
 
-  private drawBalls(ctx: RaceContext, items: Items, dt: number) {
+  private drawBalls(ctx: RaceContext, items: Items) {
     const { ball, axis, turn } = this;
-    this.puffIn -= dt;
-    const puffs = this.puffIn <= 0;
-    if (puffs) this.puffIn = PUFF_EVERY;
+    const puffs = this.puffs;
     for (let i = 0; i < items.snowballs.length; i++) {
       const s = items.snowballs[i];
       const wasThere = this.ballThere[i];
@@ -173,6 +193,37 @@ export class ItemView implements RaceViewPart {
       ctx.track.normalAt(x, z, axis as THREE.Vector3);
       turn.setFromUnitVectors(UP, axis);
       this.add(this.shadows, x, y + 0.06 - radius * 0.9, z, radius * 1.5);
+    }
+  }
+
+  private drawMissiles(ctx: RaceContext, items: Items) {
+    const { track } = ctx;
+    // Between two ticks, like everything else that moves.
+    const late = THREE.MathUtils.clamp(this.time - ctx.time, -0.02, 0.02);
+    for (let i = 0; i < items.missiles.length; i++) {
+      const m = items.missiles[i];
+      if (m.live) {
+        const d = m.d + m.speed * late;
+        const x = track.centerX(d) + m.u;
+        this.turn.setFromAxisAngle(UP, -Math.atan(track.centerX(d + 1) - track.centerX(d)));
+        this.add(this.missiles, x, m.y, -d, 1);
+        if (this.puffs) this.cloud(x, m.y, 1.5 - d, 1, 0.8);
+        this.turn.identity();
+        this.add(this.shadows, x, m.y - m.up + 0.08, -d, 0.9);
+        continue;
+      }
+      const age = ctx.time - m.blastAt;
+      if (age > BLAST_TIME) continue;
+      if (this.blastSeen[i] !== m.blastAt) {
+        this.blastSeen[i] = m.blastAt;
+        this.cloud(m.x, m.y, m.z, 40, 7);
+      }
+      const t = age / BLAST_TIME;
+      // Up at once to its full reach, and then it falls together.
+      const size = BLAST_RADIUS * Math.min(1, 0.3 + t * 5) * Math.sqrt(1 - t);
+      this.blasts.setColorAt(this.blasts.count, this.color.lerpColors(HOT, COOL, Math.min(1, t * 1.6)));
+      this.blasts.instanceColor!.needsUpdate = true;
+      this.add(this.blasts, m.x, m.y, m.z, size);
     }
   }
 
@@ -203,6 +254,18 @@ const boxTexture = () => canvasTexture(128, 128, (ctx) => {
   ctx.textBaseline = 'middle';
   ctx.fillText('?', 64, 70);
 });
+
+/** Fat and red, like in a cartoon. The nose points downhill. */
+function missileGeometry() {
+  const parts = [
+    paint(new THREE.CylinderGeometry(0.34, 0.34, 1.5, 10), 0xff5638),
+    paint(new THREE.CylinderGeometry(0.36, 0.36, 0.22, 10).translate(0, 0.35, 0), 0xfff6e8),
+    paint(new THREE.ConeGeometry(0.34, 0.7, 10).translate(0, 1.1, 0), 0xfff6e8),
+    paint(new THREE.ConeGeometry(0.28, 1.1, 8).rotateX(Math.PI).translate(0, -1.3, 0), 0xffc42b),
+  ];
+  for (const turn of [0, Math.PI / 2]) parts.push(paint(new THREE.BoxGeometry(1.4, 0.45, 0.08).translate(0, -0.6, 0).rotateY(turn), 0x22315c));
+  return merge(parts).rotateX(-Math.PI / 2);
+}
 
 /** Bigger than life, leaning back, so that riders behind see its shape. */
 function bananaGeometry() {

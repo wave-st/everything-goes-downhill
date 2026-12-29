@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { GameEvent, ItemId, RaceSetup } from '../src/contracts';
+import type { GameEvent, ItemId, RaceContext, RaceSetup } from '../src/contracts';
 import { Race } from '../src/race/race';
 import { makeBot, systems } from '../src/race/registry';
 import { makeBall } from '../src/sim/avalanche';
-import { GAME_ITEMS, Items, SNOWBALL_RANGE, SNOWBALL_SPEED, drawItem, makeThreat, snowballAt } from '../src/sim/items';
+import { BOOST_TIME, GAME_ITEMS, Items, SNOWBALL_RANGE, SNOWBALL_SPEED, drawItem, makeThreat, snowballAt } from '../src/sim/items';
 import { TICK } from '../src/sim/skier';
 import { createTrack } from '../src/sim/track';
 
@@ -40,13 +40,16 @@ const crashes = (events: GameEvent[]) => events.filter((e) => e.type === 'crash'
 describe('item boxes', () => {
   it('give the first racer other items than the last, and only items that are switched on', () => {
     const share = (items: readonly ItemId[], behind: number) => {
-      const n = { banana: 0, snowball: 0, shield: 0 };
+      const n = { banana: 0, snowball: 0, shield: 0, missile: 0, boost: 0 };
       for (let i = 0; i < 1000; i++) n[drawItem(items, behind, i / 1000)!]++;
       return n;
     };
-    expect(share(GAME_ITEMS, 0)).toEqual({ banana: 500, snowball: 0, shield: 500 });
-    expect(share(GAME_ITEMS, 1)).toEqual({ banana: 100, snowball: 700, shield: 200 });
-    for (let on = 1; on < 8; on++) {
+    const first = share(GAME_ITEMS, 0);
+    const last = share(GAME_ITEMS, 1);
+    expect(first).toMatchObject({ snowball: 0, missile: 0 });
+    for (const item of ['banana', 'shield'] as const) expect(first[item]).toBeGreaterThan(last[item]);
+    for (const item of ['snowball', 'missile', 'boost'] as const) expect(last[item]).toBeGreaterThan(first[item]);
+    for (let on = 1; on < 1 << GAME_ITEMS.length; on++) {
       const items = GAME_ITEMS.filter((_, i) => on & (1 << i));
       for (const behind of [0, 0.5, 1]) {
         for (const [item, n] of Object.entries(share(items, behind))) if (n > 0) expect(items).toContain(item);
@@ -165,6 +168,119 @@ describe('a snowball', () => {
     spots[1].d = 500;
     step(TICK);
     expect(items.threat(race, race.racers[1], threat)).toBe(false);
+  });
+});
+
+describe('a missile', () => {
+  const blasts = (events: GameEvent[]) => events.filter((e) => e.type === 'blast');
+
+  it('flies over everybody to the first racer, and only its explosion knocks over those around', () => {
+    const { race, events, spots, step } = stage(6);
+    spots[1] = { d: 300, u: 0, up: 0 }; // right under its path
+    spots[2] = { d: 500, u: 1, up: 0 }; // the first
+    spots[3] = { d: 498, u: 3, up: 0 }; // close by
+    spots[4] = { d: 498, u: -7, up: 0 }; // not close enough
+    spots[5] = { d: 497, u: 1, up: 0 }; // close by, but only just back from a crash
+    step(0.02);
+    race.racers[5].protectedFor = 60;
+    race.events.emit({ type: 'itemUse', racer: 0, item: 'missile' });
+    expect(events).toContainEqual(expect.objectContaining({ type: 'missile', racer: 0, target: 2 }));
+    step(1);
+    expect(crashes(events)).toEqual([]);
+    step(5);
+    expect(blasts(events)).toHaveLength(1);
+    expect(crashes(events).map((e) => e.type === 'crash' && [e.racer, e.cause])).toEqual([[2, 'missile'], [3, 'missile']]);
+  });
+
+  it('spares whoever launched it, and warns only its target', () => {
+    const { race, events, spots, step, items } = stage(3);
+    spots[0] = { d: 300, u: 0, up: 0 };
+    spots[1] = { d: 302, u: 0, up: 0 };
+    spots[2] = { d: 250, u: 0, up: 0 };
+    step(0.02);
+    race.events.emit({ type: 'itemUse', racer: 0, item: 'missile' });
+    step(0.5);
+    // Even from close by there is time to see it coming.
+    expect(blasts(events)).toEqual([]);
+    const threat = makeThreat();
+    expect(race.racers.map((r) => items.threat(race, r, threat))).toEqual([false, true, false]);
+    items.threat(race, race.racers[1], threat);
+    expect(threat).toMatchObject({ item: 'missile', side: 0 });
+    step(1);
+    expect(crashes(events).map((e) => 'racer' in e && e.racer)).toEqual([1]);
+  });
+
+  it('is stopped by a shield, misses high jumpers, and flies straight on without anybody ahead', () => {
+    const shielded = stage(2);
+    shielded.race.events.emit({ type: 'itemUse', racer: 0, item: 'missile' });
+    shielded.race.events.emit({ type: 'itemUse', racer: 1, item: 'shield' });
+    shielded.step(4);
+    expect(shielded.events).toContainEqual(expect.objectContaining({ type: 'itemGone', racer: 1, item: 'missile' }));
+    expect(crashes(shielded.events)).toEqual([]);
+
+    const jumper = stage(2);
+    jumper.spots[1].up = 6;
+    jumper.race.events.emit({ type: 'itemUse', racer: 0, item: 'missile' });
+    jumper.step(4);
+    expect(blasts(jumper.events)).toHaveLength(1);
+    expect(crashes(jumper.events)).toEqual([]);
+
+    const first = stage(2);
+    first.race.events.emit({ type: 'itemUse', racer: 1, item: 'missile' });
+    expect(first.events).toContainEqual(expect.objectContaining({ type: 'missile', racer: 1, target: null }));
+    first.step(4);
+    expect(blasts(first.events)).toHaveLength(1);
+    expect(crashes(first.events)).toEqual([]);
+  });
+
+  /** A real ride on open snow, with a turn that begins some seconds before the missile arrives. */
+  const ride = (from: number, turnAt: number | null, side: 'left' | 'right') => {
+    const racers: RaceSetup['racers'] = (['local', 'bot'] as const).map((control) => ({ name: control, kind: 'ski', hat: 'none', control }));
+    let turning = 0;
+    const localDriver = (ctx: RaceContext) => {
+      const missile = ctx.system(Items)!.missiles.find((m) => m.live);
+      if (turnAt !== null && missile && missile.left < turnAt) turning = 1;
+      return { ...nobody(), [side]: turning > 0 };
+    };
+    const race = new Race({ seed: 2, items: GAME_ITEMS, localId: 0, racers }, { track, localDriver, makeBot: () => nobody, systems });
+    race.local.sim.reset(from, 0);
+    race.local.sim.vel.z *= 2.5;
+    race.local.sim.vel.y *= 2.5;
+    race.racers[1].sim.reset(from - 60, 0);
+    let gone = false;
+    let hit = false;
+    race.events.on((e) => {
+      if (e.type === 'crash' && e.racer === 0) hit = e.cause === 'missile';
+      if (e.type === 'blast') gone = true;
+    });
+    race.events.emit({ type: 'itemUse', racer: 1, item: 'missile' });
+    while (race.time < 4 && !gone) race.tick();
+    expect(gone).toBe(true);
+    return { hit };
+  };
+
+  it('hits whoever rides on, but not whoever turns away suddenly at the right moment', () => {
+    const spots = [...new Set(track.itemBoxes.map((b) => -b.z))].slice(0, 5);
+    const all = (turnAt: number | null) => spots.flatMap((d) => (['left', 'right'] as const).map((side) => ride(d, turnAt, side).hit));
+    expect(all(null)).not.toContain(false);
+    expect(all(1)).not.toContain(true);
+    // Too late.
+    expect(all(0.3)).not.toContain(false);
+  });
+});
+
+describe('a boost', () => {
+  it('gives its three seconds once, on top of a boost from tricks, up to the longest one', () => {
+    const { race, step } = stage(2);
+    race.events.emit({ type: 'itemUse', racer: 0, item: 'boost' });
+    expect(race.local.boostFor).toBe(BOOST_TIME);
+    step(1);
+    race.events.emit({ type: 'itemUse', racer: 0, item: 'boost' });
+    expect(race.local.boostFor).toBeCloseTo(BOOST_TIME * 2 - 1, 1);
+    race.events.emit({ type: 'itemUse', racer: 0, item: 'boost' });
+    expect(race.local.boostFor).toBe(6);
+    step(6.1);
+    expect(race.local.boostFor).toBe(0);
   });
 });
 

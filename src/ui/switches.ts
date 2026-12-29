@@ -32,7 +32,7 @@ export const ravines = new Switch('downhill-ravines', 'Ravines', 'Cross narrow r
 export const twisty = new Switch('downhill-twisty', 'Twisty Mountain Special', 'Sharp turns all the way down', false);
 
 const items = new Switch('downhill-items', 'Items', 'From the boxes on the piste');
-const NAMES: Record<GameItem, string> = { banana: 'Banana', snowball: 'Snowball', shield: 'Shield' };
+const NAMES: Record<GameItem, string> = { banana: 'Banana', snowball: 'Snowball', shield: 'Shield', missile: 'Missile', boost: 'Boost' };
 const each = GAME_ITEMS.map((item) => ({ item, isIn: new Switch(`downhill-item-${item}`, NAMES[item]) }));
 
 /** The items for the next race; none if they are switched off. */

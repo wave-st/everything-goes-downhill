@@ -15,7 +15,7 @@ const REVERSAL = Math.PI;
 /** Boost for every point, and its limits (s). Boosts add up to the longest one. */
 const BOOST_PER_POINT = 0.015;
 const SHORTEST_BOOST = 0.8;
-const LONGEST_BOOST = 6;
+export const LONGEST_BOOST = 6;
 
 /** What a jump is worth when landed cleanly. */
 export const trickPoints = (spins: number, flips: number) =>

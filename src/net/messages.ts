@@ -4,7 +4,7 @@ import { isMode } from '../sim/trackMix';
 import { cleanName } from '../ui/playerName';
 
 /** Raise this whenever messages, tracks or rules change. Different versions don't race each other. */
-export const PROTOCOL = 15;
+export const PROTOCOL = 16;
 export const MAX_PLAYERS = 12;
 /** Seeds are whole numbers from 1 to this. */
 export const MAX_SEED = 0x7fffffff;
@@ -16,7 +16,7 @@ const MAX_DISTANCE = 1e5;
 /** Items one racer can use in a race. */
 const MAX_ITEMS = 10_000;
 const CAUSES: readonly string[] = [
-  'landing', 'obstacle', 'racer', 'avalanche', 'ravine', 'rocket', 'snowball', 'banana', 'spring', 'megaball', 'goat', 'shield',
+  'landing', 'obstacle', 'racer', 'avalanche', 'ravine', 'rocket', 'snowball', 'banana', 'spring', 'megaball', 'goat', 'shield', 'missile', 'boost',
 ] satisfies CrashCause[];
 
 export interface Player {
@@ -56,16 +56,19 @@ export type Message =
   | { t: 'crash'; race: number; cause: CrashCause }
   /** The sender's total style points so far. */
   | { t: 'style'; race: number; total: number }
-  /** The sender dropped a banana, or sent a snowball. They count their items: that is the id. */
+  /** The sender dropped a banana, or sent a snowball or a missile. They count their items: that is the id. */
   | { t: 'banana'; race: number; id: number; x: number; z: number }
   | { t: 'snowball'; race: number; id: number; distance: number; side: number; time: number }
+  | { t: 'missile'; race: number; id: number; target: number | null; distance: number; side: number }
+  /** A missile went off: told by its target, or by its owner if it has none. `owner` is a slot. */
+  | { t: 'blast'; race: number; owner: number; id: number; x: number; z: number; time: number }
   /** The sender rode into a banana, or their shield stopped something. `owner` is a slot. */
   | { t: 'itemGone'; race: number; owner: number; item: ItemId; id: number }
   | { t: 'finish'; race: number; time: number; style: number }
   /** The sender did not finish in time, and got this far. */
   | { t: 'out'; race: number; distance: number };
 
-export type RaceMessage = Extract<Message, { t: 'crash' | 'style' | 'finish' | 'out' | 'banana' | 'snowball' | 'itemGone' }>;
+export type RaceMessage = Extract<Message, { t: 'crash' | 'style' | 'finish' | 'out' | 'banana' | 'snowball' | 'missile' | 'blast' | 'itemGone' }>;
 
 type Fields = Record<string, unknown>;
 const isObject = (v: unknown): v is Fields => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -135,6 +138,14 @@ export function readMessage(m: unknown): Message | null {
       return isInt(m.race, 0xffffffff) && isInt(m.id, MAX_ITEMS) && isPlace(m.distance) && isPlace(m.side)
         && isNumber(m.time) && m.time > 0 && m.time < MAX_RACE_TIME
         ? { t: 'snowball', race: m.race, id: m.id, distance: m.distance, side: m.side, time: m.time } : null;
+    case 'missile':
+      return isInt(m.race, 0xffffffff) && isInt(m.id, MAX_ITEMS) && isPlace(m.distance) && isPlace(m.side)
+        && (m.target === null || isInt(m.target, MAX_PLAYERS - 1))
+        ? { t: 'missile', race: m.race, id: m.id, target: m.target, distance: m.distance, side: m.side } : null;
+    case 'blast':
+      return isInt(m.race, 0xffffffff) && isInt(m.id, MAX_ITEMS) && isInt(m.owner, MAX_PLAYERS - 1) && isPlace(m.x) && isPlace(m.z)
+        && isNumber(m.time) && m.time > 0 && m.time < MAX_RACE_TIME
+        ? { t: 'blast', race: m.race, owner: m.owner, id: m.id, x: m.x, z: m.z, time: m.time } : null;
     case 'itemGone':
       return isInt(m.race, 0xffffffff) && isInt(m.id, MAX_ITEMS) && isInt(m.owner, MAX_PLAYERS - 1) && isGameItem(m.item)
         ? { t: 'itemGone', race: m.race, owner: m.owner, item: m.item, id: m.id } : null;

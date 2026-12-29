@@ -20,7 +20,7 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 | A4b Track lengths | review | A4 | merged |
 | A4c Ravines | review | A4 | `claude/funny-goldberg-6hrijw` |
 | A5 Bots | review | F1 | merged |
-| A6 Items | doing: three of the items are live | F1 | `claude/blissful-darwin-2is86e` |
+| A6 Items | doing: three of the items are live, two more on `claude/determined-bohr-28rx7e` | F1 | `claude/blissful-darwin-2is86e` |
 | A7 Race flow and results | doing | F1 | first small version in M1 |
 | B1 Menus and HUD | doing | F1 | first small version in M1 |
 | B2 Skiers, snowboarders and hats | todo | F1 | |
@@ -304,6 +304,7 @@ the crash cause `ravine`. The multiplayer protocol is now 14.
 
 - [x] Boxes that give an item by race position and reappear after 4 seconds
 - [x] Banana, snowball and shield, with visuals and a switch for each
+- [x] Missile and one-time boost, asked for by the owner
 - [ ] Rocket, spring, megaball and goat
 - [x] Synced between browsers
 - [x] Simple pools: no allocation during a race
@@ -315,6 +316,8 @@ the crash cause `ravine`. The multiplayer protocol is now 14.
 - Pickups are not decided by the host: every browser decides for its own racers. In a close
   call two players can get the same box; nobody has to wait for an answer.
 - The contracts got `shield`, `shieldFor`, `items` and three events.
+- Missile: a turn 1 s before it arrives gets away, 0.3 s before is too late. About 1 in 3 hits
+  its target among bots. Flight in `src/sim/missile.ts`; events `missile` and `blast`; protocol 16.
 - Bots dodge late, so that about one snowball in three hits somebody or a shield.
 
 ### A7 Race flow and results

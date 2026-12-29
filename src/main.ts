@@ -25,6 +25,7 @@ const MIN_PIXEL_RATIO = 1;
 const CRASH_WORDS = ['YARD SALE!', 'Nailed it!', 'Snow angel!', 'Meant to do that!'];
 const SNOWBALL_WORDS = ['SNOWBALLED!', 'Steamrolled!', 'Strike!'];
 const BANANA_WORDS = ['BANANA!', 'Slippery!', 'Peeled!'];
+const MISSILE_WORDS = ['KABOOM!', 'Direct hit!', 'Boom goes the skier!'];
 const TREE_WORDS = ['TIMBER!', 'Hug a tree!', 'SPLAT!'];
 const RAVINE_WORDS = ['MIND THE GAP!', 'Going down!', 'Long way down!'];
 
@@ -159,7 +160,7 @@ function announce(e: GameEvent) {
     hud.say('BONK!');
   } else if (e.type === 'crash') {
     const words = e.cause === 'obstacle' ? TREE_WORDS : e.cause === 'avalanche' || e.cause === 'snowball' ? SNOWBALL_WORDS
-      : e.cause === 'banana' ? BANANA_WORDS : e.cause === 'ravine' ? RAVINE_WORDS : CRASH_WORDS;
+      : e.cause === 'banana' ? BANANA_WORDS : e.cause === 'missile' ? MISSILE_WORDS : e.cause === 'ravine' ? RAVINE_WORDS : CRASH_WORDS;
     const word = words[Math.floor(Math.random() * words.length)];
     hud.say(word, false, race?.system(Tricks)?.atStake(e.racer) ? 'No boost' : '');
   } else if (e.type === 'itemGone') {

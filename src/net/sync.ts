@@ -37,7 +37,11 @@ const ITEM_EVERY_MS = 1000;
 /** Metres beside the piste, and seconds in the past, where items still count. */
 const ITEM_MARGIN = 30;
 const ITEM_OLD = 12;
+/** Explosions of one player that wait to be shown, at most. */
+const MOST_BLASTS = 8;
 const AXES = ['x', 'y', 'z'] as const;
+type ItemMessage = Extract<RaceMessage, { t: 'banana' | 'snowball' | 'missile' | 'blast' | 'itemGone' }>;
+type Blast = Extract<RaceMessage, { t: 'blast' }>;
 const LANDINGS: readonly Landing[] = ['clean', 'sketchy', 'bad'];
 
 export interface SyncOptions {
@@ -97,6 +101,10 @@ export class RaceSync implements Remotes {
       this.options.tell({ t: 'banana', race, id: e.id, x: e.x, z: e.z });
     } else if (e.type === 'snowball') {
       this.options.tell({ t: 'snowball', race, id: e.id, distance: e.distance, side: e.side, time: e.time });
+    } else if (e.type === 'missile') {
+      this.options.tell({ t: 'missile', race, id: e.id, target: e.target, distance: e.distance, side: e.side });
+    } else if (e.type === 'blast') {
+      this.options.tell({ t: 'blast', race, owner: e.owner, id: e.id, x: e.x, z: e.z, time: this.race.time });
     } else if (e.type === 'itemGone') {
       this.options.tell({ t: 'itemGone', race, owner: e.owner, item: e.item, id: e.id });
     } else if (e.type === 'finish') {
@@ -168,7 +176,7 @@ export class RaceSync implements Remotes {
       remote.finalDistance = Math.min(m.distance, this.race.track.length);
       return;
     }
-    if (m.t === 'banana' || m.t === 'snowball' || m.t === 'itemGone') return this.receiveItem(remote, m);
+    if (m.t === 'banana' || m.t === 'snowball' || m.t === 'missile' || m.t === 'blast' || m.t === 'itemGone') return this.receiveItem(remote, m);
     const total = m.t === 'style' ? m.total : m.style;
     if (m.t === 'finish') {
       const time = this.options.raceTime() ?? this.race.time;
@@ -180,21 +188,28 @@ export class RaceSync implements Remotes {
   }
 
   /** Items of others come into being by the same events as our own. */
-  private receiveItem(remote: Remote, m: Extract<RaceMessage, { t: 'banana' | 'snowball' | 'itemGone' }>) {
+  private receiveItem(remote: Remote, m: ItemMessage) {
     const { events, items, racers, track } = this.race;
     const racer = remote.id;
     if (m.t === 'itemGone') {
       if (m.owner < racers.length) events.emit({ type: 'itemGone', racer, owner: m.owner, item: m.item, id: m.id });
       return;
     }
-    if (!items.includes(m.t) || this.now() - remote.itemAt < ITEM_EVERY_MS) return;
-    const d = m.t === 'banana' ? -m.z : m.distance;
-    const side = m.t === 'banana' ? m.x - track.centerX(d) : m.side;
+    const d = 'z' in m ? -m.z : m.distance;
+    const side = 'z' in m ? m.x - track.centerX(d) : m.side;
     if (d < -ITEM_MARGIN || d > track.length + ITEM_MARGIN || Math.abs(side) > track.halfWidth(d) + ITEM_MARGIN) return;
+    if (m.t === 'blast') {
+      if (remote.blasts.length < MOST_BLASTS && m.owner < racers.length) remote.blasts.push(m);
+      return;
+    }
+    if (!items.includes(m.t) || this.now() - remote.itemAt < ITEM_EVERY_MS) return;
     if (m.t === 'snowball') {
       const age = (this.options.raceTime() ?? this.race.time) - m.time;
       if (age < -MAX_AHEAD || age > ITEM_OLD) return;
       events.emit({ type: 'snowball', racer, id: m.id, distance: m.distance, side: m.side, time: m.time });
+    } else if (m.t === 'missile') {
+      if (m.target !== null && (m.target >= racers.length || m.target === racer)) return;
+      events.emit({ type: 'missile', racer, id: m.id, target: m.target, distance: m.distance, side: m.side });
     } else {
       events.emit({ type: 'banana', racer, id: m.id, x: m.x, z: m.z });
     }
@@ -252,6 +267,8 @@ class Remote {
   style = 0;
   finishTime: number | null = null;
   finalDistance: number | null = null;
+  /** Explosions that this racer told about. */
+  readonly blasts: Blast[] = [];
   /** Since the last entry in the log. */
   readonly traffic = { got: 0, late: 0, refused: 0, gap: 0 };
 
@@ -322,6 +339,11 @@ class Remote {
     const { race, shown } = this;
     this.move(race.time + TICK, isGone);
     if (shown.crashed && !this.wasCrashed) race.events.emit({ type: 'crash', racer: this.id, cause: this.cause });
+    // Shown as late as the racer, so that both are in the same place.
+    while (this.blasts.length > 0 && race.time - (this.transit ?? 0) - BUFFER >= this.blasts[0].time) {
+      const { owner, id, x, z } = this.blasts.shift()!;
+      race.events.emit({ type: 'blast', racer: this.id, owner, id, x, z });
+    }
     shown.finishTime = this.finishTime;
     race.setRemote(this.id, shown);
   }

@@ -7,6 +7,8 @@ const ICONS: Partial<Record<ItemId, [name: string, shapes: string]>> = {
   banana: ['Banana', '<path fill="#ffd21f" d="M8 4c1 12 7 18 20 19-3 6-14 7-20 1C3 19 3 10 5 4z"/><path fill="#5b3a1e" d="M4 2h5v4H4zM26 21l4 1-1 4-4-1z"/>'],
   snowball: ['Snowball', '<circle fill="#fff" cx="18" cy="17" r="11"/><path stroke="#fff" stroke-width="3" stroke-linecap="round" d="M2 9h6M1 17h3M2 25h6"/><path fill="#86aee6" d="M20 26a11 11 0 0 0 9-11c-2 6-6 9-9 11zM14 12l4-2 2 3-4 2z"/>'],
   shield: ['Shield', '<path fill="#35d6ff" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" d="M16 3l11 4v8c0 7-4 11-11 14C9 26 5 22 5 15V7z"/><path fill="#fff" d="M16 7l-7 2.6v6c0 4.5 2.5 7.5 7 9.7z"/>'],
+  missile: ['Missile', '<path fill="#ffd21f" d="M10 18l4 4-9 6-1-1z"/><path fill="#22315c" d="M9 12l6 2 4 4 1 6-4 3-2-6-4-4-5-2zM11 21l9-9 3 3-9 9z"/><path fill="#fff" d="M28 4c-7 0-12 3-17 11l6 6c8-5 11-10 11-17z"/><circle fill="#35d6ff" cx="21" cy="11" r="2.6"/>'],
+  boost: ['Boost', '<path fill="#ffd21f" stroke="#fff" stroke-width="2" stroke-linejoin="round" d="M19 2L6 18h8l-3 12 15-18h-9z"/>'],
 };
 
 const get = (id: string) => document.getElementById(id)!;
@@ -24,6 +26,7 @@ export class Hud {
   private shownBoost = -1;
   private shownItem: ItemId | null = null;
   private readonly warning = get('warning');
+  private readonly warningName = this.warning.querySelector('span')!;
   private readonly warningTime = this.warning.querySelector('b')!;
   private readonly warningArrow = this.warning.querySelector('svg')!;
   private shownThreat = '';
@@ -62,14 +65,15 @@ export class Hud {
     this.item.setAttribute('aria-label', item ? `Use ${item}` : 'Use item');
   }
 
-  /** A snowball comes up from behind: when, and on which side it will pass. */
+  /** A snowball or missile comes up from behind: when, and on which side it will pass. */
   warn(threat: Readonly<Threat> | null) {
     const seconds = threat ? Math.max(1, Math.ceil(threat.in)) : 0;
-    const shown = threat ? `${seconds}${threat.side}` : '';
+    const shown = threat ? `${threat.item}${seconds}${threat.side}` : '';
     if (shown === this.shownThreat) return;
     this.shownThreat = shown;
     this.warning.hidden = !threat;
     if (!threat) return;
+    this.warningName.textContent = threat.item === 'missile' ? 'MISSILE!' : 'SNOWBALL!';
     this.warningTime.textContent = String(seconds);
     this.warning.classList.toggle('hit', threat.side === 0);
     // Points to where it is: behind, and to that side.
