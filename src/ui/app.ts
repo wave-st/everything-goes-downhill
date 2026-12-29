@@ -4,9 +4,10 @@ import { COUNTDOWN } from '../race/flow';
 import { botName } from '../sim/bots';
 import { button, el, isShown, logsButton, messageScreen, nameField, showScreen } from './dom';
 import type { Game } from './game';
-import { lengthChoice, loadLength } from './lengthChoice';
+import { loadLength } from './lengthChoice';
 import { cleanName, loadName, saveName } from './playerName';
-import { avalanches, chosenItems, itemSwitches, ravines, twisty } from './switches';
+import { avalanches, chosenItems, ravines, twisty } from './switches';
+import { raceOptions } from './raceOptions';
 import { Results, watchRace } from './raceScreen';
 
 const BOTS = 5;
@@ -56,11 +57,7 @@ export function openApp(game: Game) {
       el('h1', {}, 'Everything Goes Downhill'),
       el('div', { className: 'card' },
         nameField(app.name, (name) => app.rename(name)),
-        lengthChoice(),
-        twisty.node(),
-        avalanches.node(),
-        ravines.node(),
-        itemSwitches(),
+        raceOptions(),
         button('Single player', solo, 'primary'),
         button('Multiplayer', () => multiplayer(null)),
         el('div', { className: 'row' }, el('a', { href: 'net-test.html', className: 'button plain' }, 'Connection test'),

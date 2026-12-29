@@ -67,6 +67,11 @@ jump). `sharp` turns and long `sweep`s run up to 48 degrees across the mountain;
 course keeps its real width and steepness. Run-ups, bumps and narrow parts bend too.
 About 43% of a track is still straight, mostly landings. See `src/sim/trackGenerator.ts`.
 
+## Race options
+
+Everything to choose for the next race (length, special, zones, items) is behind the
+button "Race options" in the menu and in the host's lobby (`src/ui/raceOptions.ts`).
+
 ## Twisty Mountain Special
 
 A switch in the menu and the lobby, off at first (`RaceSetup.twisty`, `twisty` in

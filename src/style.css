@@ -55,12 +55,12 @@ html, body {
   border-radius: 16px; background: var(--cream); color: var(--navy); font-size: 16px; font-weight: 900; text-decoration: none;
 }
 #fullscreen:not(.on) .exit, #fullscreen.on .enter { display: none; }
+/* Above where the right thumb steers. */
 #item {
-  top: auto; bottom: max(24%, env(safe-area-inset-bottom)); width: 76px; height: 76px; padding: 0;
+  top: auto; bottom: 50%; width: 76px; height: 76px; padding: 0;
   background: var(--coral); color: #fff; font: inherit; font-size: 11px; line-height: 1;
 }
 #item svg { display: block; width: 40px; height: 40px; margin: 0 auto 2px; }
-/* Beside the item button, because a shield is one way out. */
 #warning {
   left: 50%; bottom: max(13%, calc(env(safe-area-inset-bottom) + 14px)); transform: translateX(-50%); display: flex; align-items: center; gap: 9px; padding: 5px 16px;
   border: 3px solid var(--navy); border-radius: 18px; background: var(--sunny); color: var(--navy); font-size: 21px; font-weight: 900; font-style: italic; white-space: nowrap;
@@ -97,6 +97,7 @@ html, body {
 @media (max-height: 500px) {
   #air { top: 3%; }
   #toast { top: 14%; }
+  #item { top: calc(max(12px, env(safe-area-inset-top)) + 64px); bottom: auto; }
   /* Cards to the sides, so that they do not cover the skier. */
   #hint { bottom: max(10px, env(safe-area-inset-bottom)); padding: 0 max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); }
   #hint > div:first-child { margin-right: auto; }
