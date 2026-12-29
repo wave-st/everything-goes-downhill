@@ -11,7 +11,7 @@ export type { Kicker, Landing, Obstacle, RawInput, SkierPose, Vec3 };
 
 export type RacerId = number; // 0..11, a slot in the race
 export type RiderKind = 'ski' | 'board';
-export type ItemId = 'rocket' | 'snowball' | 'banana' | 'spring' | 'megaball' | 'goat' | 'shield';
+export type ItemId = 'rocket' | 'snowball' | 'banana' | 'spring' | 'megaball' | 'goat' | 'shield' | 'missile' | 'boost';
 export type CrashCause = 'landing' | 'obstacle' | 'racer' | 'avalanche' | 'ravine' | ItemId;
 
 /** Where a racer is and what state they are in, as every system sees it. */
@@ -27,7 +27,7 @@ export interface RacerView {
   readonly distance: number; // metres down the course
   readonly crashed: boolean;
   readonly protectedFor: number; // seconds left
-  readonly shieldFor: number; // seconds left; stops bananas and item snowballs
+  readonly shieldFor: number; // seconds left; stops bananas, item snowballs and missiles
   readonly boostFor: number; // seconds left
   readonly boostMeter: number; // 0..1
   readonly item: ItemId | null;
@@ -102,6 +102,8 @@ export type GameEvent =
   | { type: 'itemPickup' | 'itemUse'; racer: RacerId; item: ItemId }
   | { type: 'banana'; racer: RacerId; id: number; x: number; z: number } // dropped by the racer
   | { type: 'snowball'; racer: RacerId; id: number; distance: number; side: number; time: number } // where and when it set off
+  | { type: 'missile'; racer: RacerId; id: number; target: RacerId | null; distance: number; side: number } // launched from there; null: nobody was ahead
+  | { type: 'blast'; racer: RacerId; owner: RacerId; id: number; x: number; z: number } // the owner's missile went off; its target tells, or the owner if it has none
   | { type: 'itemGone'; racer: RacerId; owner: RacerId; item: ItemId; id: number } // the racer destroyed the owner's item
   | { type: 'countdown'; left: number } // 3, 2, 1, then 0 for go
   | { type: 'finish'; racer: RacerId; place: number; time: number };

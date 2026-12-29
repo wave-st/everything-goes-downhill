@@ -58,14 +58,16 @@ These are first guesses to tune by playing, not fixed requirements.
 - Snowboarder: about 15% faster turning and spinning.
 
 **Items.** Hold one at a time. Racers further behind get stronger ones. In the game so far:
-`snowball`, `banana` and `shield`, each with a switch of its own.
+`snowball`, `banana`, `shield`, `missile` and `boost`, each with a switch of its own.
 
 | Id | Effect | Mostly given to |
 |---|---|---|
 | `rocket` | 2 s of strong thrust with weak steering | back |
 | `snowball` | Rolls ahead down the piste without steering at anybody, grows, and knocks over everyone in its way | back |
 | `banana` | Dropped behind; touching it causes a crash, except for its owner | front |
-| `shield` | 5 s in which bananas and item snowballs break on you; nothing else does | front |
+| `shield` | 5 s in which bananas, item snowballs and missiles do nothing to you; nothing else does | front |
+| `missile` | Chases whoever is first and explodes there. It hardly steers in the last second, so a sudden turn or a big jump gets away. The explosion knocks over everybody within 4 m, except for its owner | back |
+| `boost` | One boost of 3 s, as from a trick; adds to one that is running, up to 6 s | back |
 | `spring` | Instant huge jump | anyone |
 | `megaball` | 4 s rolling inside a giant snowball that flattens others | back |
 | `goat` | A goat charges down the course, knocking racers over | back |
@@ -125,7 +127,7 @@ It also passes on `RawInput`, `SkierPose`, `Landing`, `Vec3`, `Obstacle` and
 ```ts
 export type RacerId = number; // 0..11, a slot in the race
 export type RiderKind = 'ski' | 'board';
-export type ItemId = 'rocket' | 'snowball' | 'banana' | 'spring' | 'megaball' | 'goat' | 'shield';
+export type ItemId = 'rocket' | 'snowball' | 'banana' | 'spring' | 'megaball' | 'goat' | 'shield' | 'missile' | 'boost';
 export type CrashCause = 'landing' | 'obstacle' | 'racer' | 'avalanche' | 'ravine' | ItemId;
 
 /** Where a racer is and what state they are in, as every system sees it. */
@@ -141,7 +143,7 @@ export interface RacerView {
   readonly distance: number; // metres down the course
   readonly crashed: boolean;
   readonly protectedFor: number; // seconds left
-  readonly shieldFor: number; // seconds left; stops bananas and item snowballs
+  readonly shieldFor: number; // seconds left; stops bananas, item snowballs and missiles
   readonly boostFor: number; // seconds left
   readonly boostMeter: number; // 0..1
   readonly item: ItemId | null;
@@ -196,6 +198,8 @@ export type GameEvent =
   | { type: 'itemPickup' | 'itemUse'; racer: RacerId; item: ItemId }
   | { type: 'banana'; racer: RacerId; id: number; x: number; z: number } // dropped by the racer
   | { type: 'snowball'; racer: RacerId; id: number; distance: number; side: number; time: number } // where and when it set off
+  | { type: 'missile'; racer: RacerId; id: number; target: RacerId | null; distance: number; side: number } // launched from there; null: nobody was ahead
+  | { type: 'blast'; racer: RacerId; owner: RacerId; id: number; x: number; z: number } // the owner's missile went off; its target tells, or the owner if it has none
   | { type: 'itemGone'; racer: RacerId; owner: RacerId; item: ItemId; id: number } // the racer destroyed the owner's item
   | { type: 'countdown'; left: number } // 3, 2, 1, then 0 for go
   | { type: 'finish'; racer: RacerId; place: number; time: number };
@@ -290,7 +294,8 @@ be the only shared file most tasks touch.
 - **Events** (item use, crashes, finishes): sent reliably, each with an id so a
   repeat is ignored.
 - **Being hit:** the browser that owns the victim decides, and tells the others when that
-  uses up a banana or a snowball.
+  uses up a banana or a snowball. Where a missile goes off is up to the browser that owns
+  its target; everybody else sees it there together with that racer.
 - **Same track:** only the seed and the track length are sent. Tiny height differences between
   browsers do no harm, because positions come from each racer's owner.
 - **Untrusted data:** other browsers can send anything. Check type, length and
