@@ -53,6 +53,7 @@ let builtLength: TrackLength | undefined;
 let builtAvalanches = false;
 let builtItems = false;
 let builtRavines = false;
+let builtTwisty = false;
 let race: Race | null = null;
 let flow: RaceFlow | null = null;
 let rules: RaceRules = {};
@@ -81,20 +82,21 @@ function startRace(next: RaceSetup, nextRules: RaceRules = {}) {
   // Which items there are makes no difference to the track.
   const hasItems = !!setup.items?.length;
   const isSameTrack = view?.track.seed === setup.seed && builtLength === setup.length && builtAvalanches === !!setup.avalanches
-    && builtItems === hasItems && builtRavines === !!setup.ravines;
+    && builtItems === hasItems && builtRavines === !!setup.ravines && builtTwisty === !!setup.twisty;
   if (!view || !isSameTrack || view.characters.length !== setup.racers.length) {
     view?.dispose();
     builtLength = setup.length;
     builtAvalanches = !!setup.avalanches;
     builtItems = hasItems;
     builtRavines = !!setup.ravines;
-    const mix = mapMix ?? (setup.length && modeMix(setup.length, setup.avalanches, hasItems, setup.ravines));
+    builtTwisty = !!setup.twisty;
+    const mix = mapMix ?? (setup.length && modeMix(setup.length, setup.avalanches, hasItems, setup.ravines, setup.twisty));
     view = new RaceView(createTrack(setup.seed, setup.length, mix), setup.racers.length, viewParts);
     resize();
   }
   restart();
   const racers = setup.racers.map((r) => r.control).join(',');
-  log('race built', { seed: setup.seed, length: setup.length, avalanches: setup.avalanches, ravines: setup.ravines, items: setup.items?.join(','), me: setup.localId, racers, tookMs: Math.round(performance.now() - began) });
+  log('race built', { seed: setup.seed, length: setup.length, avalanches: setup.avalanches, ravines: setup.ravines, twisty: setup.twisty, items: setup.items?.join(','), me: setup.localId, racers, tookMs: Math.round(performance.now() - began) });
 }
 
 /** The restart button and key. */

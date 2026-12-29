@@ -150,6 +150,7 @@ export interface RaceSetup {
   avalanches?: boolean; // snowballs roll across parts of the track
   items?: readonly ItemId[]; // what boxes give; without any there are no boxes
   ravines?: boolean; // parts of the track are a narrow path between ravines
+  twisty?: boolean; // the Twisty Mountain Special: many more sharp turns
   localId: RacerId;
   racers: { name: string; kind: RiderKind; hat: string; control: RacerView['control'] }[];
 }

@@ -8,7 +8,9 @@ import { Crashes } from '../src/sim/ragdoll';
 import { SkierSim } from '../src/sim/skier';
 import { RUN_OUT, RUN_UP } from '../src/sim/terrain';
 import { createTrack } from '../src/sim/track';
-import { characterOf, flightRange, generateTrack, isSeenComing } from '../src/sim/trackGenerator';
+import {
+  characterOf, flightRange, type GeneratedTrack, generateTrack, inFlightPath, isSeenComing,
+} from '../src/sim/trackGenerator';
 import { MODES, modeMix } from '../src/sim/trackMix';
 import { Tricks } from '../src/sim/tricks';
 import { makeRider, ride } from './rider';
@@ -264,6 +266,33 @@ it('tracks wind down the mountain: sharp turns, long ones, and little that is st
     }
     expect(straight / all).toBeLessThan(0.5);
   }
+});
+
+describe('the Twisty Mountain Special', () => {
+  const make = (mode: (typeof LENGTHS)[number]) => Array.from({ length: 12 }, (_, i) => generateTrack(i + 1, mode, modeMix(mode, true, false, true, true)));
+  const sharp = (list: GeneratedTrack[]) => list.reduce((sum, t) => sum + t.sections.filter((s) => s.kind === 'sharp').length, 0);
+
+  it.each(LENGTHS)('has many more sharp turns, and stays fair: %s', (mode) => {
+    const list = make(mode);
+    const usual = list.map((t) => generateTrack(t.seed, mode, modeMix(mode)));
+    expect(sharp(list)).toBeGreaterThan(sharp(usual) * 2);
+    for (const t of list) {
+      // Every set of them goes there and back at least once.
+      expect(t.sections.filter((s) => s.kind === 'sharp').length, `seed ${t.seed}`).toBeGreaterThanOrEqual(2);
+      for (const o of t.obstacles) {
+        const d = -o.z;
+        if (t.kickers.some((k) => inFlightPath(k, o.x, o.z))) throw new Error(`in the way of a jump, seed ${t.seed}`);
+        if (d < 100 || d > t.length || Math.abs(o.x - t.centerX(d)) > t.halfWidth(d)) continue;
+        expect(isSeenComing(t, o.x, o.z), `seed ${t.seed}`).toBe(true);
+      }
+      for (const k of t.kickers) {
+        const reach = fly(t, k, 46, true) + 5;
+        const [x, z] = [k.x + k.dirX * reach, k.z + k.dirZ * reach];
+        expect(Math.abs(x - t.centerX(-z)), `kicker ${k.d}, seed ${t.seed}`).toBeLessThan(t.halfWidth(-z) + 20);
+      }
+      expect(ride(t, makeRider(t), 900).sim.finished, `seed ${t.seed}`).toBe(true);
+    }
+  }, 60_000);
 });
 
 describe('riding longer tracks', () => {

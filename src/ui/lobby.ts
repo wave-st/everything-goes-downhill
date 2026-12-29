@@ -1,7 +1,7 @@
 import { MAX_PLAYERS } from '../net/messages';
 import { OUTFITS } from '../render/skierModel';
 import { lengthChoice } from './lengthChoice';
-import { avalanches, elastic, itemSwitches, ravines } from './switches';
+import { avalanches, elastic, itemSwitches, ravines, twisty } from './switches';
 import { button, el, logsButton, nameField, setText, swatch } from './dom';
 
 export interface LobbyRow {
@@ -54,7 +54,7 @@ export class Lobby {
   private readonly list = el('ol', { className: 'players' });
   private readonly status = el('p', { className: 'status' });
   private readonly startButton;
-  private readonly options = el('div', { className: 'options' }, lengthChoice(), elastic.node(), avalanches.node(), ravines.node(), itemSwitches());
+  private readonly options = el('div', { className: 'options' }, lengthChoice(), twisty.node(), elastic.node(), avalanches.node(), ravines.node(), itemSwitches());
   private shown = '';
 
   constructor(code: string, link: string, actions: LobbyActions) {

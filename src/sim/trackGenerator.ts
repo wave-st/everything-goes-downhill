@@ -51,6 +51,9 @@ const DROP_LENGTH = 16;
 const DROP_LANDING = 110;
 /** After this many metres without a turn, one comes next. */
 const STRAIGHT = 100;
+/** The Twisty Mountain Special: a jump after this many metres at the latest, and shorter tracks, because so many turns take time. */
+const TWISTY_JUMP = 550;
+const TWISTY_GOAL = 0.9;
 /** Metres between item rows: about 12 seconds. */
 const BOX_SPACING = 410;
 /** Between any two obstacles there is this much room for a racer. */
@@ -201,6 +204,7 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
   /** Nobody is still in the air from here on. */
   let clearFrom = 0;
   let lastTurn = 0;
+  let lastSharp = 0;
   let before: SectionKind = 'start';
   let used: Mix = {};
   let chapter = 0;
@@ -250,6 +254,8 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
 
   const build: Partial<Record<SectionKind, (hard: number) => void>> = {
     bend(hard) {
+      // No gentle ones in the Twisty Mountain Special, except while everybody gets up to speed.
+      if (mix.twisty && d > 200) return build.sharp!(hard);
       side = heading > 0 ? -1 : 1;
       add('bend', swing(side * between(0.24, 0.34 + hard * 0.1), style.bend * (0.8 + hard * 0.3), 90));
       lastTurn = d;
@@ -259,7 +265,9 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
     sharp(hard) {
       const start = d;
       // Later on often there and back again.
-      const turns = random() < hard * 0.7 ? 2 : 1;
+      // The fastest may still have to come down.
+      d = Math.max(d, clearFrom);
+      const turns = mix.twisty ? 2 + Math.floor(random() * 1.7) : random() < hard * 0.7 ? 2 : 1;
       for (let i = 0; i < turns; i++) {
         side = heading > 0 ? -1 : 1;
         d += swing(side * between(0.9, 1 + hard * 0.15), 0.026 + hard * 0.006, 50);
@@ -267,13 +275,21 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
       const length = d - start;
       d = start;
       add('sharp', length);
-      lastTurn = d;
+      lastTurn = lastSharp = d;
       maybeBoxes();
     },
     // One curve that goes on and on.
     sweep(hard) {
       side = heading > 0 ? -1 : 1;
-      add('sweep', swing(side * between(0.75, 0.9 + hard * 0.1), 0.0095 + hard * 0.0015, 190));
+      let length = swing(side * between(0.75, 0.9 + hard * 0.1), 0.0095 + hard * 0.0015, 190);
+      if (mix.twisty) {
+        // It keeps tightening, and carries everybody far across the mountain.
+        d += length;
+        const more = swing(side * between(1.05, 1.15), 1, between(100, 150));
+        d -= length;
+        length += more;
+      }
+      add('sweep', length);
       lastTurn = d;
       maybeBoxes();
     },
@@ -375,7 +391,7 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
   };
 
   // Without ravines this draws no random number, and the course stays as it is.
-  const ridges = mix.ravines > 0 ? Math.max(1, Math.round((goal / RIDGE_SPACING) * mix.ravines)) : 0;
+  const ridges = mix.ravines > 0 ? Math.max(1, Math.round((goal / RIDGE_SPACING) * mix.ravines * (mix.twisty ? 0.5 : 1))) : 0;
   const ridgesAt = Array.from({ length: ridges }, (_, i) => (
     Math.max(FIRST_RIDGE, ((i + between(0.25, 0.75)) / ridges) * (goal - 600))
   ));
@@ -424,15 +440,17 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
     const options = (Object.keys(style.mix) as SectionKind[]).filter((kind) => mayFollow(before, kind)
       && !(isOneOf(TIGHT, kind) && d < 420)
       // Not where the fastest still come down.
-      && !(kind === 'sharp' && d < clearFrom)
+      && !(kind === 'sharp' && d < clearFrom && !mix.twisty)
       && !(kind === 'double' && d - lastBox > boxSpacing - 310));
     const jumps = options.filter((kind) => isOneOf(JUMPS, kind));
     const turns = options.filter((kind) => isOneOf(TURNS, kind));
     // A turn after nearly everything, and never long without a jump.
-    const pool = d - lastTurn > STRAIGHT / mix.turns && turns.length > 0 ? turns : d - lastJump > 320 / mix.jumps && jumps.length > 0 ? jumps : options;
+    const wild = mix.twisty ? options.filter((kind) => kind === 'sharp' || (kind === 'sweep' && d - lastSharp > 60)) : [];
+    const isJumpDue = d - lastJump > TWISTY_JUMP / mix.jumps && jumps.length > 0;
+    const pool = wild.length > 0 && !isJumpDue ? wild : d - lastTurn > STRAIGHT / mix.turns && turns.length > 0 ? turns : d - lastJump > 320 / mix.jumps && jumps.length > 0 ? jumps : options;
     // Tension wants release, and what was not there yet comes first.
     const weights = pool.map((kind) => (style.mix[kind] ?? 0) * amount(kind) * 0.6 ** (used[kind] ?? 0)
-      * (isOneOf(TIGHT, before) && isOneOf(JUMPS, kind) ? 3 : 1));
+      * (mix.twisty && kind === 'sweep' ? 0.6 : 1) * (isOneOf(TIGHT, before) && isOneOf(JUMPS, kind) ? 3 : 1));
     let pick = random() * weights.reduce((a, b) => a + b, 0);
     const at = weights.findIndex((w) => (pick -= w) < 0);
     const next = pool[Math.max(0, at)];
@@ -558,7 +576,7 @@ export function generateTrack(seed: number, size?: TrackLength, mix: TrackMix = 
   // Separate streams, so that adding a tree does not change the course.
   const random = makeRandom(Math.imul(seed, 0x9e3779b1) ^ 0x51);
   const spread = random();
-  const goal = size ? LENGTHS[size].goal * (0.97 + spread * 0.06) : 2660 + spread * 240;
+  const goal = (size ? LENGTHS[size].goal * (0.97 + spread * 0.06) : 2660 + spread * 240) * (mix.twisty ? TWISTY_GOAL : 1);
   const chapters = planChapters(
     character, size ? LENGTHS[size].chapters : 1, goal, makeRandom(Math.imul(seed, 0x27d4eb2f) ^ 0x3c),
   );

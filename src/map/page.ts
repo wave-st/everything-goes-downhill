@@ -24,6 +24,7 @@ const TEXTS: Record<keyof TrackMix, [name: string, about: string]> = {
   avalanches: ['Avalanche zones', 'Snowballs roll across. Placed at random where nobody is in the air'],
   snowballs: ['Snowballs in a zone', ''],
   ravines: ['Ravines', 'A narrow path with a drop on both sides'],
+  twisty: ['Twisty Mountain Special', 'Sharp turns all the way down'],
 };
 
 const get = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -92,6 +93,7 @@ function describe(key: keyof TrackMix) {
     case 'width': return `about ${Math.round(averageWidth())} m`;
     case 'avalanches': return String(track.avalanches.length);
     case 'ravines': return String(track.ravines.length);
+    case 'twisty': return mix.twisty ? 'on' : 'off';
     case 'snowballs':
     case 'forest': return `${Math.round(mix[key] * 100)}%`;
   }

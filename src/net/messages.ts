@@ -4,7 +4,7 @@ import { isMode } from '../sim/trackMix';
 import { cleanName } from '../ui/playerName';
 
 /** Raise this whenever messages, tracks or rules change. Different versions don't race each other. */
-export const PROTOCOL = 14;
+export const PROTOCOL = 15;
 export const MAX_PLAYERS = 12;
 /** Seeds are whole numbers from 1 to this. */
 export const MAX_SEED = 0x7fffffff;
@@ -32,6 +32,7 @@ export interface RacePlan {
   elastic: boolean;
   avalanches: boolean;
   ravines: boolean;
+  twisty: boolean;
   /** What the boxes give; none in a race without items. */
   items: ItemId[];
   players: Player[];
@@ -88,12 +89,12 @@ function readPlayers(v: unknown): Player[] | null {
 function readPlan(v: unknown): RacePlan | null {
   if (!isObject(v) || !isInt(v.id, 0xffffffff) || !isInt(v.seed, MAX_SEED) || v.seed < 1) return null;
   if (!isMode(v.length)) return null;
-  if (typeof v.elastic !== 'boolean' || typeof v.avalanches !== 'boolean' || typeof v.ravines !== 'boolean') return null;
+  if (typeof v.elastic !== 'boolean' || typeof v.avalanches !== 'boolean' || typeof v.ravines !== 'boolean' || typeof v.twisty !== 'boolean') return null;
   const { items } = v;
   if (!Array.isArray(items) || !items.every(isGameItem) || new Set(items).size !== items.length) return null;
   if (v.at !== null && !isNumber(v.at)) return null;
   const players = readPlayers(v.players);
-  return players && { id: v.id, seed: v.seed, length: v.length, elastic: v.elastic, avalanches: v.avalanches, ravines: v.ravines, items: [...items], players, at: v.at };
+  return players && { id: v.id, seed: v.seed, length: v.length, elastic: v.elastic, avalanches: v.avalanches, ravines: v.ravines, twisty: v.twisty, items: [...items], players, at: v.at };
 }
 
 /** Rebuilds a message from its known fields, or returns null. Anybody may send anything. */

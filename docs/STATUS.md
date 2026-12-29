@@ -67,6 +67,14 @@ jump). `sharp` turns and long `sweep`s run up to 48 degrees across the mountain;
 course keeps its real width and steepness. Run-ups, bumps and narrow parts bend too.
 About 43% of a track is still straight, mostly landings. See `src/sim/trackGenerator.ts`.
 
+## Twisty Mountain Special
+
+A switch in the menu and the lobby, off at first (`RaceSetup.twisty`, `twisty` in
+`src/sim/trackMix.ts`). Sharp turns come in sets of two or three instead of gentle bends:
+about 9 turns on a quick track, 18 on a normal one, 11 on a hard one. Long turns go further
+across, there are half as many ravines and fewer jumps, and tracks are 10% shorter so that
+races take as long as usual. Without it, tracks are exactly as before.
+
 ## How a race ends
 
 The first racer down starts a countdown on every screen: 30 s on quick tracks, 60 s on
@@ -84,7 +92,7 @@ so logs of several phones can be matched. Code: `src/diagnostics/`.
 
 ## Checked
 
-- 191 tests and the build pass.
+- 194 tests and the build pass.
 - Items in Chromium with phone emulation, in portrait and landscape, and between two pages
   through a local relay: switches, a shield seen by the other page, a banana hit.
 - Three Chromium pages through a local relay: join by link and by code, race,
