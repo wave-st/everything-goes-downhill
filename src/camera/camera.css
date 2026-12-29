@@ -1,0 +1,34 @@
+/* The camera test. Colours and shapes follow docs/ART.md. */
+:root { --navy: #22315c; --cream: #fff6e8; --coral: #ff5638; --sunny: #ffc42b; }
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #cfe5fa; color: var(--navy);
+  font: 800 16px/1.3 ui-rounded, 'Baloo 2', Nunito, system-ui, Roboto, sans-serif;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+[hidden] { display: none !important; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+/* At the bottom, below the skier. */
+#panel {
+  position: fixed; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  width: min(480px, calc(100% - 20px)); padding: 10px 14px 12px; border-radius: 20px; background: #fff6e8eb;
+}
+label { display: grid; grid-template-columns: 1fr auto; }
+output { font-variant-numeric: tabular-nums; }
+output.changed { padding: 0 8px; border-radius: 9px; background: var(--sunny); }
+input { grid-column: 1 / -1; width: 100%; height: 36px; margin: 0; accent-color: var(--coral); touch-action: none; }
+.row { display: flex; gap: 8px; margin-top: 4px; }
+button {
+  min-height: 46px; padding: 6px 12px; border: 0; border-radius: 14px; background: var(--navy); color: #fff;
+  font: inherit; font-size: 15px; touch-action: manipulation;
+}
+.row button { flex: 1 1 auto; }
+button.primary { background: var(--coral); }
+:focus-visible { outline: 3px solid var(--navy); outline-offset: 2px; }
+#back { position: fixed; right: max(12px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); }
+#note { margin: 8px 0 0; font-size: 14px; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+/* On a phone held sideways: beside the skier. */
+@media (max-height: 500px) {
+  #panel { left: max(10px, env(safe-area-inset-left)); transform: none; width: 250px; }
+  .row { flex-wrap: wrap; }
+}

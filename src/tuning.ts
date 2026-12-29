@@ -54,7 +54,8 @@ export const TUNING = {
 
   // Camera
   camDistance: 7.2,
-  camHeight: 2.9,
+  camHeight: 3.5,
+  camTilt: 3, // degrees the view is turned further down; below 0 it looks further up
   camFov: 60,
   camFovSpeed: 20, // extra field of view at full speed
   camTurn: 4.5, // how fast the camera swings behind the skier
@@ -91,6 +92,7 @@ export const TUNING_RANGES: Partial<Record<TuningKey, [number, number]>> = {
   jumpWindow: [0.05, 0.5],
   camDistance: [3, 16],
   camHeight: [1, 9],
+  camTilt: [-15, 15],
   camFov: [40, 95],
   camFovSpeed: [0, 45],
   camTurn: [1, 12],
