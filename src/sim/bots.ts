@@ -1,7 +1,10 @@
 import type { Driver, RaceContext, RacerId, RacerView, RawInput, Track } from '../contracts';
 import { ballAt, laneAt, makeBall } from './avalanche';
+import { iceDepth } from './ice';
+import { type GameItem, Items, MOST_BANANAS, MOST_SNOWBALLS, SNOWBALL_SPEED, isGameItem, makeThreat, sideAt, snowballAt } from './items';
 import { TUNING as T } from '../tuning';
 import { clamp, lerp, makeRandom, wrapAngle } from './math';
+import { ravineAt } from './ravine';
 import { courseYaw } from './terrain';
 
 /**
@@ -24,6 +27,9 @@ const LANES = 9;
 /** Catch-up: distance to the nearest human at which it is at its strongest, and how much skill it moves. */
 const CATCH_UP_RANGE = 160;
 const CATCH_UP_SKILL = 0.15;
+/** Between ravines everybody pays attention: skill they have at least, and share of their usual slips. */
+const RIDGE_SKILL = 0.4;
+const RIDGE_SLIP = 0.45;
 /** Fingers stay down, and stay up, at least this long. */
 const MIN_HOLD = 0.13;
 const MIN_REST = 0.12;
@@ -38,6 +44,11 @@ const TRICK_SETUP = 0.6;
 const TURN_TIME = 0.94;
 /** Seconds a bot waits for the right moment before using an item anyway. */
 const ITEM_PATIENCE = 5;
+/** And before giving up on a good moment for one that should hit somebody. */
+const AIM_PATIENCE = 15;
+/** Metres to somebody ahead who is worth a snowball, and to somebody behind who may meet a banana. */
+const SNOWBALL_AIM = 250;
+const BANANA_AIM = 60;
 const TAU = Math.PI * 2;
 
 interface Personality {
@@ -64,33 +75,35 @@ interface Personality {
   goofs: number;
   /** Speed (m/s) that feels fast enough. Beyond it, the bot slows down with wide turns. */
   nerve: number;
+  /** Wish to stay off the ice; negative goes for the free speed. */
+  ice: number;
 }
 
 const PERSONALITIES: readonly Personality[] = [
   { // Careful: neat turns, goes around the kickers.
     names: ['Gentle Gerda', 'Prudent Pim', 'Slow Mo', 'Nervous Nils', 'Helmet Helga', 'Sensible Sven'],
     skill: 0.05, tuck: 0.12, kickers: -1.5, pop: 0, tricks: 0, overdo: 0, hops: 0,
-    weave: 0.34, wave: 125, apex: 0.1, goofs: 0.5, nerve: 12,
+    weave: 0.34, wave: 125, apex: 0.1, goofs: 0.5, nerve: 12, ice: 3,
   },
   { // Speedster: tucks everything, steers late.
     names: ['Rocket Rita', 'Full Send Fred', 'No Brakes Nora', 'Turbo Tuomas', 'Downhill Dirk', 'Zoom Zelda'],
     skill: 0, tuck: 1, kickers: 0.3, pop: 0.1, tricks: 0, overdo: 0, hops: 0,
-    weave: 0, wave: 100, apex: 0.55, goofs: 1, nerve: 21,
+    weave: 0, wave: 100, apex: 0.55, goofs: 1, nerve: 21, ice: -0.8,
   },
   { // Show-off: every kicker is a stage.
     names: ['Flip Flop Flo', 'Backflip Bo', 'Look At Me Lee', 'Spinderella', 'Stuntman Stan', 'Tricky Trixie'],
     skill: 0, tuck: 0.5, kickers: 2.5, pop: 0.95, tricks: 0.9, overdo: 0.07, hops: 5,
-    weave: 0.1, wave: 150, apex: 0.2, goofs: 0.5, nerve: 15,
+    weave: 0.1, wave: 150, apex: 0.2, goofs: 0.5, nerve: 15, ice: -0.3,
   },
   { // Beginner: all over the place.
     names: ['Wobbly Wim', 'Oopsie Olga', 'First Day Faye', 'Noodle Legs', 'Whoops Walter', 'Bambi On Ice'],
     skill: -0.15, tuck: 0.25, kickers: 0, pop: 0.25, tricks: 0.08, overdo: 0.3, hops: 1,
-    weave: 0.22, wave: 95, apex: 0, goofs: 6, nerve: 12,
+    weave: 0.22, wave: 95, apex: 0, goofs: 6, nerve: 12, ice: 0,
   },
   { // Carver: big sweeping turns from edge to edge.
     names: ['Swishy Sasha', 'Carvin Marvin', 'Zigzag Zoe', 'Slalom Sam', 'Swoosh McGee', 'Curvy Kurt'],
     skill: 0.05, tuck: 0.3, kickers: 0.4, pop: 0.6, tricks: 0.25, overdo: 0.1, hops: 0.5,
-    weave: 0.62, wave: 150, apex: 0.1, goofs: 0.7, nerve: 14,
+    weave: 0.62, wave: 150, apex: 0.1, goofs: 0.7, nerve: 14, ice: 2,
   },
 ];
 
@@ -173,6 +186,8 @@ class Bot {
   private home = 0;
   private phase: number;
   private goofFor = 0;
+  /** On a ridge, or about to be. */
+  private careful = false;
 
   // --- Line ---
   private targetU = 0;
@@ -197,6 +212,10 @@ class Bot {
   // --- Item ---
   private itemFor = 0;
   private itemDelay = 0;
+  /** A snowball is coming, and whether this bot will think of its shield in time. */
+  private readonly threat = makeThreat();
+  private threatened = false;
+  private alert = false;
 
   constructor(
     private readonly who: Personality,
@@ -293,7 +312,7 @@ class Bot {
     } else {
       this.fly(ctx, me, dt);
     }
-    if (me.item !== null) this.considerItem(me, dt);
+    if (me.item !== null) this.considerItem(ctx, me, dt);
   }
 
   private updateMood(ctx: RaceContext, me: RacerView, dt: number) {
@@ -306,6 +325,11 @@ class Bot {
     }
     this.focus = gap === Infinity ? 0 : clamp(-gap / CATCH_UP_RANGE, -1, 1);
     this.skill = clamp(this.level + this.who.skill + this.focus * CATCH_UP_SKILL, 0, 1);
+    const { track } = ctx;
+    const speed = Math.hypot(me.vel.x, me.vel.z);
+    this.careful = ravineAt(track, me.distance) !== null || ravineAt(track, me.distance + speed) !== null
+      || ravineAt(track, me.distance + speed * 2) !== null;
+    if (this.careful) this.skill = Math.max(this.skill, RIDGE_SKILL);
 
     this.moodFor -= dt;
     if (this.moodFor > 0) return;
@@ -344,14 +368,14 @@ class Bot {
     const length = speed * lerp(1, 1.25, skill);
     const horizon = speed * lerp(1.1, 2.4, skill);
     const room = Math.min(track.halfWidth(d + length * 0.5), track.halfWidth(d + length));
-    const edge = Math.max(1, room - 1.6);
+    const edge = Math.max(1, room - (this.careful ? 2.2 : 1.6));
 
     // The favourite line: a place of its own, weaving, and the inside of the next bend.
     const bend = courseYaw(track, d + length * 1.5) - courseYaw(track, d + length * 0.5);
     // Riders who find it too fast slow down the way people do, by turning across the slope.
     const fear = clamp((speed - who.nerve - 42 * skill) / 8, 0, 1);
     this.phase += (speed * dt * TAU) / lerp(who.wave, Math.min(who.wave, 90), fear);
-    const swing = Math.max(who.weave * (1 - 0.6 * Math.max(0, this.focus)), fear * 0.95);
+    const swing = this.careful ? 0 : Math.max(who.weave * (1 - 0.6 * Math.max(0, this.focus)), fear * 0.95);
     const weave = swing * Math.sin(this.phase);
     const lean = clamp(bend * 2.5, -1, 1) * who.apex * lerp(0.3, 1, skill);
     const favourite = clamp(this.home * (1 - swing) + weave + lean, -0.95, 0.95) * edge;
@@ -363,6 +387,9 @@ class Bot {
       if (list[mid].d < d + 1) first = mid + 1;
       else hi = mid;
     }
+
+    const items = ctx.items.length > 0 ? ctx.system(Items) : null;
+    const box = items && me.item === null && me.finishTime === null ? nextRow(track, d + 2, d + horizon) : -1;
 
     let best = favourite;
     let bestCost = Infinity;
@@ -380,7 +407,10 @@ class Bot {
         if (gap < margin) pressure += (1 - Math.max(0, gap) / margin + (gap < 0.2 ? 1 : 0)) * (1.5 - s / horizon);
       }
       pressure += this.snowballs(ctx, d, u, slope, to, length, speed, horizon);
+      if (items) pressure += this.thrown(ctx, items, me, u, slope, to, length, speed, horizon);
       cost += pressure * 6;
+      if (track.ice.length > 0) cost += this.iceOn(track, d, u, slope, to, length, horizon) * who.ice;
+      if (box >= 0) cost -= this.boxes(ctx, box, d, u, slope, to, length);
       for (const o of ctx.racers) {
         const s = o.distance - d;
         if (o === me || s < -2 || s > 22 || o.finishTime !== null) continue;
@@ -424,6 +454,20 @@ class Bot {
     this.lipIn = Infinity;
   }
 
+  /** Share of the ice ahead that this path crosses: 1 for a whole patch, from end to end. */
+  private iceOn(track: Track, d: number, u: number, slope: number, to: number, length: number, horizon: number) {
+    let share = 0;
+    for (let i = 0; i < track.ice.length; i++) {
+      const patch = track.ice[i];
+      if (patch.d + patch.halfLength < d || patch.d - patch.halfLength > d + horizon) continue;
+      for (let k = -1; k <= 1; k++) {
+        const s = patch.d + k * patch.halfLength * 0.6 - d;
+        if (s > 0 && s < horizon && iceDepth(track, d + s, this.pathAt(u, slope, to, length, s)) > -0.5) share += 1 / 3;
+      }
+    }
+    return share;
+  }
+
   /** How close this path comes to the snowballs, each at the moment when the bot gets there. */
   private snowballs(
     ctx: RaceContext, d: number, u: number, slope: number, to: number, length: number, speed: number, horizon: number,
@@ -449,10 +493,57 @@ class Bot {
     return pressure;
   }
 
+  /** The same for bananas on the way, and for snowballs of others that catch up. */
+  private thrown(
+    ctx: RaceContext, items: Items, me: RacerView, u: number, slope: number, to: number, length: number, speed: number, horizon: number,
+  ) {
+    const { ball } = this;
+    const { track } = ctx;
+    const d = me.distance;
+    let pressure = 0;
+    for (let i = 0; i < items.bananas.length; i++) {
+      const b = items.bananas[i];
+      const s = -b.z - d;
+      if (!b.live || s < 0 || s > horizon || Math.floor(i / MOST_BANANAS) === me.id) continue;
+      const gap = Math.abs(this.pathAt(u, slope, to, length, s) - (b.x - track.centerX(-b.z))) - 1.1;
+      if (gap < 0.8) pressure += (1 - Math.max(0, gap) / 0.8) * (1.5 - s / horizon);
+    }
+    // Looking back takes practice.
+    const notice = lerp(0.1, 0.9, this.skill);
+    for (let i = 0; i < items.snowballs.length; i++) {
+      const s = items.snowballs[i];
+      if (!s.live || Math.floor(i / MOST_SNOWBALLS) === me.id || !snowballAt(track, s, ctx.time, ball)) continue;
+      const behind = d + ball.z;
+      const time = behind / Math.max(5, SNOWBALL_SPEED - speed);
+      if (behind < 0 || time > notice) continue;
+      const gap = Math.abs(this.pathAt(u, slope, to, length, time * speed) - sideAt(track, s, d + time * speed)) - ball.radius - 0.45;
+      if (gap < 1.5) pressure += 1.5 * (1 - Math.max(0, gap) / 1.5);
+    }
+    return pressure;
+  }
+
+  /** How much a path is worth for the box on it, in the row that starts with the box `first`. */
+  private boxes(ctx: RaceContext, first: number, d: number, u: number, slope: number, to: number, length: number) {
+    const { itemBoxes, centerX } = ctx.track;
+    const row = -itemBoxes[first].z;
+    const at = this.pathAt(u, slope, to, length, row - d);
+    for (let i = first; i < itemBoxes.length && -itemBoxes[i].z === row; i++) {
+      if (Math.abs(itemBoxes[i].x - centerX(row) - at) < 1.3) return 0.8;
+    }
+    return 0;
+  }
+
   /** How far the skis have to turn for the motion to swing onto the planned path. */
   private yawError(track: Track, me: RacerView) {
     const speed = Math.max(12, Math.hypot(me.vel.x, me.vel.z));
     const d = me.distance;
+    if (this.careful) {
+      // Follow every turn of the path, with a gentle pull to the chosen line.
+      const way = courseYaw(track, d + speed * 0.35);
+      const drift = wrapAngle(Math.atan2(me.vel.x, -me.vel.z) - way) * 0.4;
+      const back = clamp((this.targetU - me.pose.x + track.centerX(d)) / (10 + speed * 0.6), -0.4, 0.4);
+      return wrapAngle(way + back - drift + this.yawSlip * RIDGE_SLIP - me.pose.yaw);
+    }
     const s = speed * lerp(0.6, 0.75, this.skill);
     const x = track.centerX(d + s) + this.pathAt(this.pathU, this.pathSlope, this.targetU, this.pathLength, s);
     const wanted = Math.atan2(x - me.pose.x, s) + this.yawSlip;
@@ -483,12 +574,12 @@ class Bot {
       }
     }
 
-    if (this.happens(who.goofs * lerp(1.5, 0.3, skill), dt)) {
+    if (!this.careful && this.happens(who.goofs * lerp(1.5, 0.3, skill), dt)) {
       this.goof();
       return;
     }
     const calm = this.pressure < 0.3 && Math.abs(error) < 0.2;
-    if (calm && this.hand === Hand.None && this.lipIn > 2 && me.distance > 60
+    if (calm && !this.careful && this.hand === Hand.None && this.lipIn > 2 && me.distance > 60
       && this.happens(who.hops * (1.3 - this.focus), dt)) {
       this.jumpIn(0.25 + this.random() * 0.3);
       return;
@@ -514,7 +605,7 @@ class Bot {
   /** Whether the way ahead is straight and clear enough to stop steering for a while. */
   private wantsTuck(track: Track, me: RacerView) {
     const bold = this.who.tuck * lerp(0.2, 1, this.skill) * (1 + 0.25 * this.focus);
-    if (bold < 0.08 || this.pressure > bold * 1.5) return false;
+    if (this.careful || bold < 0.08 || this.pressure > bold * 1.5) return false;
     const speed = Math.hypot(me.vel.x, me.vel.z);
     const s = speed * 1.1;
     const x = track.centerX(me.distance + s) + this.pathAt(this.pathU, this.pathSlope, this.targetU, this.pathLength, s);
@@ -643,12 +734,46 @@ class Bot {
   // ------------------------------------------------------------------- Items
 
   /** Uses the item after a while, once there is a quiet moment for it. */
-  private considerItem(me: RacerView, dt: number) {
+  private considerItem(ctx: RaceContext, me: RacerView, dt: number) {
     if (this.itemFor === 0) this.itemDelay = 1 + this.random() * 4;
     this.itemFor += dt;
     const quiet = me.grounded && this.pressure < 0.3 && this.lipIn > 1;
-    if (this.itemFor < this.itemDelay || (!quiet && this.itemFor < this.itemDelay + ITEM_PATIENCE)) return;
+    if (isGameItem(me.item) && ctx.items.length > 0) {
+      if (!this.isWorthIt(ctx, me, me.item)) return;
+    } else if (this.itemFor < this.itemDelay || (!quiet && this.itemFor < this.itemDelay + ITEM_PATIENCE)) return;
     this.input.item = true;
     this.itemFor = 0;
   }
+
+  private isWorthIt(ctx: RaceContext, me: RacerView, item: GameItem) {
+    if (item === 'shield') {
+      const isComing = !!ctx.system(Items)?.threat(ctx, me, this.threat);
+      if (isComing && !this.threatened) this.alert = this.random() < lerp(0.3, 0.9, this.skill);
+      this.threatened = isComing;
+      return isComing && this.alert && this.threat.side === 0 && this.threat.in < 1.5;
+    }
+    if (this.itemFor < this.itemDelay || !me.grounded) return false;
+    const u = me.pose.x - ctx.track.centerX(me.distance);
+    let isAnyoneAhead = false;
+    for (const o of ctx.racers) {
+      if (o === me || o.finishTime !== null) continue;
+      const ahead = o.distance - me.distance;
+      if (item === 'banana') {
+        if (ahead < -5 && ahead > -BANANA_AIM) return true;
+      } else if (ahead > 8) {
+        isAnyoneAhead = true;
+        if (ahead < SNOWBALL_AIM && Math.abs(o.pose.x - ctx.track.centerX(o.distance) - u) < 4) return true;
+      }
+    }
+    return this.itemFor > AIM_PATIENCE && (item === 'banana' || isAnyoneAhead);
+  }
+}
+
+/** The first box of the first row between two distances, or -1. */
+function nextRow(track: Track, from: number, to: number) {
+  for (let i = 0; i < track.itemBoxes.length; i++) {
+    const d = -track.itemBoxes[i].z;
+    if (d > from) return d < to ? i : -1;
+  }
+  return -1;
 }

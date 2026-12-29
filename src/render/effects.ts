@@ -35,7 +35,7 @@ export class Effects {
   private landings = 0;
   private bumps = 0;
 
-  constructor(scene: THREE.Scene, private readonly track: Track) {
+  constructor(scene: THREE.Scene, private readonly track: Track, snow: THREE.ColorRepresentation = 0xffffff) {
     // A puff of snow: sunlit on top, blue underneath, so that it shows against white.
     const puff = canvasTexture(64, 64, (ctx) => {
       const tone = ctx.createLinearGradient(0, 8, 0, 58);
@@ -60,7 +60,7 @@ export class Effects {
     this.looks.setUsage(THREE.DynamicDrawUsage);
     spray.setAttribute('position', this.points);
     spray.setAttribute('look', this.looks);
-    const sprayMaterial = new THREE.PointsMaterial({ map: puff, size: 1, transparent: true, depthWrite: false });
+    const sprayMaterial = new THREE.PointsMaterial({ map: puff, color: snow, size: 1, transparent: true, depthWrite: false });
     sprayMaterial.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader
         .replace('void main() {', 'attribute vec2 look;\nvarying float vAlpha;\nvoid main() {\n  vAlpha = look.y;')
@@ -108,7 +108,7 @@ export class Effects {
     trail.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     trail.setAttribute('slot', new THREE.BufferAttribute(slots, 1));
     const trailMaterial = new THREE.MeshBasicMaterial({
-      map: groove, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      map: groove, color: snow, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     });
     trailMaterial.onBeforeCompile = (shader) => {
@@ -138,7 +138,7 @@ void main() {
     streaks.setIndex(streakIndex);
     this.flakes = new THREE.Mesh(
       streaks,
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ color: snow, transparent: true, depthWrite: false, side: THREE.DoubleSide }),
     );
     this.flakes.frustumCulled = false;
     this.flakes.renderOrder = 4;

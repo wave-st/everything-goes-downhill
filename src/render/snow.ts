@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { Track } from '../contracts';
+import { iceDepth } from '../sim/ice';
 import { clamp, makeRandom, smoothstep } from '../sim/math';
 import { obstaclesBetween } from '../sim/obstacles';
+import { ravineAt } from '../sim/ravine';
 import { KICKER_BACK, KICKER_SHOULDER, RUN_OUT, RUN_UP } from '../sim/terrain';
 import { SUN } from './atmosphere';
 import { fbm } from './noise';
@@ -21,6 +23,10 @@ export const WILD = 49;
 
 /** Columns across the slope: fine where people ski, coarse on the hillsides. */
 const half = [2.5, 5, 7.5, 10, 12, 13.5, 15, 16.5, 18, 20, 22.5, 25.5, 29, 34, 40, 48, 57, 66, 74, 82, 92];
+/** The column at the edge of a ridge. */
+const RIDGE_EDGE = 5;
+/** From here outwards, columns are where they always are. */
+const UNMOVED = 40;
 const COLUMNS = [...half.map((u) => -u).reverse(), 0, ...half];
 
 /** Shadow map of one chunk, with a margin at both ends: one row of texels every 0.64 m. */
@@ -30,6 +36,14 @@ const SHADE = { width: 512, length: 176, half: 64, margin: 6 };
 export function hillHeight(track: Track, x: number, d: number, beyond: number): number {
   const wild = smoothstep(0, 22, beyond);
   return track.baseHeight(x, -d) + (wild > 0 ? wild * (fbm(d / 34 + 50, x / 40 + 50, 3) * 26 - 15) : 0);
+}
+
+/** Offset of a column. On a ridge, the columns move so that one lies along the edge of the path. */
+function columnAt(c: number, ridge: number): number {
+  const u = COLUMNS[c];
+  const out = Math.abs(u);
+  if (ridge === 0 || out >= UNMOVED) return u;
+  return Math.sign(u) * (out <= RIDGE_EDGE ? (out * ridge) / RIDGE_EDGE : ridge + ((out - RIDGE_EDGE) * (UNMOVED - ridge)) / (UNMOVED - RIDGE_EDGE));
 }
 
 /** Spare rows at both ends of a chunk, for the slopes there. */
@@ -70,8 +84,10 @@ export function addSnow(scene: THREE.Scene, track: Track): Scenery {
     near.setAttribute('position', new THREE.BufferAttribute(new Float32Array(vertices * 3), 3));
     near.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(vertices * 3), 3));
     near.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(vertices * 2), 2));
-    // Distance outside the track edge, and how deep in a hollow.
-    near.setAttribute('lie', new THREE.BufferAttribute(new Float32Array(vertices * 2), 2));
+    // Distance outside the track edge, how deep in a hollow, how much bare rock, and how dark a pit.
+    near.setAttribute('lie', new THREE.BufferAttribute(new Float32Array(vertices * 4), 4));
+    // How far inside a patch of ice.
+    near.setAttribute('ice', new THREE.BufferAttribute(new Float32Array(vertices), 1));
     near.boundingSphere = new THREE.Sphere();
     // The same vertices, joined up differently.
     const far = new THREE.BufferGeometry();
@@ -95,8 +111,9 @@ export function addSnow(scene: THREE.Scene, track: Track): Scenery {
       const d = from + (r - PAD) * ROW_STEP;
       centers[r] = track.centerX(d);
       const wildFrom = track.halfWidth(d) + WILD;
+      const ridge = ravineAt(track, d) ? track.halfWidth(d) : 0;
       for (let c = 0; c < columns; c++) {
-        const u = COLUMNS[c];
+        const u = columnAt(c, ridge);
         heights[r * columns + c] = hillHeight(track, centers[r] + u, d, Math.abs(u) - wildFrom) - originY;
       }
       if (r % 9 === 8) yield;
@@ -106,6 +123,7 @@ export function addSnow(scene: THREE.Scene, track: Track): Scenery {
     const normals = near.attributes.normal.array as Float32Array;
     const uvs = near.attributes.uv.array as Float32Array;
     const lie = near.attributes.lie.array as Float32Array;
+    const ice = near.attributes.ice.array as Float32Array;
     const tiles = (from + RUN_UP) / TILE;
     const tilesBefore = Math.floor(tiles / PATTERN) * PATTERN;
     let v = 0;
@@ -113,13 +131,15 @@ export function addSnow(scene: THREE.Scene, track: Track): Scenery {
       const r = i + PAD;
       const d = from + i * ROW_STEP;
       const width = track.halfWidth(d);
+      const ridge = ravineAt(track, d) ? width : 0;
+      const path = heights[r * columns + (columns >> 1)];
       const shift = (centers[r + 1] - centers[r - 1]) / (2 * ROW_STEP);
       for (let c = 0; c < columns; c++, v++) {
         const at = r * columns + c;
-        const u = COLUMNS[c];
+        const u = columnAt(c, ridge);
         const left = Math.max(0, c - 1);
         const right = Math.min(columns - 1, c + 1);
-        const across = (heights[at + right - c] - heights[at + left - c]) / (COLUMNS[right] - COLUMNS[left]);
+        const across = (heights[at + right - c] - heights[at + left - c]) / (columnAt(right, ridge) - columnAt(left, ridge));
         const down = (heights[at + columns] - heights[at - columns]) / (2 * ROW_STEP) - shift * across;
         // Slope across is dy/dx; slope down the course is -dy/dz.
         normal.set(-across, 1, down).normalize().toArray(normals, v * 3);
@@ -129,8 +149,11 @@ export function addSnow(scene: THREE.Scene, track: Track): Scenery {
         uvs[v * 2] = u / TILE;
         uvs[v * 2 + 1] = (d + RUN_UP) / TILE - tilesBefore;
         const around = (heights[at - 2 * columns] + heights[at + 2 * columns]) / 2 - heights[at];
-        lie[v * 2] = Math.abs(u) - width;
-        lie[v * 2 + 1] = clamp(around * 1.1, -1, 1);
+        ice[v] = iceDepth(track, d, u);
+        lie[v * 4] = Math.abs(u) - width;
+        lie[v * 4 + 1] = clamp(around * 1.1, -1, 1);
+        lie[v * 4 + 3] = ridge > 0 ? smoothstep(4, 38, path - heights[at]) : 0;
+        lie[v * 4 + 2] = ridge > 0 && Math.abs(u) > width + 1 ? smoothstep(0.7, 1.8, Math.hypot(across, down)) : 0;
       }
       if (i % 20 === 19) yield;
     }
@@ -322,11 +345,11 @@ function snowMaterial(detail: THREE.DataTexture, shade: THREE.DataTexture) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.shadeMap = { value: shade };
     shader.vertexShader = shader.vertexShader
-      .replace('void main() {', 'attribute vec2 lie;\nvarying vec2 vLie;\nvarying vec2 vShadeUv;\nvoid main() {\n  vLie = lie;')
+      .replace('void main() {', 'attribute vec4 lie;\nattribute float ice;\nvarying vec4 vLie;\nvarying float vIce;\nvarying vec2 vShadeUv;\nvoid main() {\n  vLie = lie;\n  vIce = ice;')
       .replace('#include <uv_vertex>', `#include <uv_vertex>
   vShadeUv = vec2(uv.x * ${(TILE / (half * 2)).toFixed(6)} + 0.5, (${margin.toFixed(1)} - position.z) / ${whole.toFixed(1)});`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', 'uniform sampler2D shadeMap;\nvarying vec2 vLie;\nvarying vec2 vShadeUv;\nvoid main() {')
+      .replace('void main() {', 'uniform sampler2D shadeMap;\nvarying float vIce;\nvarying vec4 vLie;\nvarying vec2 vShadeUv;\nvoid main() {')
       .replace('#include <map_fragment>', /* glsl */ `
   vec3 fine = texture2D(map, vMapUv).rgb;
   // The same tile much larger and turned: big soft patches that hide the repeat.
@@ -343,12 +366,30 @@ function snowMaterial(detail: THREE.DataTexture, shade: THREE.DataTexture) {
   snow = mix(snow, vec3(0.5, 0.7, 0.97), 0.62 * exp(-(bank - 0.1) * (bank - 0.1) * 2.2));
   snow = mix(snow, vec3(0.62, 0.78, 0.98), clamp(hollow * 0.55 + max(-patches, 0.0) * 0.4, 0.0, 0.6));
   snow = mix(snow, vec3(0.55, 0.73, 0.97), clamp(-relief * 1.5, 0.0, 0.75));
-  diffuseColor.rgb = snow * (1.0 + max(relief, 0.0) * 0.45 + max(-vLie.y, 0.0) * 0.1);`)
+  // The sides of a ravine are too steep for snow.
+  snow = mix(snow, vec3(0.27, 0.33, 0.47) + patches * 0.3, vLie.z);
+  diffuseColor.rgb = snow * (1.0 + max(relief, 0.0) * 0.45 + max(-vLie.y, 0.0) * 0.1);
+  // Ice: smooth and turquoise, darker towards the middle, with a bright rim and white scratches downhill.
+  float iceEdge = vIce + patches * 0.7;
+  float icy = smoothstep(-0.1, 0.12, iceEdge);
+  if (icy > 0.0) {
+    float scratch = texture2D(map, vec2(vMapUv.x * 0.83 + 0.3, vMapUv.y * 0.045)).b;
+    vec3 ice = mix(vec3(0.3, 0.74, 0.88), vec3(0.09, 0.44, 0.68), smoothstep(0.2, 2.2, iceEdge + patches * 2.0));
+    ice = mix(ice, vec3(0.93, 0.99, 1.0), max(smoothstep(0.6, 0.15, iceEdge) * 0.95, smoothstep(0.05, 0.3, scratch) * 0.6));
+    diffuseColor.rgb = mix(diffuseColor.rgb, ice, icy);
+  }
+  // Nobody can see how deep it goes.
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.004, 0.008, 0.03), vLie.w);`)
       .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
   reflectedLight.directDiffuse *= texture2D(shadeMap, vShadeUv).r;
+  // Ice mirrors the sky, most where it is seen at a low angle.
+  float mirror = icy * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 4.0);
+  reflectedLight.indirectDiffuse += mirror * vec3(0.55, 0.75, 0.9) * ambientLightColor * 0.2;
   // Glitter: each grain flashes only from some angles.
   float flash = fract(fine.b * 7.0 + dot(normalize(vViewPosition), vec3(11.0, 17.0, 5.0)));
-  reflectedLight.directDiffuse += smoothstep(0.3, 0.7, fine.b) * smoothstep(0.75, 1.0, flash) * reflectedLight.directDiffuse * 2.0;`);
+  reflectedLight.directDiffuse += smoothstep(0.3, 0.7, fine.b) * smoothstep(0.75, 1.0, flash) * reflectedLight.directDiffuse * 2.0;`)
+      // Haze would show the bottom of a pit from far away.
+      .replace('#include <fog_fragment>', '#include <fog_fragment>\n  gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.05, 0.07, 0.17), vLie.w * vLie.w * 0.85);');
   };
   return material;
 }

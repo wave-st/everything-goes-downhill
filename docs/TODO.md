@@ -18,9 +18,12 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 | A3 Racers bumping into each other | todo | F1 | |
 | A4 Track generator | review | F1 | merged |
 | A4b Track lengths | review | A4 | merged |
+| A4c Ravines | review | A4 | `claude/funny-goldberg-6hrijw` |
+| A4d Wild mountain: ice and night | review | A4 | `claude/amazing-goldberg-gbiqv8` |
 | A5 Bots | review | F1 | merged |
-| A6 Items | todo | F1 | |
+| A6 Items | doing: three of the items are live | F1 | `claude/blissful-darwin-2is86e` |
 | A7 Race flow and results | doing | F1 | first small version in M1 |
+| A8 Yeti | todo | A4d | |
 | B1 Menus and HUD | doing | F1 | first small version in M1 |
 | B2 Skiers, snowboarders and hats | todo | F1 | |
 | B3 Sound and vibration | todo | F1 | |
@@ -190,7 +193,7 @@ phone: frame rate, and how well snow, haze and the piste edge read in sunlight.
 rock at 9 m/s or more (`CRASH_BUMP`). Protected and finished racers don't crash that way.
 - `Crashes` in `src/sim/ragdoll.ts` decides and tumbles; `RagdollView` moves the bones.
   Debug: `?debug`, then `game.race.actions.crash(0, 'landing')` in the console.
-- A crash lasts 5.4 s: 3.4 s of tumbling to a stop and 2 s lying still. The racer gets up beside
+- A crash lasts 4.4 s: 3.4 s of tumbling to a stop and 1 s lying still. The racer gets up beside
   where the body ended, at the speed of the start (11 m/s).
   Sliding over the finish line counts as finishing.
 - Remote racers tumble locally as soon as their state says `crashed`, kept close to the
@@ -259,6 +262,30 @@ rock at 9 m/s or more (`CRASH_BUMP`). Protected and finished racers don't crash 
 - One small piece of scenery is made per frame, 110 m before it can be seen.
 - Not checked: smoothness, loading time and how fun it stays on a real phone.
 
+### A4c Ravines
+
+Narrow ridges between two ravines, with a switch. Asked for by the owner.
+
+- [x] Ridges in the generator, falling in and coming back, bots, warning signs
+- [x] Switch in the menu and the lobby, slider in the map builder
+- [ ] Try on a real phone whether 8 m is the right width (`RIDGE_HALF_WIDTH`)
+      and the turns are sharp enough (`RIDGE_BEND`)
+
+Notes: `src/contracts.ts` gained `RavineZone`, `Track.ravines`, `RaceSetup.ravines` and
+the crash cause `ravine`. The multiplayer protocol is now 14.
+
+### A4d Wild mountain
+
+Ice patches and night races behind one switch, off at first. Asked for by the owner.
+
+- [x] Ice in the generator, the skier's grip, bots, look, map builder slider
+- [x] Night: sky, light, torches, headlamp, lamps on rivals
+- [x] One switch in the menu and the lobby, sent by the host
+- [ ] Try on a real phone: is ice fun, can night be read outdoors, frame rate at night
+
+Notes: `src/contracts.ts` gained `IcePatch`, `Track.ice` and `RaceSetup.wild`. The multiplayer
+protocol is now 16. If the headlamp is too slow, replace the spotlight by a glow on the snow.
+
 ### A5 Bots
 **Owns:** `src/sim/bots.ts`, `tests/bots.test.ts`
 
@@ -289,14 +316,20 @@ rock at 9 m/s or more (`CRASH_BUMP`). Protected and finished racers don't crash 
 ### A6 Items
 **Owns:** `src/sim/items.ts`, `src/render/itemView.ts`, `tests/items.test.ts`
 
-- [ ] Boxes that give an item by race position and reappear after a few seconds
-- [ ] All six items from the plan, with visuals
-- [ ] Item state can be exported and applied, so C2 can sync it
-- [ ] Pickup decisions go through one function that C2 can hand to the host
-- [ ] Simple pools: no allocation during a race
-- [ ] Tests: every item, hits on protected racers, last place gets better items
+- [x] Boxes that give an item by race position and reappear after 4 seconds
+- [x] Banana, snowball and shield, with visuals and a switch for each
+- [ ] Rocket, spring, megaball and goat
+- [x] Synced between browsers
+- [x] Simple pools: no allocation during a race
+- [x] Tests: every item, hits on protected racers, last place gets better items
 
 **Notes:**
+- A banana or snowball comes into being by its event only, whether from a local racer, a bot
+  or the network. Where a snowball is follows from its start and the race time.
+- Pickups are not decided by the host: every browser decides for its own racers. In a close
+  call two players can get the same box; nobody has to wait for an answer.
+- The contracts got `shield`, `shieldFor`, `items` and three events.
+- Bots dodge late, so that about one snowball in three hits somebody or a shield.
 
 ### A7 Race flow and results
 **Owns:** `src/race/flow.ts`, `tests/flow.test.ts`
@@ -314,6 +347,16 @@ rock at 9 m/s or more (`CRASH_BUMP`). Protected and finished racers don't crash 
   tracks, 60 s on normal ones, and at most 10 s once the third is down. The rest are DNF and
   keep their order, by the distance each browser reports for its own racer.
   Still missing: the boost for good timing, and tests for ties and restarts.
+
+### A8 Yeti
+**Owns:** `src/sim/yeti.ts`, `src/render/yetiView.ts`, `tests/yeti.test.ts`
+
+- [ ] Part of the wild mountain: chases whoever is last, and can be outrun
+- [ ] Throws whoever it catches forward down the course, which helps them catch up
+- [ ] Every browser decides for its own racer only
+- [ ] Tests: never throws anybody off the track or into a ravine; leaves protected racers alone
+
+**Notes:**
 
 ---
 
@@ -439,7 +482,7 @@ Can be built entirely against a fake in-memory `Transport` with delay and loss.
 - [x] Clock sync, so that "go" happens together within about 50 ms
 - [x] Compact position packets 15 times a second, with a sequence number
 - [x] Smooth remote racers from about 120 ms in the past; brief prediction in gaps
-- [ ] Reliable events for crashes, items and finishes, with repeats ignored
+- [x] Reliable events for crashes, items and finishes, with repeats ignored
 - [ ] Host decides pickups and results, and simulates bots; a new host takes over
       all three
 - [x] A leaver or a hidden tab doesn't stall the race

@@ -1,9 +1,10 @@
-import type { CrashCause, SkierPose, TrackLength, Vec3 } from '../contracts';
+import type { CrashCause, ItemId, SkierPose, TrackLength, Vec3 } from '../contracts';
+import { isGameItem } from '../sim/items';
 import { isMode } from '../sim/trackMix';
 import { cleanName } from '../ui/playerName';
 
 /** Raise this whenever messages, tracks or rules change. Different versions don't race each other. */
-export const PROTOCOL = 9;
+export const PROTOCOL = 16;
 export const MAX_PLAYERS = 12;
 /** Seeds are whole numbers from 1 to this. */
 export const MAX_SEED = 0x7fffffff;
@@ -12,8 +13,10 @@ export const MAX_STYLE = 100_000;
 const MAX_SPEED = 120;
 const MAX_RACE_TIME = 3600;
 const MAX_DISTANCE = 1e5;
+/** Items one racer can use in a race. */
+const MAX_ITEMS = 10_000;
 const CAUSES: readonly string[] = [
-  'landing', 'obstacle', 'racer', 'avalanche', 'rocket', 'snowball', 'banana', 'spring', 'megaball', 'goat',
+  'landing', 'obstacle', 'racer', 'avalanche', 'ravine', 'rocket', 'snowball', 'banana', 'spring', 'megaball', 'goat', 'shield',
 ] satisfies CrashCause[];
 
 export interface Player {
@@ -28,6 +31,11 @@ export interface RacePlan {
   length: TrackLength;
   elastic: boolean;
   avalanches: boolean;
+  ravines: boolean;
+  twisty: boolean;
+  wild: boolean;
+  /** What the boxes give; none in a race without items. */
+  items: ItemId[];
   players: Player[];
   /** The moment of "go" on the host's clock; null until everyone has built the track. */
   at: number | null;
@@ -49,17 +57,23 @@ export type Message =
   | { t: 'crash'; race: number; cause: CrashCause }
   /** The sender's total style points so far. */
   | { t: 'style'; race: number; total: number }
+  /** The sender dropped a banana, or sent a snowball. They count their items: that is the id. */
+  | { t: 'banana'; race: number; id: number; x: number; z: number }
+  | { t: 'snowball'; race: number; id: number; distance: number; side: number; time: number }
+  /** The sender rode into a banana, or their shield stopped something. `owner` is a slot. */
+  | { t: 'itemGone'; race: number; owner: number; item: ItemId; id: number }
   | { t: 'finish'; race: number; time: number; style: number }
   /** The sender did not finish in time, and got this far. */
   | { t: 'out'; race: number; distance: number };
 
-export type RaceMessage = Extract<Message, { t: 'crash' | 'style' | 'finish' | 'out' }>;
+export type RaceMessage = Extract<Message, { t: 'crash' | 'style' | 'finish' | 'out' | 'banana' | 'snowball' | 'itemGone' }>;
 
 type Fields = Record<string, unknown>;
 const isObject = (v: unknown): v is Fields => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isInt = (v: unknown, max: number): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max;
 const isText = (v: unknown, max: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= max;
+const isPlace = (v: unknown): v is number => isNumber(v) && Math.abs(v) < MAX_DISTANCE;
 const isStyle = (v: unknown): v is number => isInt(v, MAX_STYLE);
 
 function readPlayers(v: unknown): Player[] | null {
@@ -76,10 +90,13 @@ function readPlayers(v: unknown): Player[] | null {
 function readPlan(v: unknown): RacePlan | null {
   if (!isObject(v) || !isInt(v.id, 0xffffffff) || !isInt(v.seed, MAX_SEED) || v.seed < 1) return null;
   if (!isMode(v.length)) return null;
-  if (typeof v.elastic !== 'boolean' || typeof v.avalanches !== 'boolean') return null;
+  if (typeof v.elastic !== 'boolean' || typeof v.avalanches !== 'boolean' || typeof v.ravines !== 'boolean') return null;
+  if (typeof v.twisty !== 'boolean' || typeof v.wild !== 'boolean') return null;
+  const { items } = v;
+  if (!Array.isArray(items) || !items.every(isGameItem) || new Set(items).size !== items.length) return null;
   if (v.at !== null && !isNumber(v.at)) return null;
   const players = readPlayers(v.players);
-  return players && { id: v.id, seed: v.seed, length: v.length, elastic: v.elastic, avalanches: v.avalanches, players, at: v.at };
+  return players && { id: v.id, seed: v.seed, length: v.length, elastic: v.elastic, avalanches: v.avalanches, ravines: v.ravines, twisty: v.twisty, wild: v.wild, items: [...items], players, at: v.at };
 }
 
 /** Rebuilds a message from its known fields, or returns null. Anybody may send anything. */
@@ -113,6 +130,16 @@ export function readMessage(m: unknown): Message | null {
     case 'crash':
       return isInt(m.race, 0xffffffff) && typeof m.cause === 'string' && CAUSES.includes(m.cause)
         ? { t: 'crash', race: m.race, cause: m.cause as CrashCause } : null;
+    case 'banana':
+      return isInt(m.race, 0xffffffff) && isInt(m.id, MAX_ITEMS) && isPlace(m.x) && isPlace(m.z)
+        ? { t: 'banana', race: m.race, id: m.id, x: m.x, z: m.z } : null;
+    case 'snowball':
+      return isInt(m.race, 0xffffffff) && isInt(m.id, MAX_ITEMS) && isPlace(m.distance) && isPlace(m.side)
+        && isNumber(m.time) && m.time > 0 && m.time < MAX_RACE_TIME
+        ? { t: 'snowball', race: m.race, id: m.id, distance: m.distance, side: m.side, time: m.time } : null;
+    case 'itemGone':
+      return isInt(m.race, 0xffffffff) && isInt(m.id, MAX_ITEMS) && isInt(m.owner, MAX_PLAYERS - 1) && isGameItem(m.item)
+        ? { t: 'itemGone', race: m.race, owner: m.owner, item: m.item, id: m.id } : null;
     case 'style':
       return isInt(m.race, 0xffffffff) && isStyle(m.total) ? { t: 'style', race: m.race, total: m.total } : null;
     case 'finish':
@@ -143,6 +170,7 @@ export interface Snapshot {
   /** Counts jumps, up to 255 and then from 0 again. */
   jumps: number;
   protectedFor: number;
+  shieldFor: number;
   boostFor: number;
   boostMeter: number;
 }
@@ -151,7 +179,7 @@ export const makeSnapshot = (): Snapshot => ({
   race: 0, seq: 0, time: 0,
   pose: { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, steer: 0, tuck: 0, wobble: 0 },
   vel: { x: 0, y: 0, z: 0 },
-  grounded: true, crashed: false, landing: 0, jumps: 0, protectedFor: 0, boostFor: 0, boostMeter: 0,
+  grounded: true, crashed: false, landing: 0, jumps: 0, protectedFor: 0, shieldFor: 0, boostFor: 0, boostMeter: 0,
 });
 
 /** Race id (its lower half), sequence number, time, pose, speed and state. */
@@ -182,7 +210,7 @@ export function writeSnapshot(view: DataView, s: Snapshot) {
   view.setUint8(48, byte(s.protectedFor, 50));
   view.setUint8(49, byte(s.boostFor, 25));
   view.setUint8(50, s.jumps & 255);
-  view.setUint8(51, 0);
+  view.setUint8(51, byte(s.shieldFor, 50));
 }
 
 /** Fills `out` and returns true if the packet makes sense. `out` may be half filled otherwise. */
@@ -210,6 +238,7 @@ export function readSnapshot(data: ArrayBuffer, out: Snapshot): boolean {
   out.protectedFor = view.getUint8(48) / 50;
   out.boostFor = view.getUint8(49) / 25;
   out.jumps = view.getUint8(50);
+  out.shieldFor = view.getUint8(51) / 50;
   out.grounded = (flags & 1) !== 0;
   out.crashed = (flags & 2) !== 0;
   out.landing = flags >> 2;

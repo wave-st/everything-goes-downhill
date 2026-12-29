@@ -1,10 +1,11 @@
 import type { EventBus, ItemId, RacerId, RacerView, RaceSetup, RawInput, SkierPose, Track, Vec3 } from '../contracts';
+import { hasFallen, isOffPath } from '../sim/ravine';
 import { SkierSim } from '../sim/skier';
 
 /** What a remote racer's owner decides. Everything else follows from it. */
 export type RemoteState = Pick<
   RacerView,
-  'pose' | 'vel' | 'grounded' | 'crashed' | 'protectedFor' | 'boostFor' | 'boostMeter' | 'item' | 'finishTime'
+  'pose' | 'vel' | 'grounded' | 'crashed' | 'protectedFor' | 'shieldFor' | 'boostFor' | 'boostMeter' | 'item' | 'finishTime'
 >;
 
 /** One racer. Owned by `Race`; everything else sees it as a `RacerView`. */
@@ -21,12 +22,16 @@ export class Racer implements RacerView {
   /** Something moved this racer during the crash, so they get up where they ended. */
   tumbled = false;
   protectedFor = 0;
+  shieldFor = 0;
   boostFor = 0;
   boostMeter = 0;
   item: ItemId | null = null;
   finishTime: number | null = null;
   offTrackFor = 0;
   stuckFor = 0;
+  /** In a ravine, and the last place on the path before that. */
+  fellIn = false;
+  safeDistance = 0;
 
   // The latest state from the owner of a remote racer.
   private readonly nextPose: SkierPose;
@@ -62,10 +67,19 @@ export class Racer implements RacerView {
     this.nextGrounded = state.grounded;
     this.crashed = state.crashed;
     this.protectedFor = state.protectedFor;
+    this.shieldFor = state.shieldFor;
     this.boostFor = state.boostFor;
     this.boostMeter = state.boostMeter;
     this.item = state.item;
     this.finishTime = state.finishTime;
+  }
+
+  /** Remembers where a fall into a ravine began: nobody gets further by falling. */
+  watchPath() {
+    const { track, pose } = this.sim;
+    if (this.fellIn || track.ravines.length === 0) return;
+    if (!isOffPath(track, pose.x, pose.z)) this.safeDistance = this.distance;
+    else this.fellIn = hasFallen(track, pose);
   }
 
   /** Copies the latest remote state into the sim. */
@@ -76,6 +90,7 @@ export class Racer implements RacerView {
   /** Advances a racer that this browser owns. */
   step(input: Readonly<RawInput>, dt: number) {
     this.protectedFor = Math.max(0, this.protectedFor - dt);
+    this.shieldFor = Math.max(0, this.shieldFor - dt);
     this.boostFor = Math.max(0, this.boostFor - dt);
     this.sim.boosting = this.boostFor > 0;
     this.sim.step(input);

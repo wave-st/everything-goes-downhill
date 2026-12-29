@@ -8,7 +8,7 @@ Progress is tracked in [TODO.md](TODO.md).
 A lightweight 3D downhill race for skiers and snowboarders, played in Chrome on
 Android. Six racers, runs of about 90 seconds, a silly low-poly mountain.
 Going fast is easy; staying upright is not. Crashes are funny and cost more
-than 5 seconds.
+than 4 seconds.
 
 **Core loop:** jump → tricks → clean landing → boost → more speed → bigger jumps.
 
@@ -45,21 +45,32 @@ These are first guesses to tune by playing, not fixed requirements.
 - The boost meter shows how much boost is left.
 - Later, perhaps: a reward for passing a tree or rock closely without touching it.
 
+**Beside the track**
+- Deep snow: 15% slower, within half a second and until back on the track.
+  Nothing changes in the air.
+
+**Wild mountain** (a switch, off at first)
+- Ice patches: a little extra pull, no friction, 20% of the usual grip and half the turning.
+  There is always at least 6 m of snow beside them. Nothing changes in the air.
+- One mountain in three is at night, chosen by the seed. Night only changes the looks.
+
 **Crashes**
 - Bad landings, hard obstacle hits and item hits turn the racer into a ragdoll.
-- After a tumble of 3.4 s and 2 s of lying still, back in control at starting speed, on the track, with 1.5 s of protection.
+- After a tumble of 3.4 s and 1 s of lying still, back in control at starting speed, on the track, with 1.5 s of protection.
 
 **Racer types**
 - Skier: about 4% higher top speed.
 - Snowboarder: about 15% faster turning and spinning.
 
-**Items.** Hold one at a time. Racers further behind get stronger ones.
+**Items.** Hold one at a time. Racers further behind get stronger ones. In the game so far:
+`snowball`, `banana` and `shield`, each with a switch of its own.
 
 | Id | Effect | Mostly given to |
 |---|---|---|
 | `rocket` | 2 s of strong thrust with weak steering | back |
-| `snowball` | Flies at the racer ahead; a hit causes a crash | middle |
-| `banana` | Dropped behind; touching it spins you out | front |
+| `snowball` | Rolls ahead down the piste without steering at anybody, grows, and knocks over everyone in its way | back |
+| `banana` | Dropped behind; touching it causes a crash, except for its owner | front |
+| `shield` | 5 s in which bananas and item snowballs break on you; nothing else does | front |
 | `spring` | Instant huge jump | anyone |
 | `megaball` | 4 s rolling inside a giant snowball that flattens others | back |
 | `goat` | A goat charges down the course, knocking racers over | back |
@@ -119,8 +130,8 @@ It also passes on `RawInput`, `SkierPose`, `Landing`, `Vec3`, `Obstacle` and
 ```ts
 export type RacerId = number; // 0..11, a slot in the race
 export type RiderKind = 'ski' | 'board';
-export type ItemId = 'rocket' | 'snowball' | 'banana' | 'spring' | 'megaball' | 'goat';
-export type CrashCause = 'landing' | 'obstacle' | 'racer' | 'avalanche' | ItemId;
+export type ItemId = 'rocket' | 'snowball' | 'banana' | 'spring' | 'megaball' | 'goat' | 'shield';
+export type CrashCause = 'landing' | 'obstacle' | 'racer' | 'avalanche' | 'ravine' | ItemId;
 
 /** Where a racer is and what state they are in, as every system sees it. */
 export interface RacerView {
@@ -135,6 +146,7 @@ export interface RacerView {
   readonly distance: number; // metres down the course
   readonly crashed: boolean;
   readonly protectedFor: number; // seconds left
+  readonly shieldFor: number; // seconds left; stops bananas and item snowballs
   readonly boostFor: number; // seconds left
   readonly boostMeter: number; // 0..1
   readonly item: ItemId | null;
@@ -152,6 +164,21 @@ export interface RacerActions {
   boost(id: RacerId, seconds: number): void;
   setBoostMeter(id: RacerId, amount: number): void; // 0..1
   giveItem(id: RacerId, item: ItemId | null): void;
+  shield(id: RacerId, seconds: number): void;
+}
+
+/** Where the course is a narrow path with a ravine on both sides. See src/sim/ravine.ts. */
+export interface RavineZone {
+  readonly from: number; // distance down the course
+  readonly to: number;
+}
+
+/** An oval of ice on the piste, which follows the bends of the course. See src/sim/ice.ts. */
+export interface IcePatch {
+  readonly d: number; // distance down the course to its middle
+  readonly u: number; // offset of its middle from the middle of the course
+  readonly halfLength: number;
+  readonly halfWidth: number;
 }
 
 /** A track is a pure function of its seed and `TrackLength`. */
@@ -161,6 +188,8 @@ export interface Track {
   readonly obstacles: readonly Obstacle[];
   readonly kickers: readonly Kicker[];
   readonly itemBoxes: readonly { x: number; z: number }[];
+  readonly ravines: readonly RavineZone[];
+  readonly ice: readonly IcePatch[]; // in the order in which they come
   centerX(distance: number): number;
   halfWidth(distance: number): number;
   height(x: number, z: number): number;
@@ -179,6 +208,9 @@ export type GameEvent =
   | { type: 'nearMiss'; racer: RacerId }
   | { type: 'crash'; racer: RacerId; cause: CrashCause }
   | { type: 'itemPickup' | 'itemUse'; racer: RacerId; item: ItemId }
+  | { type: 'banana'; racer: RacerId; id: number; x: number; z: number } // dropped by the racer
+  | { type: 'snowball'; racer: RacerId; id: number; distance: number; side: number; time: number } // where and when it set off
+  | { type: 'itemGone'; racer: RacerId; owner: RacerId; item: ItemId; id: number } // the racer destroyed the owner's item
   | { type: 'countdown'; left: number } // 3, 2, 1, then 0 for go
   | { type: 'finish'; racer: RacerId; place: number; time: number };
 
@@ -192,6 +224,7 @@ export interface RaceContext {
   readonly racers: readonly RacerView[];
   readonly localId: RacerId;
   readonly time: number; // seconds since go; negative in countdown
+  readonly items: readonly ItemId[]; // what boxes may give; empty in a race without items
   readonly actions: RacerActions;
   readonly events: EventBus;
   /** The race's own instance of a system, so that views and sync can read its state. */
@@ -221,6 +254,10 @@ export type TrackLength = 'quick' | 'normal' | 'hard';
 export interface RaceSetup {
   seed: number;
   length?: TrackLength; // without one: about 90 seconds
+  items?: readonly ItemId[]; // what boxes give; without any there are no boxes
+  ravines?: boolean; // parts of the track are a narrow path between ravines
+  twisty?: boolean; // the Twisty Mountain Special: many more sharp turns
+  wild?: boolean; // "wild mountain": ice patches, and some mountains are at night
   localId: RacerId;
   racers: { name: string; kind: RiderKind; hat: string; control: RacerView['control'] }[];
 }
@@ -261,13 +298,14 @@ be the only shared file most tasks touch.
 - **Ownership:** each browser simulates only its own racer, so controls never
   lag. The host also simulates the bots.
 - **Host:** whoever created the room. The host decides the seed, slots and start
-  time, and later item pickups. Each browser works out the results from the
+  time. Each browser decides which boxes its own racer takes, and each browser works out the results from the
   finish messages. If the host leaves, the room closes; takeover comes later.
 - **Positions:** sent 15 times a second on an unordered channel that drops lost
   packets. Others are drawn about 120 ms in the past and smoothed.
 - **Events** (item use, crashes, finishes): sent reliably, each with an id so a
   repeat is ignored.
-- **Being hit:** the browser that owns the victim decides.
+- **Being hit:** the browser that owns the victim decides, and tells the others when that
+  uses up a banana or a snowball.
 - **Same track:** only the seed and the track length are sent. Tiny height differences between
   browsers do no harm, because positions come from each racer's owner.
 - **Untrusted data:** other browsers can send anything. Check type, length and

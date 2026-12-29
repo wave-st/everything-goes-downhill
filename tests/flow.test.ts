@@ -27,7 +27,7 @@ function setRemote(race: Race, id: number, distance: number, finishTime: number 
   const { pose, vel } = race.racers[id];
   race.setRemote(id, {
     pose: { ...pose, z: -distance }, vel, grounded: true, crashed: false,
-    protectedFor: 0, boostFor: 0, boostMeter: 0, item: null, finishTime,
+    protectedFor: 0, shieldFor: 0, boostFor: 0, boostMeter: 0, item: null, finishTime,
   });
 }
 
@@ -209,7 +209,9 @@ describe('race flow', () => {
       const race = new Race(setup, { track, localDriver: () => ({ left: false, right: true, cancel: false }), makeBot, putBack });
       let respawns = 0;
       race.events.on((e) => e.type === 'respawn' && respawns++);
-      for (let i = 0; i < 20 / TICK; i++) race.tick();
+      // Far up the hillside.
+      race.local.sim.reset(300, track.halfWidth(300) + 60);
+      for (let i = 0; i < 5 / TICK; i++) race.tick();
       expect(respawns > 0).toBe(putBack === true);
     }
   });

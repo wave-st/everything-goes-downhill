@@ -65,6 +65,34 @@ function hold(sim: SkierSim, fingers: Fingers, seconds: number) {
   for (let i = 0; i < Math.round(seconds / TICK); i++) sim.step(input(fingers));
 }
 
+describe('skiing beside the track', () => {
+  /** The same even slope, on the track or not. */
+  const slope = (halfWidth: number) => ({
+    ...track, kickers: [], obstacles: [], length: 1e5, centerX: () => 0, halfWidth: () => halfWidth,
+    height: (_: number, z: number) => z * 0.36, baseHeight: (_: number, z: number) => z * 0.36,
+    normalAt: (_x: number, _z: number, out: { x: number; y: number; z: number }) => {
+      const long = Math.hypot(1, 0.36);
+      return Object.assign(out, { x: 0, y: 1 / long, z: -0.36 / long });
+    },
+  });
+  const ride = (seconds: number, fingers: Fingers, halfWidth: number) => {
+    const sim = new SkierSim(slope(50));
+    hold(sim, fingers, 40);
+    const wild = new SkierSim(slope(halfWidth));
+    Object.assign(wild.vel, sim.vel);
+    hold(wild, fingers, seconds);
+    return wild.speed;
+  };
+
+  it.each([[[false, false]], [[true, true]]] as [Fingers][])('is 15%% slower, soon and for as long as it lasts: %s', (fingers) => {
+    for (const seconds of [0.6, 5, 40]) {
+      const share = ride(seconds, fingers, -1) / ride(seconds, fingers, 50);
+      expect(share, `after ${seconds} s`).toBeGreaterThan(0.83);
+      expect(share, `after ${seconds} s`).toBeLessThan(0.87);
+    }
+  });
+});
+
 describe('a run', () => {
   // Nothing steers for the player: riders who never steer slide straight off the winding track.
   const players: Record<string, [Player, 'finishes' | 'leaves the track']> = {
@@ -110,6 +138,8 @@ describe('a run', () => {
   });
 
   it('is faster when tucked', () => {
+    // Without steering they leave the track sooner or later.
+    TUNING.wildKeep = 1;
     const relaxed = new SkierSim(track);
     const tucked = new SkierSim(track);
     hold(relaxed, [false, false], 4);

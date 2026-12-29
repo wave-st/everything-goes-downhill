@@ -92,6 +92,8 @@ export const firstSlope = (seed: number): Track => ({
   kickers,
   itemBoxes: [],
   avalanches: [],
+  ravines: [],
+  ice: [],
   centerX,
   halfWidth: () => HALF_WIDTH,
   height,

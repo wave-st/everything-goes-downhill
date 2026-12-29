@@ -84,7 +84,9 @@ describe('a race', () => {
 
   it('leaves a lone racer who slides off to the restart', () => {
     const { race, events } = makeRace(setupOf('local'));
-    seconds(race, 60);
+    // Far up the hillside.
+    race.local.sim.reset(300, track.halfWidth(300) + 60);
+    seconds(race, 5);
     expect(race.local.sim.outOfBounds).toBe(true);
     expect(count(events, 'respawn')).toBe(0);
   });
@@ -167,7 +169,7 @@ describe('systems', () => {
 });
 
 describe('actions', () => {
-  it('crash: a short stop, back on the track within 5.5 s, then 1.5 s of protection', () => {
+  it('crash: a short stop, back on the track within 4.5 s, then 1.5 s of protection', () => {
     const { race, events } = makeRace(setupOf('local'), { localDriver: fidget(4) });
     seconds(race, 8);
     let speedInEvent = 0;
@@ -183,7 +185,7 @@ describe('actions', () => {
       race.tick();
       down += TICK;
     }
-    expect(down).toBeLessThan(5.5);
+    expect(down).toBeLessThan(4.5);
     expect([count(events, 'crash'), count(events, 'respawn')]).toEqual([1, 1]);
     expect(Math.abs(race.local.pose.x - track.centerX(race.local.distance))).toBeLessThan(1);
     race.actions.crash(0, 'obstacle');
@@ -228,7 +230,7 @@ describe('actions', () => {
     expect(race.local.pose).toEqual(there);
     expect(race.local.vel).toEqual(vel);
     expect(race.local.grounded).toBe(false);
-    seconds(race, 5.5);
+    seconds(race, 4.5);
     expect(race.local.distance).toBeGreaterThan(50);
   });
 
@@ -281,7 +283,7 @@ describe('remote racers', () => {
     const pose = { ...remote.pose, x: 2, z: -30, y: track.height(2, -30) + 3 };
     const vel = { x: 0, y: -9, z: -20 };
     const state = {
-      pose, vel, grounded: false, crashed: false, protectedFor: 0, boostFor: 1, boostMeter: 0.5,
+      pose, vel, grounded: false, crashed: false, protectedFor: 0, shieldFor: 0, boostFor: 1, boostMeter: 0.5,
       item: 'goat' as const, finishTime: null,
     };
     race.setRemote(1, state);

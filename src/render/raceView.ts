@@ -3,6 +3,7 @@ import type { RaceContext, RacerView, RaceViewPart, SkierPose, Track } from '../
 import type { Race } from '../race/race';
 import type { Racer } from '../race/racer';
 import { lerp } from '../sim/math';
+import { lookOf } from './atmosphere';
 import { Character } from './character';
 import { ChaseCamera } from './chaseCamera';
 import { Effects } from './effects';
@@ -25,6 +26,7 @@ export interface Stage {
   /** One for every racer, by id. */
   readonly characters: readonly Character[];
   readonly effects: Effects;
+  readonly isNight: boolean;
 }
 
 /** Draws races with a fixed number of racers on one track. Restarting reuses everything. */
@@ -42,14 +44,16 @@ export class RaceView implements Stage {
   /** The race as it is drawn: the same, but with poses between two ticks. */
   private drawn!: RaceContext;
 
-  constructor(readonly track: Track, racerCount: number, parts: readonly ((stage: Stage) => RaceViewPart)[]) {
-    this.moveWorld = buildWorld(this.scene, track);
+  constructor(
+    readonly track: Track, racerCount: number, parts: readonly ((stage: Stage) => RaceViewPart)[], readonly isNight = false,
+  ) {
+    this.moveWorld = buildWorld(this.scene, track, isNight);
     this.chase = new ChaseCamera(track);
     this.scene.add(this.chase.camera);
     this.characters = Array.from({ length: racerCount }, (_, i) => new Character(OUTFITS[i % OUTFITS.length]));
     for (const character of this.characters) this.scene.add(character.root);
     this.shadows = new Shadows(this.scene, track, racerCount);
-    this.effects = new Effects(this.scene, track);
+    this.effects = new Effects(this.scene, track, lookOf(isNight).loose);
     this.parts = parts.map((make) => make(this));
   }
 

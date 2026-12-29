@@ -1,7 +1,9 @@
-import type { Kicker, Obstacle, Track, TrackLength } from '../contracts';
+import type { Kicker, Obstacle, RavineZone, Track, TrackLength } from '../contracts';
 import { clamp, lerp, makeRandom, smoothstep } from './math';
 import { HILLSIDE, isInLane, planAvalanches } from './avalanche';
+import { isByIce, planIce } from './ice';
 import { makeObstacle } from './obstacles';
+import { RAVINE_WIDTH, RIDGE_HALF_WIDTH, ravineDepth, ravineWall } from './ravine';
 import { type TrackMix, standardMix } from './trackMix';
 import { RUN_OUT, RUN_UP, kickerHeights, makeKicker, surfaceNormal } from './terrain';
 
@@ -14,7 +16,7 @@ import { RUN_OUT, RUN_UP, kickerHeights, makeKicker, surfaceNormal } from './ter
 export type Character = 'jumpy' | 'bendy' | 'forest' | 'bumpy' | 'wild';
 export type SectionKind =
   | 'start' | 'bend' | 'sharp' | 'sweep' | 'esses' | 'rollers' | 'kicker' | 'double' | 'pair' | 'drop'
-  | 'narrows' | 'trees' | 'rest' | 'finish';
+  | 'narrows' | 'trees' | 'ridge' | 'rest' | 'finish';
 
 export interface Section {
   kind: SectionKind;
@@ -50,19 +52,34 @@ const DROP_LENGTH = 16;
 const DROP_LANDING = 110;
 /** After this many metres without a turn, one comes next. */
 const STRAIGHT = 100;
+/** The Twisty Mountain Special: a jump after this many metres at the latest, and shorter tracks, because so many turns take time. */
+const TWISTY_JUMP = 550;
+const TWISTY_GOAL = 0.9;
 /** Metres between item rows: about 12 seconds. */
 const BOX_SPACING = 410;
 /** Between any two obstacles there is this much room for a racer. */
 const WAY_THROUGH = 1.7;
 /** The same between those that are spread over the piste: enough to steer through at speed. */
 const WAY_BETWEEN = 5;
+/** Metres of course for one ridge of the standard amount, and none before this. */
+const RIDGE_SPACING = 1700;
+const FIRST_RIDGE = 420;
+/** The piste is narrow this long before the ravines open, and after they have closed. */
+const RIDGE_IN = 60;
+const RIDGE_OUT = 40;
+/** Turns on a ridge, how far they run across the mountain, and their curvature (1/m). */
+const RIDGE_TURNS = 4;
+const RIDGE_SWING = [0.4, 0.5] as const;
+const RIDGE_BEND = 0.02;
+/** Metres in which a ravine gets its full depth. */
+const RAVINE_OPENS = 30;
 const BOX_ROW = [-8, -4, 0, 4, 8];
 
 /** Metres before the last stretch, and chapters, for each length. Without one: about 90 seconds. */
 const LENGTHS: Record<TrackLength, { goal: number; chapters: number }> = {
-  quick: { goal: 3550, chapters: 2 }, // 2 minutes
-  normal: { goal: 6800, chapters: 4 }, // 4 minutes
-  hard: { goal: 4700, chapters: 3 }, // 3 minutes, as there is more to steer around
+  quick: { goal: 3400, chapters: 2 }, // 2 minutes
+  normal: { goal: 6700, chapters: 4 }, // 4 minutes
+  hard: { goal: 4600, chapters: 3 }, // 3 minutes, as there is more to steer around
 };
 
 type Mix = Partial<Record<SectionKind, number>>;
@@ -80,23 +97,23 @@ interface Style {
 
 const STYLES: Record<Character, Style> = {
   jumpy: {
-    mix: { bend: 2, sharp: 2, sweep: 3, esses: 0.4, rollers: 0.8, kicker: 4, double: 1.5, pair: 2.5, drop: 1.5, narrows: 0.4, trees: 0.3 },
+    mix: { bend: 2, sharp: 3, sweep: 3, esses: 0.4, rollers: 0.8, kicker: 4, double: 1.5, pair: 2.5, drop: 1.5, narrows: 0.4, trees: 0.3 },
     halfWidth: 14, bend: 0.0075, steep: 0.012, trees: 0.42, margin: 8,
   },
   bendy: {
-    mix: { bend: 3, sharp: 5, sweep: 4, esses: 5, rollers: 0.5, kicker: 1.2, double: 0.3, pair: 0.6, drop: 0.8, narrows: 1, trees: 0.4 },
+    mix: { bend: 3, sharp: 7.5, sweep: 4, esses: 5, rollers: 0.5, kicker: 1.2, double: 0.3, pair: 0.6, drop: 0.8, narrows: 1, trees: 0.4 },
     halfWidth: 12, bend: 0.0115, steep: 0, trees: 0.52, margin: 5,
   },
   forest: {
-    mix: { bend: 1.5, sharp: 2.5, sweep: 2.5, esses: 1, rollers: 0.3, kicker: 1.5, double: 0.3, pair: 0.5, drop: 0.4, narrows: 6, trees: 12 },
+    mix: { bend: 1.5, sharp: 3.75, sweep: 2.5, esses: 1, rollers: 0.3, kicker: 1.5, double: 0.3, pair: 0.5, drop: 0.4, narrows: 6, trees: 12 },
     halfWidth: 12, bend: 0.009, steep: -0.01, trees: 0.54, margin: 3,
   },
   bumpy: {
-    mix: { bend: 1.5, sharp: 2.5, sweep: 3, esses: 0.8, rollers: 5, kicker: 1, double: 0.4, pair: 0.8, drop: 4, narrows: 0.6, trees: 0.4 },
+    mix: { bend: 1.5, sharp: 3.75, sweep: 3, esses: 0.8, rollers: 5, kicker: 1, double: 0.4, pair: 0.8, drop: 4, narrows: 0.6, trees: 0.4 },
     halfWidth: 13.5, bend: 0.0085, steep: 0, trees: 0.5, margin: 6,
   },
   wild: {
-    mix: { bend: 1.5, sharp: 4, sweep: 3, esses: 2, rollers: 1.5, kicker: 2, double: 0.8, pair: 1.5, drop: 2, narrows: 1.5, trees: 1.8 },
+    mix: { bend: 1.5, sharp: 6, sweep: 3, esses: 2, rollers: 1.5, kicker: 2, double: 0.8, pair: 1.5, drop: 2, narrows: 1.5, trees: 1.8 },
     halfWidth: 12.5, bend: 0.0105, steep: 0.02, trees: 0.52, margin: 5,
   },
 };
@@ -147,6 +164,7 @@ interface Plan {
   /** Trees on the piste, each row with a gap around `gap`. */
   rows: { d: number; gap: number }[];
   boxes: number[];
+  ravines: RavineZone[];
   length: number;
 }
 
@@ -176,7 +194,7 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
   const amount = (kind: SectionKind) => (isOneOf(JUMPS, kind) ? mix.jumps : isOneOf(TURNS, kind) ? mix.turns * 1.35
     : isOneOf(TIGHT, kind) ? mix.tight : mix.bumps) ** 2;
   const plan: Plan = {
-    sections: [], swings: [], rollers: [], drops: [], kickers: [], rows: [], boxes: [], length: 0,
+    sections: [], swings: [], rollers: [], drops: [], kickers: [], rows: [], boxes: [], ravines: [], length: 0,
   };
   const between = (a: number, b: number) => a + random() * (b - a);
   let d = 0;
@@ -187,6 +205,7 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
   /** Nobody is still in the air from here on. */
   let clearFrom = 0;
   let lastTurn = 0;
+  let lastSharp = 0;
   let before: SectionKind = 'start';
   let used: Mix = {};
   let chapter = 0;
@@ -199,8 +218,8 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
     used[kind] = (used[kind] ?? 0) + 1;
   };
   /** A row of item boxes at the end of a turn, if it is about time and nobody lands there. */
-  const maybeBoxes = () => {
-    const at = d - 22;
+  const maybeBoxes = (before = 22) => {
+    const at = d - before;
     if (at - lastBox < boxSpacing - 150 || at < clearFrom) return;
     plan.boxes.push(at);
     lastBox = at;
@@ -231,11 +250,13 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
     const length = lip - 25 - d;
     if (length < 30) return;
     side = heading > 0 ? -1 : 1;
-    swing(heading + side * Math.min(0.3, (length * style.bend * 0.8) / 1.5), 1, length);
+    swing(heading + side * Math.min(0.6, (length * style.bend * (Math.abs(heading) > 0.5 ? 2 : 0.8)) / 1.5), 1, length);
   };
 
   const build: Partial<Record<SectionKind, (hard: number) => void>> = {
     bend(hard) {
+      // No gentle ones in the Twisty Mountain Special, except while everybody gets up to speed.
+      if (mix.twisty && d > 200) return build.sharp!(hard);
       side = heading > 0 ? -1 : 1;
       add('bend', swing(side * between(0.24, 0.34 + hard * 0.1), style.bend * (0.8 + hard * 0.3), 90));
       lastTurn = d;
@@ -243,15 +264,33 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
     },
     // Right across the slope and back: brake or drift.
     sharp(hard) {
-      side = heading > 0 ? -1 : 1;
-      add('sharp', swing(side * between(0.6, 0.72 + hard * 0.1), 0.019 + hard * 0.006, 60));
-      lastTurn = d;
+      const start = d;
+      // Later on often there and back again.
+      // The fastest may still have to come down.
+      d = Math.max(d, clearFrom);
+      const turns = mix.twisty ? 2 + Math.floor(random() * 1.7) : random() < hard * 0.7 ? 2 : 1;
+      for (let i = 0; i < turns; i++) {
+        side = heading > 0 ? -1 : 1;
+        d += swing(side * between(0.9, 1 + hard * 0.15), 0.026 + hard * 0.006, 50);
+      }
+      const length = d - start;
+      d = start;
+      add('sharp', length);
+      lastTurn = lastSharp = d;
       maybeBoxes();
     },
     // One curve that goes on and on.
     sweep(hard) {
       side = heading > 0 ? -1 : 1;
-      add('sweep', swing(side * between(0.62, 0.74 + hard * 0.08), 0.0085 + hard * 0.0015, 190));
+      let length = swing(side * between(0.75, 0.9 + hard * 0.1), 0.0095 + hard * 0.0015, 190);
+      if (mix.twisty) {
+        // It keeps tightening, and carries everybody far across the mountain.
+        d += length;
+        const more = swing(side * between(1.05, 1.15), 1, between(100, 150));
+        d -= length;
+        length += more;
+      }
+      add('sweep', length);
       lastTurn = d;
       maybeBoxes();
     },
@@ -321,6 +360,27 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
       }
       add('trees', wind(30 + count * step));
     },
+    ridge() {
+      // Nearly straight down the mountain first, so that everybody sees the path ahead.
+      side = heading > 0 ? 1 : -1;
+      const lean = 0.12 * side;
+      if (Math.abs(heading - lean) > 0.08) add('bend', swing(lean, style.bend, 70));
+      // Before the piste gets narrow.
+      maybeBoxes(40);
+      const from = d;
+      const opens = Math.max(d + RIDGE_IN, clearFrom + 20);
+      // Sharp turns, one after the other, as tight as such a narrow path allows.
+      d = opens + RAVINE_OPENS * 0.5;
+      for (let i = 0; i < RIDGE_TURNS; i++) {
+        side = -side;
+        d += swing(side * (i === RIDGE_TURNS - 1 ? 0.15 : between(...RIDGE_SWING)), RIDGE_BEND, 40);
+      }
+      const closes = d + RAVINE_OPENS * 0.5;
+      d = from;
+      plan.ravines.push({ from: opens, to: closes });
+      add('ridge', closes + RIDGE_OUT - from);
+      lastTurn = d;
+    },
     rest() {
       // Room to breathe and to pick a box, in a gentle turn.
       lastBox = Math.max(d + 45, clearFrom + 10);
@@ -330,6 +390,12 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
       lastTurn = d;
     },
   };
+
+  // Without ravines this draws no random number, and the course stays as it is.
+  const ridges = mix.ravines > 0 ? Math.max(1, Math.round((goal / RIDGE_SPACING) * mix.ravines * (mix.twisty ? 0.5 : 1))) : 0;
+  const ridgesAt = Array.from({ length: ridges }, (_, i) => (
+    Math.max(FIRST_RIDGE, ((i + between(0.25, 0.75)) / ridges) * (goal - 600))
+  ));
 
   add('start', 95);
   // The first ten seconds: one gentle thing while everybody gets up to speed.
@@ -345,7 +411,7 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
   }
 
   // Every section is at least 65 m, so this ends long before the limit.
-  for (let i = 0; i < goal / 35 && d < goal - 480; i++) {
+  for (let i = 0; i < goal / 35 && d < goal - 540; i++) {
     const { from, to } = chapters[chapter];
     if (chapter < chapters.length - 1 && d > to - 250) {
       // The end of a chapter: a big jump, and then something different, starting gently again.
@@ -356,6 +422,12 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
       style = STYLES[chapters[chapter].character];
       used = {};
       build.bend!(0);
+      continue;
+    }
+    if (d > ridgesAt[plan.ravines.length]) {
+      if (d - lastTurn > STRAIGHT) build.bend!(0.5);
+      if (d - lastBox > boxSpacing - 160) build.rest!(0.5);
+      build.ridge!(0.5);
       continue;
     }
     // Every chapter is a little wilder than the one before.
@@ -369,15 +441,17 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
     const options = (Object.keys(style.mix) as SectionKind[]).filter((kind) => mayFollow(before, kind)
       && !(isOneOf(TIGHT, kind) && d < 420)
       // Not where the fastest still come down.
-      && !(kind === 'sharp' && d < clearFrom)
+      && !(kind === 'sharp' && d < clearFrom && !mix.twisty)
       && !(kind === 'double' && d - lastBox > boxSpacing - 310));
     const jumps = options.filter((kind) => isOneOf(JUMPS, kind));
     const turns = options.filter((kind) => isOneOf(TURNS, kind));
     // A turn after nearly everything, and never long without a jump.
-    const pool = d - lastTurn > STRAIGHT / mix.turns && turns.length > 0 ? turns : d - lastJump > 320 / mix.jumps && jumps.length > 0 ? jumps : options;
+    const wild = mix.twisty ? options.filter((kind) => kind === 'sharp' || (kind === 'sweep' && d - lastSharp > 60)) : [];
+    const isJumpDue = d - lastJump > TWISTY_JUMP / mix.jumps && jumps.length > 0;
+    const pool = wild.length > 0 && !isJumpDue ? wild : d - lastTurn > STRAIGHT / mix.turns && turns.length > 0 ? turns : d - lastJump > 320 / mix.jumps && jumps.length > 0 ? jumps : options;
     // Tension wants release, and what was not there yet comes first.
     const weights = pool.map((kind) => (style.mix[kind] ?? 0) * amount(kind) * 0.6 ** (used[kind] ?? 0)
-      * (isOneOf(TIGHT, before) && isOneOf(JUMPS, kind) ? 3 : 1));
+      * (mix.twisty && kind === 'sweep' ? 0.6 : 1) * (isOneOf(TIGHT, before) && isOneOf(JUMPS, kind) ? 3 : 1));
     let pick = random() * weights.reduce((a, b) => a + b, 0);
     const at = weights.findIndex((w) => (pick -= w) < 0);
     const next = pool[Math.max(0, at)];
@@ -389,7 +463,7 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
   // The last stretch: point downhill, then the biggest jump, which lands just before the line.
   if (d - lastBox > boxSpacing - 160) build.rest!(1);
   // Otherwise the bend below would hardly be one.
-  if (Math.abs(heading) < 0.25) build[d < clearFrom ? 'bend' : 'sharp']!(0.5);
+  if (Math.abs(heading) < 0.25) build[d < clearFrom ? 'bend' : 'sharp']!(0);
   add('bend', swing(0, style.bend * 0.85, 80));
   const height = between(4, 4.6);
   const last = kicker(d + 75, 0, height, height * 3.8, 6.5);
@@ -401,8 +475,9 @@ function planTrack(random: () => number, chapters: Chapter[], goal: number, mix:
 
 /** Metres between samples, and the columns of every sample. */
 const STEP = 2;
-const COLUMNS = 4;
-const [CENTER, WIDTH, HEIGHT, BANK] = [0, 1, 2, 3];
+const COLUMNS = 6;
+/** `STRETCH`: how much longer the course is here than a straight line down. */
+const [CENTER, WIDTH, HEIGHT, BANK, STRETCH, RAVINE] = [0, 1, 2, 3, 4, 5];
 const BEFORE = RUN_UP + 60;
 const AFTER = RUN_OUT + 160;
 
@@ -421,6 +496,7 @@ function blur(values: Float64Array, reach: number): Float64Array {
 }
 
 const STEEPNESS: Partial<Record<SectionKind, number>> = {
+  ridge: 0.33,
   start: 0.33, kicker: 0.37, double: 0.37, pair: 0.37, drop: 0.32, narrows: 0.34, trees: 0.33, rest: 0.34, finish: 0.38,
 };
 
@@ -440,7 +516,7 @@ function sampleTables(plan: Plan, chapters: readonly Chapter[], wider: number) {
     const wide = {
       start: 14.5, finish: 16, trees: 17, narrows: 5.8, pair: 14, rest: 13,
     }[s.kind as string] ?? style.halfWidth;
-    width.fill(wide * wider, at(s.from), at(s.to));
+    width.fill(s.kind === 'ridge' ? RIDGE_HALF_WIDTH : wide * wider, at(s.from), at(s.to));
     steep.fill((STEEPNESS[s.kind] ?? 0.365) + style.steep + 0.03 * (share - 0.5), at(s.from), at(s.to));
   }
   let now = 0;
@@ -455,6 +531,8 @@ function sampleTables(plan: Plan, chapters: readonly Chapter[], wider: number) {
   const smoothSteep = blur(blur(steep, 8), 8);
   // Tables go straight down the mountain. Where the course runs across, it is longer: keep it as steep and wide.
   const longer = (i: number) => Math.hypot(1, heading[i]);
+  // For the hillsides, which are far out and must not change suddenly.
+  const stretch = blur(blur(heading.map((_, i) => longer(i)), 12), 12);
   let x = 0;
   let y = 0.33 * BEFORE;
   for (let i = 0; i < n; i++) {
@@ -466,6 +544,7 @@ function sampleTables(plan: Plan, chapters: readonly Chapter[], wider: number) {
     const row = i * COLUMNS;
     table[row + CENTER] = x;
     table[row + WIDTH] = smoothWidth[i] * longer(i);
+    table[row + STRETCH] = stretch[i];
     let bumps = 0;
     for (const r of plan.rollers) {
       if (d <= r.from || d >= r.to) continue;
@@ -474,6 +553,9 @@ function sampleTables(plan: Plan, chapters: readonly Chapter[], wider: number) {
     }
     for (const drop of plan.drops) bumps -= drop.height * smoothstep(drop.d, drop.d + DROP_LENGTH, d);
     table[row + HEIGHT] = y + bumps;
+    for (const { from, to } of plan.ravines) {
+      if (d > from && d < to) table[row + RAVINE] = smoothstep(from, from + RAVINE_OPENS, d) * (1 - smoothstep(to - RAVINE_OPENS, to, d));
+    }
   }
   // Banked turns: the outside of a bend is higher.
   for (let i = 3; i < n - 3; i++) {
@@ -495,7 +577,7 @@ export function generateTrack(seed: number, size?: TrackLength, mix: TrackMix = 
   // Separate streams, so that adding a tree does not change the course.
   const random = makeRandom(Math.imul(seed, 0x9e3779b1) ^ 0x51);
   const spread = random();
-  const goal = size ? LENGTHS[size].goal * (0.97 + spread * 0.06) : 2720 + spread * 240;
+  const goal = (size ? LENGTHS[size].goal * (0.97 + spread * 0.06) : 2660 + spread * 240) * (mix.twisty ? TWISTY_GOAL : 1);
   const chapters = planChapters(
     character, size ? LENGTHS[size].chapters : 1, goal, makeRandom(Math.imul(seed, 0x27d4eb2f) ^ 0x3c),
   );
@@ -537,7 +619,11 @@ export function generateTrack(seed: number, size?: TrackLength, mix: TrackMix = 
     find(-z);
     const u = x - read(CENTER);
     const y = read(HEIGHT) - (read(BANK) * u) / Math.sqrt(1 + (u * u) / 400);
-    return y + wall(Math.abs(u) - read(WIDTH));
+    const out = Math.abs(u) - read(WIDTH);
+    if (out <= 0) return y;
+    const hillside = wall(out / read(STRETCH));
+    const ravine = read(RAVINE);
+    return ravine > 0 ? y + hillside * (1 - ravine * (1 - ravineWall(out))) - ravine * ravineDepth(out) : y + hillside;
   };
 
   const kickers = plan.kickers.map((k) => makeKicker(centerX, k.d, k.u, k.height, k.length, k.halfWidth));
@@ -555,6 +641,7 @@ export function generateTrack(seed: number, size?: TrackLength, mix: TrackMix = 
     return avalanches.some((zone) => d > zone.from && d < zone.to && beside > 0 && beside < HILLSIDE + 4)
       || isInLane(avalanches, d, u, o.radius + 0.7);
   };
+  const ice = planIce(seed, { halfWidth, length, avalanches, boxes: plan.boxes }, mix.ice, (d, u, wide) => canBeIcy(d, u, wide, plan, shape));
   return {
     seed,
     character,
@@ -563,9 +650,12 @@ export function generateTrack(seed: number, size?: TrackLength, mix: TrackMix = 
     sections: plan.sections,
     drops: plan.drops.map((drop) => drop.d),
     kickers,
-    obstacles: placeObstacles(seed, plan, chapters, shape, mix).filter((o) => !isSwept(o)),
+    obstacles: placeObstacles(seed, plan, chapters, shape, mix)
+      .filter((o) => !isSwept(o) && !isByIce(ice, -o.z, o.x - centerX(-o.z), o.radius)),
     itemBoxes,
     avalanches,
+    ravines: plan.ravines,
+    ice,
     centerX,
     halfWidth,
     height,
@@ -591,7 +681,7 @@ export function isSeenComing(track: Pick<Track, 'centerX' | 'baseHeight'>, x: nu
 /** Is everybody on the snow here, with room to move and a view of the whole width? */
 function canDodge(d: number, plan: Plan, shape: Shape): boolean {
   const { centerX, halfWidth, kickers } = shape;
-  if (plan.sections.some((s) => TIGHT.includes(s.kind) && d > s.from - 10 && d < s.to + 10)) return false;
+  if (plan.sections.some((s) => (TIGHT.includes(s.kind) || s.kind === 'ridge') && d > s.from - 10 && d < s.to + 10)) return false;
   if (plan.drops.some((drop) => d > drop.d - 25 && d < drop.d + DROP_LANDING)) return false;
   if (plan.rollers.some((r) => d > r.from && d < r.to + 45)) return false;
   const edge = halfWidth(d);
@@ -602,8 +692,19 @@ function canDodge(d: number, plan: Plan, shape: Shape): boolean {
   return [-0.8, 0, 0.8].every((share) => isSeenComing(shape, centerX(d) + share * edge, -d));
 }
 
+/** Is everybody on the snow here who comes this way, and not about to jump? */
+function canBeIcy(d: number, u: number, halfWidth: number, plan: Plan, { centerX, kickers }: Shape): boolean {
+  if (plan.sections.some((s) => (s.kind === 'ridge' || s.kind === 'trees') && d > s.from - 25 && d < s.to + 10)) return false;
+  if (plan.drops.some((drop) => d > drop.d - 25 && d < drop.d + DROP_LANDING)) return false;
+  if (plan.rollers.some((r) => d > r.from && d < r.to + 45)) return false;
+  const x = centerX(d) + u;
+  // That includes the run-up, where everybody aims for the ramp.
+  return !kickers.some((k) => [-1, 0, 1].some((side) => inFlightPath(k, x + side * halfWidth, -d)));
+}
+
 function placeObstacles(seed: number, plan: Plan, chapters: readonly Chapter[], shape: Shape, mix: TrackMix): Obstacle[] {
   const { centerX, halfWidth, baseHeight, kickers, length } = shape;
+  const ridges = plan.sections.filter((s) => s.kind === 'ridge');
   const obstacles: Obstacle[] = [];
   /** The same, filed by distance, to find neighbours quickly. */
   const filed = new Map<number, Obstacle[]>();
@@ -621,6 +722,8 @@ function placeObstacles(seed: number, plan: Plan, chapters: readonly Chapter[], 
   const add = (kind: Obstacle['kind'], d: number, u: number, scale: number, turn: number, room = WAY_THROUGH) => {
     const x = centerX(d) + u;
     if (kickers.some((k) => inFlightPath(k, x, -d))) return;
+    if (Math.abs(u) < halfWidth(d) + 3 && ridges.some((s) => d > s.from - 35 && d < s.to)) return;
+    if (Math.abs(u) < halfWidth(d) + RAVINE_WIDTH + 2 && plan.ravines.some((r) => d > r.from - 4 && d < r.to + 4)) return;
     if (Math.abs(u) < halfWidth(d) + 2) {
       if (plan.drops.some((drop) => d > drop.d - 25 && d < drop.d + DROP_LANDING)) return;
       if (plan.rollers.some((r) => d > r.from && d < r.to + 45)) return;

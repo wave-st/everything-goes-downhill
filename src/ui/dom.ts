@@ -39,8 +39,8 @@ export function swatch(color: number) {
 }
 
 const root = document.getElementById('ui')!;
-// Typing a name must not steer the skier, and text fields need their usual gestures.
-for (const type of ['keydown', 'contextmenu', 'selectstart']) root.addEventListener(type, (e) => e.stopPropagation());
+// The map builder has no such element. Typing a name must not steer the skier, and text fields need their usual gestures.
+for (const type of ['keydown', 'contextmenu', 'selectstart']) root?.addEventListener(type, (e) => e.stopPropagation());
 
 /** Shows one screen over the game, or none. */
 export function showScreen(screen: HTMLElement | null) {

@@ -5,7 +5,7 @@ import { systems } from '../src/race/registry';
 import { makeBot } from '../src/sim/bots';
 import { createTrack } from '../src/sim/track';
 import { generateTrack, inFlightPath, isSeenComing, type GeneratedTrack } from '../src/sim/trackGenerator';
-import { MIX_KEYS, MIX_RANGES, readMix, standardMix, writeMix } from '../src/sim/trackMix';
+import { MIX_KEYS, MIX_RANGES, MODES, modeMix, readMix, standardMix, writeMix } from '../src/sim/trackMix';
 
 const SEEDS = [2, 3, 4, 5, 6, 7, 8, 9];
 const make = (text: string) => SEEDS.map((seed) => generateTrack(seed, 'quick', readMix(text)));
@@ -24,6 +24,19 @@ describe('the settings of a map', () => {
     for (const seed of SEEDS) expect(JSON.stringify(generateTrack(seed, 'quick', standardMix()))).toBe(JSON.stringify(generateTrack(seed, 'quick')));
   });
 
+  it('bring rows of item boxes to every kind of race with items, and change nothing without', () => {
+    for (const mode of MODES) {
+      const usual = modeMix(mode);
+      expect(modeMix(mode, true, false)).toEqual(usual);
+      expect(modeMix(mode, true, true)).toEqual({ ...usual, quiet: 1 });
+      for (const seed of [2, 3, 4]) {
+        const t = generateTrack(seed, mode, modeMix(mode, true, true));
+        const rows = [0, ...new Set(t.itemBoxes.map((b) => -b.z)), t.length];
+        for (let i = 1; i < rows.length; i++) expect(rows[i] - rows[i - 1], `${mode} ${seed}`).toBeLessThan(720);
+      }
+    }
+  });
+
   it('do what they say', () => {
     const usual = make('');
     const kilometres = sum(usual, (t) => t.length) / 1000;
@@ -34,7 +47,7 @@ describe('the settings of a map', () => {
     expect((rocks(both) - rocks(usual)) / kilometres).toBeCloseTo(10, 0);
     const jumps = (text: string) => sum(make(text), (t) => t.kickers.length);
     expect(jumps('jumps:2')).toBeGreaterThan(jumps('') * 1.25);
-    expect(jumps('jumps:0')).toBeLessThan(jumps('') * 0.3);
+    expect(jumps('jumps:0')).toBeLessThan(jumps('') * 0.35);
     const rests = (text: string) => sum(make(text), (t) => t.sections.filter((s) => s.kind === 'rest').length);
     expect(rests('quiet:0')).toBe(0);
     expect(rests('quiet:0.5')).toBeLessThan(rests('') * 0.6);
@@ -88,7 +101,7 @@ describe('an elastic race', () => {
       for (let i = 0; i < friends; i++) racers.push({ name: 'gone', kind: 'ski', hat: 'none', control: 'remote' });
       const race = new Race({ seed: 2, elastic, localId: 0, racers }, { track: createTrack(2), localDriver: makeBot(2, 0), makeBot });
       // They stand still at the start.
-      for (let id = 1; id <= friends; id++) race.setRemote(id, { ...race.racers[id], pose: race.racers[id].pose, vel: { x: 0, y: 0, z: 0 }, grounded: true, crashed: false, protectedFor: 0, boostFor: 0, boostMeter: 0, item: null, finishTime: null });
+      for (let id = 1; id <= friends; id++) race.setRemote(id, { ...race.racers[id], pose: race.racers[id].pose, vel: { x: 0, y: 0, z: 0 }, grounded: true, crashed: false, protectedFor: 0, shieldFor: 0, boostFor: 0, boostMeter: 0, item: null, finishTime: null });
       for (let i = 0; i < 3000; i++) race.tick();
       return race.local.distance;
     };

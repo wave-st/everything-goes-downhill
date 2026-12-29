@@ -57,7 +57,7 @@ function watchCrash(race: Race, cause: CrashCause) {
     expect(Math.hypot(body.vel.x, body.vel.y, body.vel.z)).toBeLessThan(Math.max(speed, 8) + 20);
     expect(race.local.pose.y).toBeGreaterThanOrEqual(track.height(race.local.pose.x, race.local.pose.z) - 1e-9);
   }
-  expect(time).toBeLessThan(5.5);
+  expect(time).toBeLessThan(4.5);
   const { sim } = race.local;
   expect(Math.abs(sim.pose.x - track.centerX(sim.distance))).toBeLessThan(track.halfWidth(sim.distance));
   expect(sim.vel.z).toBeLessThan(-10);
@@ -113,7 +113,7 @@ describe('a tumbling body', () => {
     race.actions.push(0, 8, 3, 0);
     race.tick();
     expect(sim.vel.x).toBeGreaterThan(before + 5);
-    seconds(race, 5.15);
+    seconds(race, 4.15);
     expect(race.local.crashed).toBe(false);
     expect(crashes(events)).toEqual(['landing']);
   });
@@ -130,7 +130,7 @@ describe('a tumbling body', () => {
   });
 });
 
-it('a crash ends in two seconds of lying still, however fast it was', () => {
+it('a crash ends in a second of lying still, however fast it was', () => {
   for (const [speed, cause] of [[12, 'landing'], [25, 'obstacle'], [40, 'landing'], [40, 'avalanche']] as const) {
     for (const d of [300, 700, 1500]) {
       const { race, sim } = makeRace();
@@ -142,8 +142,8 @@ it('a crash ends in two seconds of lying still, however fast it was', () => {
         race.tick();
         if (race.local.crashed && sim.pose.x === x && sim.pose.z === z) still += TICK;
       }
-      expect(still).toBeGreaterThan(1.7);
-      expect(still).toBeLessThan(2.1);
+      expect(still).toBeGreaterThan(0.7);
+      expect(still).toBeLessThan(1.1);
       expect(sim.speed).toBeLessThan(15);
     }
   }
@@ -188,7 +188,7 @@ describe('remote racers', () => {
     const { body } = race.system(Crashes)!.riders[1];
     const send = (z: number, crashed: boolean) => race.setRemote(1, {
       pose: { ...remote.pose, x: 0, z, y: track.height(0, z) }, vel: { x: 0, y: -6, z: -20 }, grounded: true, crashed,
-      protectedFor: 0, boostFor: 0, boostMeter: 0, item: null, finishTime: null,
+      protectedFor: 0, shieldFor: 0, boostFor: 0, boostMeter: 0, item: null, finishTime: null,
     });
     let z = -40;
     for (let t = 0; t < 240; t++) {
@@ -230,7 +230,7 @@ describe('the view', () => {
     race.actions.crash(0, 'landing');
     ride(0.5);
     expect(attached()).toEqual([false, false]);
-    ride(5.2);
+    ride(4.2);
     expect(attached()).toEqual([true, true]);
     ride(1.5);
     race.actions.crash(0, 'landing');

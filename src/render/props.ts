@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Kicker, Track } from '../contracts';
 import { isInLane } from '../sim/avalanche';
+import { ravineAt } from '../sim/ravine';
 import { makeRandom, smoothstep } from '../sim/math';
 import { type Obstacle, obstaclesBetween } from '../sim/obstacles';
 import { KICKER_BACK, KICKER_SHOULDER, RUN_OUT, RUN_UP, courseYaw } from '../sim/terrain';
@@ -13,7 +14,7 @@ import { type Scenery, Strip, type Work } from './streaming';
 const PROP_CHUNK = 115;
 /** Trees further away than this are drawn with a simple shape. */
 const DETAIL = 40;
-const FLAG_CHUNK = 270;
+export const FLAG_CHUNK = 270;
 const FOREST_CHUNK = 270;
 const KICKER_CHUNK = 300;
 
@@ -340,7 +341,7 @@ function addFlags(scene: THREE.Scene, track: Track): Scenery {
     start: 0,
     pieces: Math.ceil(track.length / FLAG_CHUNK),
     make: () => {
-      const mesh = new THREE.InstancedMesh(geometry, material, Math.ceil(FLAG_CHUNK / 20) * 2);
+      const mesh = new THREE.InstancedMesh(geometry, material, Math.ceil(FLAG_CHUNK / 10) * 2);
       mesh.setColorAt(0, coral);
       scene.add(mesh);
       return mesh;
@@ -349,11 +350,15 @@ function addFlags(scene: THREE.Scene, track: Track): Scenery {
       moveTo(mesh, track, from);
       const { x: x0, y: y0, z: z0 } = mesh.position;
       let count = 0;
-      for (let d = from; d < Math.min(from + FLAG_CHUNK, track.length); d += 20) {
+      for (let d = from; d < Math.min(from + FLAG_CHUNK, track.length); d += 10) {
+        // Along a ridge there are twice as many, right on the edge.
+        const isRidge = ravineAt(track, d) !== null;
+        if (!isRidge && (d - from) % 20 !== 0) continue;
+        const beside = track.halfWidth(d) + (isRidge ? 0.2 : 1.5);
         for (const side of [-1, 1]) {
           // Snowballs would run it over.
-          if (isInLane(track.avalanches, d, side * (track.halfWidth(d) + 1.5), 0.6)) continue;
-          const x = track.centerX(d) + side * (track.halfWidth(d) + 1.5);
+          if (isInLane(track.avalanches, d, side * beside, 0.6)) continue;
+          const x = track.centerX(d) + side * beside;
           m.makeRotationY(-courseYaw(track, d) + (side < 0 ? Math.PI : 0))
             .setPosition(x - x0, track.baseHeight(x, -d) - y0, -d - z0);
           mesh.setMatrixAt(count, m);

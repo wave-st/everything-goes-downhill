@@ -7,6 +7,7 @@ import { noise } from './noise';
 import type { Stage } from './raceView';
 import { disposeTree } from './resources';
 import { canvasTexture, merge, paint } from './shapes';
+import { faceGeometry, poleGeometry, warningTexture } from './signs';
 
 /** Balls drawn at once: those of the next zone, and of one just behind it. */
 const MOST = 64;
@@ -216,7 +217,7 @@ function grooveGeometry(track: Track, zone: AvalancheZone, origin: THREE.Vector3
 }
 
 /** A lumpy snowball of radius 1 with blue hollows and a few stones, so that one can see it roll. */
-function ballGeometry() {
+export function ballGeometry() {
   const lump = new THREE.IcosahedronGeometry(1, 2);
   const p = lump.getAttribute('position');
   for (let i = 0; i < p.count; i++) {
@@ -241,32 +242,8 @@ function ballGeometry() {
   return merge([snow, ...stones]);
 }
 
-const SIGN_HEIGHT = 3.1;
-
-function poleGeometry() {
-  // Striped like the poles beside mountain roads.
-  const parts = Array.from({ length: 6 }, (_, i) => (
-    paint(new THREE.CylinderGeometry(0.07, 0.07, 0.5, 6, 1, true).translate(0, 0.05 + i * 0.5, -0.06), i % 2 ? 0xfff6e8 : 0x22315c)
-  ));
-  return merge(parts);
-}
-
-const faceGeometry = () => new THREE.PlaneGeometry(2.9, 2.9).translate(0, SIGN_HEIGHT, 0.03);
-
-/** The usual warning: a yellow diamond with snow tumbling down a slope. */
-const signTexture = () => canvasTexture(128, 128, (ctx) => {
-  const diamond = (r: number, color: string) => {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(64, 64 - r);
-    ctx.lineTo(64 + r, 64);
-    ctx.lineTo(64, 64 + r);
-    ctx.lineTo(64 - r, 64);
-    ctx.fill();
-  };
-  diamond(63, '#22315c');
-  diamond(56, '#ffc42b');
-  ctx.fillStyle = '#22315c';
+/** Snow tumbling down a slope. */
+const signTexture = () => warningTexture((ctx) => {
   ctx.beginPath();
   ctx.moveTo(34, 46);
   ctx.lineTo(82, 94);
@@ -280,7 +257,7 @@ const signTexture = () => canvasTexture(128, 128, (ctx) => {
   }
 });
 
-const softDisc = () => canvasTexture(64, 64, (ctx) => {
+export const softDisc = () => canvasTexture(64, 64, (ctx) => {
   const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
   g.addColorStop(0, 'rgba(255,255,255,1)');
   g.addColorStop(0.55, 'rgba(255,255,255,0.8)');

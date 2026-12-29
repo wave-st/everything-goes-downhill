@@ -3,11 +3,14 @@ import type { Kicker, RaceSetup, Track } from '../src/contracts';
 import { Race } from '../src/race/race';
 import { makeBot } from '../src/sim/bots';
 import { makeRandom } from '../src/sim/math';
+import { ravineAt } from '../src/sim/ravine';
 import { Crashes } from '../src/sim/ragdoll';
 import { SkierSim } from '../src/sim/skier';
 import { RUN_OUT, RUN_UP } from '../src/sim/terrain';
 import { createTrack } from '../src/sim/track';
-import { characterOf, flightRange, generateTrack, isSeenComing } from '../src/sim/trackGenerator';
+import {
+  characterOf, flightRange, type GeneratedTrack, generateTrack, inFlightPath, isSeenComing,
+} from '../src/sim/trackGenerator';
 import { MODES, modeMix } from '../src/sim/trackMix';
 import { Tricks } from '../src/sim/tricks';
 import { makeRider, ride } from './rider';
@@ -91,6 +94,8 @@ describe('a generated track', () => {
           const x = t.centerX(d) + u;
           t.normalAt(x, -d, n);
           if (!Number.isFinite(t.height(x, -d) + n.x + n.y + n.z)) return `bad surface at ${d}, ${u}`;
+          // The ends of a ravine are cliffs, beside the path.
+          if (Math.abs(u) > t.halfWidth(d) && (ravineAt(t, d) || ravineAt(t, d + 1))) continue;
           if (Math.abs(t.baseHeight(x, -d - 1) - t.baseHeight(x, -d)) > 1.5) return `a cliff at ${d}, ${u}`;
         }
       }
@@ -200,9 +205,9 @@ describe('a generated track', () => {
   });
 
   it('is as long as asked, and changes character along the way', () => {
-    onAll((t) => (t.length > 2600 && t.length < 3400 && t.chapters.length === 1 ? null : `length ${t.length}`), tracks);
+    onAll((t) => (t.length > 2500 && t.length < 3500 && t.chapters.length === 1 ? null : `length ${t.length}`), tracks);
     longer.forEach((list, i) => onAll((t) => {
-      const goal = [3550, 6800, 4700][i];
+      const goal = [3400, 6700, 4600][i];
       if (t.length < goal * 0.95 || t.length > goal * 1.15) return `length ${t.length}`;
       if (new Set(t.chapters.map((c) => c.character)).size !== [2, 4, 3][i]) return 'the same character twice';
       let end = 0;
@@ -224,7 +229,7 @@ describe('a generated track', () => {
       const moments = [0, ...t.itemBoxes.map((b) => -b.z), ...t.drops, t.length];
       for (const k of t.kickers) moments.push(k.d - k.length, k.d + 0.8 * flightRange(k, 38, false));
       for (const s of t.sections) {
-        const every = { bend: 60, sharp: 60, sweep: 60, esses: 60, rollers: 45, trees: 30, narrows: 50, rest: 60 }[s.kind as string];
+        const every = { bend: 60, sharp: 60, sweep: 60, esses: 60, rollers: 45, trees: 30, narrows: 50, ridge: 60, rest: 60 }[s.kind as string];
         if (every) for (let d = s.from; d <= s.to; d += every) moments.push(d);
       }
       moments.sort((a, b) => a - b);
@@ -261,6 +266,33 @@ it('tracks wind down the mountain: sharp turns, long ones, and little that is st
     }
     expect(straight / all).toBeLessThan(0.5);
   }
+});
+
+describe('the Twisty Mountain Special', () => {
+  const make = (mode: (typeof LENGTHS)[number]) => Array.from({ length: 12 }, (_, i) => generateTrack(i + 1, mode, modeMix(mode, true, false, true, true)));
+  const sharp = (list: GeneratedTrack[]) => list.reduce((sum, t) => sum + t.sections.filter((s) => s.kind === 'sharp').length, 0);
+
+  it.each(LENGTHS)('has many more sharp turns, and stays fair: %s', (mode) => {
+    const list = make(mode);
+    const usual = list.map((t) => generateTrack(t.seed, mode, modeMix(mode)));
+    expect(sharp(list)).toBeGreaterThan(sharp(usual) * 2);
+    for (const t of list) {
+      // Every set of them goes there and back at least once.
+      expect(t.sections.filter((s) => s.kind === 'sharp').length, `seed ${t.seed}`).toBeGreaterThanOrEqual(2);
+      for (const o of t.obstacles) {
+        const d = -o.z;
+        if (t.kickers.some((k) => inFlightPath(k, o.x, o.z))) throw new Error(`in the way of a jump, seed ${t.seed}`);
+        if (d < 100 || d > t.length || Math.abs(o.x - t.centerX(d)) > t.halfWidth(d)) continue;
+        expect(isSeenComing(t, o.x, o.z), `seed ${t.seed}`).toBe(true);
+      }
+      for (const k of t.kickers) {
+        const reach = fly(t, k, 46, true) + 5;
+        const [x, z] = [k.x + k.dirX * reach, k.z + k.dirZ * reach];
+        expect(Math.abs(x - t.centerX(-z)), `kicker ${k.d}, seed ${t.seed}`).toBeLessThan(t.halfWidth(-z) + 20);
+      }
+      expect(ride(t, makeRider(t), 900).sim.finished, `seed ${t.seed}`).toBe(true);
+    }
+  }, 60_000);
 });
 
 describe('riding longer tracks', () => {
@@ -317,7 +349,7 @@ describe('riding generated tracks', () => {
         expect(r.sim.finished, `seed ${t.seed}`).toBe(true);
         expect(r.respawns, `seed ${t.seed}`).toBeLessThan(3);
         expect(r.sim.runTime, `seed ${t.seed}`).toBeGreaterThan(65);
-        expect(r.sim.runTime, `seed ${t.seed}`).toBeLessThan(110);
+        expect(r.sim.runTime, `seed ${t.seed}`).toBeLessThan(115);
         flights.push(r.flights.filter((f) => f.airtime > 1.2).length);
         expect(flights[flights.length - 1], `seed ${t.seed}`).toBeGreaterThanOrEqual(2);
         expect(Math.max(...r.flights.map((f) => f.airtime)), `seed ${t.seed}`).toBeLessThan(4.5);

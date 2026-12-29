@@ -9,8 +9,10 @@ import { Input } from './input';
 import { Race } from './race/race';
 import { makeBot, systems, viewParts } from './race/registry';
 import { RaceFlow } from './race/flow';
+import { isNightSeed } from './render/atmosphere';
 import { RaceView } from './render/raceView';
 import { botName, type BotLevel } from './sim/bots';
+import { Items, makeThreat } from './sim/items';
 import { clamp } from './sim/math';
 import { FIRST_SLOPE_SEED, createTrack } from './sim/track';
 import { isMode, modeMix, readMix } from './sim/trackMix';
@@ -23,7 +25,9 @@ const MAX_PIXEL_RATIO = 2;
 const MIN_PIXEL_RATIO = 1;
 const CRASH_WORDS = ['YARD SALE!', 'Nailed it!', 'Snow angel!', 'Meant to do that!'];
 const SNOWBALL_WORDS = ['SNOWBALLED!', 'Steamrolled!', 'Strike!'];
+const BANANA_WORDS = ['BANANA!', 'Slippery!', 'Peeled!'];
 const TREE_WORDS = ['TIMBER!', 'Hug a tree!', 'SPLAT!'];
+const RAVINE_WORDS = ['MIND THE GAP!', 'Going down!', 'Long way down!'];
 
 startLogging();
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
@@ -48,6 +52,10 @@ let setup: RaceSetup;
 let view: RaceView | null = null;
 let builtLength: TrackLength | undefined;
 let builtAvalanches = false;
+let builtItems = false;
+let builtRavines = false;
+let builtTwisty = false;
+let builtWild = false;
 let race: Race | null = null;
 let flow: RaceFlow | null = null;
 let rules: RaceRules = {};
@@ -73,18 +81,29 @@ function startRace(next: RaceSetup, nextRules: RaceRules = {}) {
   rules = nextRules;
   document.body.classList.toggle('managed', !!rules.managed);
   document.body.classList.toggle('no-restart', !!rules.noRestart);
-  const isSameTrack = view?.track.seed === setup.seed && builtLength === setup.length && builtAvalanches === !!setup.avalanches;
+  // Which items there are makes no difference to the track.
+  const hasItems = !!setup.items?.length;
+  const isSameTrack = view?.track.seed === setup.seed && builtLength === setup.length && builtAvalanches === !!setup.avalanches
+    && builtItems === hasItems && builtRavines === !!setup.ravines && builtTwisty === !!setup.twisty
+    && builtWild === !!setup.wild;
   if (!view || !isSameTrack || view.characters.length !== setup.racers.length) {
     view?.dispose();
     builtLength = setup.length;
     builtAvalanches = !!setup.avalanches;
-    const mix = mapMix ?? (setup.length && modeMix(setup.length, setup.avalanches));
-    view = new RaceView(createTrack(setup.seed, setup.length, mix), setup.racers.length, viewParts);
+    builtItems = hasItems;
+    builtRavines = !!setup.ravines;
+    builtTwisty = !!setup.twisty;
+    builtWild = !!setup.wild;
+    const mix = mapMix ?? (
+      setup.length && modeMix(setup.length, setup.avalanches, hasItems, setup.ravines, setup.twisty, setup.wild)
+    );
+    const isNight = params.has('night') || (!!setup.wild && isNightSeed(setup.seed));
+    view = new RaceView(createTrack(setup.seed, setup.length, mix), setup.racers.length, viewParts, isNight);
     resize();
   }
   restart();
   const racers = setup.racers.map((r) => r.control).join(',');
-  log('race built', { seed: setup.seed, length: setup.length, avalanches: setup.avalanches, me: setup.localId, racers, tookMs: Math.round(performance.now() - began) });
+  log('race built', { seed: setup.seed, length: setup.length, avalanches: setup.avalanches, ravines: setup.ravines, twisty: setup.twisty, wild: setup.wild, items: setup.items?.join(','), me: setup.localId, racers, tookMs: Math.round(performance.now() - began) });
 }
 
 /** The restart button and key. The pause screen has a button of its own. */
@@ -146,9 +165,13 @@ function announce(e: GameEvent) {
   } else if (e.type === 'bump') {
     hud.say('BONK!');
   } else if (e.type === 'crash') {
-    const words = e.cause === 'obstacle' ? TREE_WORDS : e.cause === 'avalanche' ? SNOWBALL_WORDS : CRASH_WORDS;
+    const words = e.cause === 'obstacle' ? TREE_WORDS : e.cause === 'avalanche' || e.cause === 'snowball' ? SNOWBALL_WORDS
+      : e.cause === 'banana' ? BANANA_WORDS : e.cause === 'ravine' ? RAVINE_WORDS : CRASH_WORDS;
     const word = words[Math.floor(Math.random() * words.length)];
     hud.say(word, false, race?.system(Tricks)?.atStake(e.racer) ? 'No boost' : '');
+  } else if (e.type === 'itemGone') {
+    // Without a shield a crash follows, which has its own message.
+    if (race && race.local.shieldFor > 0) hud.say('BLOCKED!');
   } else if (e.type === 'finish' && restartIn === null) {
     hud.say(`${formatTime(e.time)}!`, true);
     if (!rules.managed) restartIn = 2.5;
@@ -185,6 +208,8 @@ function adaptResolution(frame: number) {
   resizeNeeded = true;
 }
 
+const threat = makeThreat();
+
 const frameWatch = new FrameWatch();
 const frameState = () => ({
   t: race?.time, d: race?.local.distance, place: flow?.place(setup.localId), kmh: race && Math.round(race.local.sim.speed * 3.6),
@@ -218,6 +243,7 @@ function frame(now: number) {
   view.frame(flow.blend, dt);
   hud.update(race.local.sim, elapsed, race.time > 0);
   hud.showItem(race.local.item);
+  hud.warn(race.system(Items)?.threat(race, race.local, threat) ? threat : null);
   hud.showBoost(race.local.boostMeter);
   renderer.render(view.scene, view.camera);
   if (elapsed < 0.25) adaptResolution(elapsed);
@@ -232,7 +258,7 @@ function frame(now: number) {
   drawn?.();
 }
 
-/** One local skier. `?racers=6` adds bots, `?seed=7` and `?length=quick`, `normal` or `hard` pick another track, for testing. */
+/** One local skier. `?racers=6` adds bots, `?seed=7` and `?length=quick`, `normal` or `hard` pick another track, `?wild` and `?night` change the mountain, for testing. */
 function defaultSetup(): RaceSetup {
   const count = clamp(Math.floor(Number(params.get('racers'))) || 1, 1, 6);
   const length = params.get('length');
@@ -240,6 +266,7 @@ function defaultSetup(): RaceSetup {
   return {
     seed,
     length: isMode(length) ? length : undefined,
+    wild: params.has('wild'),
     localId: 0,
     racers: Array.from({ length: count }, (_, i) => ({
       name: i === 0 ? 'You' : botName(seed, i), kind: 'ski', hat: 'none', control: i === 0 ? 'local' : 'bot',

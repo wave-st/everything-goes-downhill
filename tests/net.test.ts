@@ -9,6 +9,7 @@ import { RaceSync } from '../src/net/sync';
 import { COUNTDOWN, FINISH_WAIT as WAITS, RaceFlow } from '../src/race/flow';
 import { Race } from '../src/race/race';
 import { makeBot, systems } from '../src/race/registry';
+import { Items } from '../src/sim/items';
 import { makeRandom } from '../src/sim/math';
 import { createTrack } from '../src/sim/track';
 import { MAX_NAME } from '../src/ui/playerName';
@@ -57,7 +58,7 @@ class Player {
   private race(plan: RacePlan, now: () => number) {
     const localId = plan.players.findIndex((p) => p.id === this.id);
     const setup: RaceSetup = {
-      seed: plan.seed, localId,
+      seed: plan.seed, items: plan.items, localId,
       racers: plan.players.map((p, i) => ({
         name: p.name, kind: 'ski', hat: 'none', control: i === localId ? 'local' : 'remote',
       })),
@@ -119,7 +120,7 @@ const flights = (p: Player, racer: number) => p.landings.filter((l) => l.racer =
 describe('messages', () => {
   it('drop garbage of every kind', () => {
     const player = { id: 'a', name: 'A' };
-    const plan = { id: 1, seed: 2, length: 'normal', elastic: true, avalanches: true, players: [player], at: null };
+    const plan = { id: 1, seed: 2, length: 'normal', elastic: true, avalanches: true, ravines: true, twisty: true, wild: true, items: ['shield'], players: [player], at: null };
     const bad: unknown[] = [
       null, undefined, 5, 'hello', [], {}, { t: 'nope' }, { t: '__proto__' },
       { t: 'hello' }, { t: 'hello', v: PROTOCOL, name: 5, host: null, since: 1 },
@@ -132,12 +133,17 @@ describe('messages', () => {
       { t: 'room', members: [player], race: { ...plan, seed: 0 } },
       { t: 'room', members: [player], race: { ...plan, seed: 2 ** 31 } },
       { t: 'room', members: [player], race: { ...plan, at: 'now' } },
-      { t: 'room', members: [player], race: { ...plan, length: 'long' } }, { t: 'room', members: [player], race: { ...plan, elastic: 1 } }, { t: 'room', members: [player], race: { ...plan, avalanches: undefined } }, { t: 'room', members: [player], race: { ...plan, length: undefined } },
+      { t: 'room', members: [player], race: { ...plan, length: 'long' } }, { t: 'room', members: [player], race: { ...plan, elastic: 1 } }, { t: 'room', members: [player], race: { ...plan, avalanches: undefined } }, { t: 'room', members: [player], race: { ...plan, ravines: 1 } }, { t: 'room', members: [player], race: { ...plan, twisty: undefined } }, { t: 'room', members: [player], race: { ...plan, wild: 'yes' } }, { t: 'room', members: [player], race: { ...plan, wild: undefined } }, { t: 'room', members: [player], race: { ...plan, length: undefined } },
       { t: 'out', race: 1, distance: 'far' }, { t: 'out', race: 1, distance: 1e9 },
       { t: 'room', members: [player], race: { ...plan, players: [{ id: 'a' }] } },
       { t: 'ready', race: 'x' }, { t: 'away', away: 1 }, { t: 'ping', at: NaN }, { t: 'pong', at: 1, now: Infinity },
       { t: 'crash', race: 1, cause: 'boredom' }, { t: 'crash', race: 1 },
       { t: 'style', race: 1, total: -1 }, { t: 'style', race: 1, total: 1.5 }, { t: 'style', race: 1, total: MAX_STYLE + 1 },
+      { t: 'room', members: [player], race: { ...plan, items: undefined } }, { t: 'room', members: [player], race: { ...plan, items: ['goat'] } },
+      { t: 'room', members: [player], race: { ...plan, items: ['shield', 'shield'] } }, { t: 'room', members: [player], race: { ...plan, items: 'shield' } },
+      { t: 'banana', race: 1, id: -1, x: 0, z: 0 }, { t: 'banana', race: 1, id: 1, x: NaN, z: 0 }, { t: 'banana', race: 1, id: 1, x: 0 },
+      { t: 'snowball', race: 1, id: 1, distance: 1e9, side: 0, time: 5 }, { t: 'snowball', race: 1, id: 1, distance: 5, side: 0, time: -5 },
+      { t: 'itemGone', race: 1, owner: 12, item: 'banana', id: 1 }, { t: 'itemGone', race: 1, owner: 1, item: 'tree', id: 1 },
       { t: 'finish', race: 1, time: -3, style: 0 }, { t: 'finish', race: 1, time: 1e9, style: 0 }, { t: 'finish', race: 1, time: 60 },
     ];
     for (const m of bad) expect(readMessage(m), JSON.stringify(m)).toBeNull();
@@ -154,7 +160,7 @@ describe('messages', () => {
   it('carry a racer in a small packet, and drop broken ones', () => {
     const view = new DataView(new ArrayBuffer(PACKET_BYTES));
     const s = makeSnapshot();
-    Object.assign(s, { race: 0x12345, seq: 7, time: 12.5, grounded: false, landing: 2, jumps: 300, boostFor: 2.4, boostMeter: 0.5 });
+    Object.assign(s, { race: 0x12345, seq: 7, time: 12.5, grounded: false, landing: 2, jumps: 300, shieldFor: 4.6, boostFor: 2.4, boostMeter: 0.5 });
     Object.assign(s.pose, { x: 12.25, y: -800.5, z: -2200.25, yaw: 7, pitch: -3, steer: -0.5, tuck: 1, wobble: 0.5 });
     Object.assign(s.vel, { x: 1, y: -20, z: -40 });
     writeSnapshot(view, s);
@@ -163,6 +169,7 @@ describe('messages', () => {
     expect(out).toMatchObject({ race: 0x2345, seq: 7, time: 12.5, grounded: false, crashed: false, landing: 2, jumps: 44, vel: s.vel });
     for (const key in s.pose) expect(out.pose[key as keyof SkierPose]).toBeCloseTo(s.pose[key as keyof SkierPose], 2);
     expect(out.boostFor).toBeCloseTo(2.4, 1);
+    expect(out.shieldFor).toBeCloseTo(4.6, 1);
 
     expect(readSnapshot(new ArrayBuffer(PACKET_BYTES - 1), out)).toBe(false);
     expect(readSnapshot(new ArrayBuffer(PACKET_BYTES), out)).toBe(false);
@@ -210,7 +217,7 @@ describe('a room', () => {
     players[1].room.start();
     // A guest who tries it by hand.
     players[1].transport.sendReliable({
-      t: 'room', members: players[1].room.members, race: { id: 9, seed: 9, length: 'quick', elastic: false, avalanches: false, players: players[1].room.members, at: 1 },
+      t: 'room', members: players[1].room.members, race: { id: 9, seed: 9, length: 'quick', elastic: false, avalanches: false, ravines: false, twisty: false, wild: false, items: [], players: players[1].room.members, at: 1 },
     });
     players[1].transport.sendReliable({ t: 'bye' });
     play(net, players, 1);
@@ -385,7 +392,10 @@ describe('a race over a bad connection', () => {
         expect(count(other, 'boost', id) > 0).toBe(count(owner, 'boost', id) > 0);
         for (const real of flights(owner, id)) {
           const same = (l: { at: number }) => l.at >= real.at && l.at < real.at + 1000;
-          expect(other.landings.some((l) => l.racer === id && same(l) && Math.abs(l.airtime - real.airtime) < 0.2)).toBe(true);
+          // A touch between two packets goes unseen: then the hop after it belongs to the same flight.
+          const hop = owner.landings.find((l) => l.racer === id && l.at > real.at && l.at - real.at < l.airtime * 1000 + 70);
+          const seen = [real.airtime, real.airtime + (hop?.airtime ?? 0)];
+          expect(other.landings.some((l) => l.racer === id && same(l) && seen.some((airtime) => Math.abs(l.airtime - airtime) < 0.2))).toBe(true);
           jumps++;
         }
       }
@@ -465,6 +475,84 @@ describe('someone leaving', () => {
     expect(host.flow!.over).toBe(true);
     expect(host.flow!.result().order.map((r) => r.time !== null)).toEqual([true, false, false]);
     expect(host.room.race).toBeNull();
+  });
+});
+
+describe('items', () => {
+  const start = (conditions: Conditions) => {
+    const { net, players, host } = makeRoom(conditions, 2, [0, 5000, -300]);
+    host.room.start({ items: ['banana', 'snowball', 'shield'] });
+    play(net, players, 14);
+    // In the order of their slots, on open snow.
+    const racers = [...players].sort((a, b) => a.flow!.race.localId - b.flow!.race.localId);
+    return { net, players, racers, thrower: racers[0], victim: racers[1] };
+  };
+  const put = (p: Player, distance: number, side: number) => {
+    const { local } = p.flow!.race;
+    local.crashed = false;
+    local.protectedFor = 0;
+    local.sim.reset(distance, side);
+  };
+
+  it('of others hit here and vanish everywhere, even with bad connections', () => {
+    const { net, players, racers, thrower, victim } = start(BAD);
+    put(victim, 500, 0);
+    victim.flow!.race.actions.shield(1, 0);
+    thrower.flow!.race.events.emit({ type: 'banana', racer: 0, id: 900, x: track.centerX(506), z: -506 });
+    // The message may take a moment, and the bot might dodge it.
+    let hit = false;
+    play(net, players, 1.5, () => {
+      hit ||= victim.flow!.race.local.crashed;
+      if (!hit) put(victim, 506, 0);
+    });
+    play(net, players, 1);
+    for (const p of racers) {
+      expect(p.events.filter((e) => e.type === 'banana' && e.id === 900)).toHaveLength(1);
+      expect(p.events).toContainEqual({ type: 'crash', racer: 1, cause: 'banana' });
+      expect(p.events).toContainEqual({ type: 'itemGone', racer: 1, owner: 0, item: 'banana', id: 900 });
+      expect(p.flow!.race.system(Items)!.bananas.some((b) => b.live && b.id === 900)).toBe(false);
+    }
+  });
+
+  it('show the same snowball in the same place, and a shield that stops it', () => {
+    const { net, players, racers, thrower, victim } = start(GOOD);
+    put(victim, 560, 0);
+    victim.flow!.race.actions.shield(1, 5);
+    const { time } = thrower.flow!.race;
+    thrower.flow!.race.events.emit({ type: 'snowball', racer: 0, id: 901, distance: 540, side: 0, time });
+    play(net, players, 0.3);
+    for (const p of racers) {
+      expect(p.flow!.race.system(Items)!.snowballs.find((s) => s.live && s.id === 901)).toMatchObject({ from: 540, side: 0, at: time });
+      expect(p.flow!.race.racers[1].shieldFor).toBeGreaterThan(4);
+    }
+    // Standing in its way, or the bot might dodge it.
+    play(net, players, 1, () => put(victim, 580, 0));
+    for (const p of racers) {
+      expect(p.events).toContainEqual({ type: 'itemGone', racer: 1, owner: 0, item: 'snowball', id: 901 });
+      expect(p.events.some((e) => e.type === 'crash' && e.racer === 1 && e.cause === 'snowball')).toBe(false);
+    }
+  });
+
+  it('are refused when impossible, too many at once, or not part of the race', () => {
+    const { net, players, thrower, victim } = start(GOOD);
+    const race = thrower.plans[0].id;
+    const tell = (m: object) => thrower.transport.sendReliable(m);
+    const { time } = thrower.flow!.race;
+    tell({ t: 'banana', race, id: 950, x: 900, z: -500 });
+    tell({ t: 'banana', race, id: 951, x: 0, z: 9000 });
+    tell({ t: 'snowball', race, id: 952, distance: 300, side: 0, time: time + 60 });
+    for (let id = 960; id < 990; id++) tell({ t: 'banana', race, id, x: track.centerX(100), z: -100 });
+    play(net, players, 0.5);
+    const seen = victim.events.filter((e) => (e.type === 'banana' || e.type === 'snowball') && e.id >= 950);
+    expect(seen.length).toBeLessThanOrEqual(1);
+
+    const without = makeRoom(GOOD, 1);
+    without.host.room.start();
+    play(without.net, without.players, 8);
+    const [host, guest] = without.players;
+    guest.transport.sendReliable({ t: 'banana', race: host.plans[0].id, id: 1, x: track.centerX(100), z: -100 });
+    play(without.net, without.players, 0.5);
+    expect(host.events.some((e) => e.type === 'banana' || e.type === 'itemPickup')).toBe(false);
   });
 });
 

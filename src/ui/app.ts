@@ -4,9 +4,10 @@ import { COUNTDOWN } from '../race/flow';
 import { botName } from '../sim/bots';
 import { button, el, isShown, logsButton, messageScreen, nameField, showScreen } from './dom';
 import type { Game } from './game';
-import { lengthChoice, loadLength } from './lengthChoice';
+import { loadLength } from './lengthChoice';
 import { cleanName, loadName, saveName } from './playerName';
-import { avalanches } from './switches';
+import { avalanches, chosenItems, ravines, twisty, wild } from './switches';
+import { raceOptions } from './raceOptions';
 import { Results, watchRace } from './raceScreen';
 
 const BOTS = 5;
@@ -56,8 +57,7 @@ export function openApp(game: Game) {
       el('h1', {}, 'Everything Goes Downhill'),
       el('div', { className: 'card' },
         nameField(app.name, (name) => app.rename(name)),
-        lengthChoice(),
-        avalanches.node(),
+        raceOptions(),
         button('Single player', solo, 'primary'),
         button('Multiplayer', () => multiplayer(null)),
         el('div', { className: 'row' }, el('a', { href: 'net-test.html', className: 'button plain' }, 'Connection test'),
@@ -77,6 +77,10 @@ export function openApp(game: Game) {
       seed,
       length: loadLength(),
       avalanches: avalanches.isOn,
+      ravines: ravines.isOn,
+      twisty: twisty.isOn,
+      wild: wild.isOn,
+      items: chosenItems(),
       localId: 0,
       racers: Array.from({ length: BOTS + 1 }, (_, i) => ({
         name: i === 0 ? app.name : botName(seed, i), kind: 'ski', hat: 'none', control: i === 0 ? 'local' : 'bot',
@@ -94,6 +98,10 @@ export function openApp(game: Game) {
     setup.racers[0].name = app.name;
     setup.length = loadLength();
     setup.avalanches = avalanches.isOn;
+    setup.ravines = ravines.isOn;
+    setup.twisty = twisty.isOn;
+    setup.wild = wild.isOn;
+    setup.items = chosenItems();
     isSolo = true;
     stopWatching();
     app.onPause = pause;

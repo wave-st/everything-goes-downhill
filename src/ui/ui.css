@@ -29,10 +29,18 @@
 .choice { display: grid; place-items: center; min-height: 50px; padding: 4px; font-size: 17px; line-height: 1.1; background: #22315c14; color: var(--navy); box-shadow: none; }
 .choice small { font-size: 13px; font-weight: 700; }
 .choice[aria-pressed=true] { background: var(--sunny); box-shadow: inset 0 0 0 3px var(--navy); }
-.options { display: grid; gap: 10px; }
+.setup { display: grid; }
+.setup .choice { width: 100%; }
+.options { margin: auto; max-width: min(400px, calc(100% - 20px)); max-height: calc(100% - 16px); border: 0; color: inherit; overflow: hidden auto; overscroll-behavior: contain; }
+.options:not([open]) { display: none; }
+.options::backdrop { background: #22315c99; }
 .switch { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 4px 12px; border-radius: 16px; background: #22315c14; line-height: 1.15; }
 .switch small { display: block; font-size: 13px; }
 #ui .switch input { flex: none; width: 28px; height: 28px; margin: 0; accent-color: var(--coral); }
+.group { display: grid; gap: 6px; }
+.switches { display: flex; gap: 6px; }
+.switches .switch { flex: 1 1 auto; gap: 5px; min-height: 44px; padding: 4px 6px; font-size: 14px; }
+#ui .switches input { width: 22px; height: 22px; }
 a.button { display: grid; place-items: center; text-align: center; }
 .row > .plain { padding: 8px 4px; font-size: 16px; }
 .button:active { transform: translateY(4px); box-shadow: none; }
@@ -92,7 +100,7 @@ a.button { display: grid; place-items: center; text-align: center; }
   .who { column-gap: 6px; }
 }
 /* Within reach also when the list is long. */
-.lobby .primary { position: sticky; bottom: 14px; z-index: 1; }
+.lobby .card:not(.options) > .primary { position: sticky; bottom: 14px; z-index: 1; }
 @media (max-height: 700px) { .qr { width: 124px; } }
 
 /* The game's own buttons and numbers. */
@@ -155,14 +163,22 @@ body.menu :is(.hud, .round) { visibility: hidden; }
   #ui .results h2 { font-size: 24px; }
   .results .button { min-height: 48px; }
   #ui input { height: 46px; }
+  /* Beside the round buttons, so that the item button can be high up. */
+  #place { top: max(12px, env(safe-area-inset-top)); margin-right: 186px; }
+  body.no-restart #place { margin-right: 124px; }
   #progress { bottom: max(18px, env(safe-area-inset-bottom)); }
   #closing { left: 50%; top: 29%; }
   body.managed #hint { padding-left: max(124px, calc(env(safe-area-inset-left) + 112px)); }
 }
 
-/* A phone on its side: everything in the menu has to fit. */
+/* A phone on its side: all race options in sight. */
 @media (max-height: 400px) {
-  .main .switch { min-height: 36px; }
-  .main .switch small { display: none; }
-  #ui .main .switch input { width: 22px; height: 22px; }
+  .options[open] { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 94%; max-width: 560px; padding: 10px 14px; }
+  #ui .options h2 { display: none; }
+  .options .group { display: contents; }
+  .options > :is(.row, .button), .options .switches { grid-column: 1 / 3; }
+  .options .switch { min-height: 38px; font-size: 16px; }
+  .options .button { min-height: 44px; }
+  .options .switch small { display: none; }
+  .options .switches .switch { min-height: 36px; }
 }

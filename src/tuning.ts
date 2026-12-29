@@ -9,6 +9,7 @@ export const TUNING = {
   drag: 0.00457, // air drag when standing: sets the relaxed top speed
   tuckDrag: 0.0027, // air drag when tucked: sets the tucked top speed
   snowFriction: 0.5,
+  wildKeep: 0.85, // share of the speed left in the deep snow beside the track
 
   // Carving
   carveRate: 2.683, // how fast the skis turn
@@ -68,6 +69,7 @@ export const TUNING_RANGES: Partial<Record<TuningKey, [number, number]>> = {
   gravity: [8, 30],
   drag: [0.001, 0.015],
   tuckDrag: [0.0005, 0.01],
+  wildKeep: [0.5, 1],
   carveRate: [0.5, 5],
   carveRamp: [2, 25],
   carveFriction: [0, 25],
