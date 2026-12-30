@@ -17,16 +17,26 @@ Reading the track at 150 km/h always beats decoration.
 - No real-time shadows and no full-screen effects. Tree, rock and kicker shadows
   are baked into a texture on the snow; racers share one mesh of soft shadows.
 
+## Night
+
+- A bright full moon stands where the sun is, so baked shadows still fit. Snow stays mid-blue:
+  everything that matters is seen as early as by day.
+- Haze takes its colour from the scene's fog. Things drawn without lights need the tint
+  `loose` of the look if they are snow; signs, flags at ramps and boost may shine.
+- Warm light is for torches and lamps only.
+
 ## Palette
 
 | Use | Colours |
 |-----|---------|
 | Snow | near-white, blue in shade and along the piste edge |
-| Sky and haze | `PALETTE` in `atmosphere.ts` |
+| Sky and haze | the looks `DAY` and `NIGHT` in `atmosphere.ts` |
 | Kickers | orange with white chevrons; yellow and navy flags beside them |
 | Piste edge | red flags on the left, blue on the right |
+| Ice | turquoise with a white rim; nothing else on the ground has this colour |
 | Trees and rocks | blue-green with snow; dark blue-grey, mostly bare |
 | Boost | hot pink to violet trail, with thin yellow streaks |
+| Missile | cream, coral and yellow; solid puffs from fire to blue-grey smoke; a red ring on the snow is how far it reaches |
 | HUD | navy, cream, coral and sunny yellow (`src/style.css`) |
 
 Orange on the ground means "jump here". Don't use it for anything else there.

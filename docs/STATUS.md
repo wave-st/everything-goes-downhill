@@ -21,6 +21,13 @@ real counts and test rides. "Copy settings" gives a line such as `trees:20,jumps
 The ordinary game does not use the settings: to make some the standard, change them in
 `src/sim/trackMix.ts`. Ramps, landings and crests stay clear whatever is chosen.
 
+## Camera test
+
+`camera.html`, not linked in the game: sliders for camera height and angle on a real quick
+track. A bot skis, or you do with "Ride myself". "Copy settings" gives a line such as
+`camHeight 3.5, camTilt 3`; to make it the standard, change `src/tuning.ts`. Those two are
+the owner's choice and what the game uses now (before: 2.9 and 0).
+
 ## Close races
 
 The host's switch "Keep the race close" (on at first) pushes racers who are far behind
@@ -63,12 +70,27 @@ Nothing stands or rolls on a ridge, and nobody lands on one. Because ridges take
 room, there are somewhat fewer avalanche zones with both switched on. Normal bots fall
 in about 1 of 20 crossings, hard ones hardly ever. See `src/sim/ravine.ts`.
 
+## Wild mountain
+
+A switch in the race options, off at first; the host's counts for everybody. It adds ice patches (about 5 on
+quick tracks, 10 on normal and 6 on hard ones) and puts one mountain in three at night, with a
+moon, northern lights, torches, a headlamp and lamps on rivals. Trees and rocks on or right after
+the ice are left out; the course itself stays the same. Rules and numbers are in `src/sim/ice.ts`,
+night in `src/render/nightView.ts` and the `NIGHT` look in `atmosphere.ts`. The map builder has a
+slider for ice. For testing: `?seed=7&length=quick&wild`, and `&night` for night on any seed.
+In 4 races of six bots, ice made no difference to finishes, times or crashes (63 against 62).
+
 ## Turns
 
 A turn follows nearly every section, and no straight is longer than about 300 m (a double
 jump). `sharp` turns and long `sweep`s run up to 48 degrees across the mountain; there the
 course keeps its real width and steepness. Run-ups, bumps and narrow parts bend too.
 About 43% of a track is still straight, mostly landings. See `src/sim/trackGenerator.ts`.
+
+## Race options
+
+Everything to choose for the next race (length, special, zones, items) is behind the
+button "Race options" in the menu and in the host's lobby (`src/ui/raceOptions.ts`).
 
 ## Twisty Mountain Special
 
@@ -95,7 +117,7 @@ so logs of several phones can be matched. Code: `src/diagnostics/`.
 
 ## Checked
 
-- 200 tests and the build pass.
+- 211 tests and the build pass.
 - Items in Chromium with phone emulation, in portrait and landscape, and between two pages
   through a local relay: switches, a shield seen by the other page, a banana hit.
 - Three Chromium pages through a local relay: join by link and by code, race,
@@ -105,6 +127,8 @@ so logs of several phones can be matched. Code: `src/diagnostics/`.
 
 ## Not checked
 
+- Wild mountain on a real phone: whether ice is fun, whether night can be read outdoors, and the
+  frame rate with the headlamp, a spotlight that every material pays for.
 - Multiplayer between real phones on real networks. There is no relay server for game
   data, so some mobile and company networks will refuse to connect.
 - Frame rate, battery use and feel of this version on a phone, and the share sheet.
@@ -115,6 +139,6 @@ so logs of several phones can be matched. Code: `src/diagnostics/`.
 
 1. **Test on real phones,** then fix what the logs show.
 2. **Balance** the bots on the longer tracks: their speeds differ a lot.
-3. **Later:** the other four items, racers bumping into each other, outfits and snowboards, sound,
+3. **Later:** the yeti (A8), the other four items, racers bumping into each other, outfits and snowboards, sound,
    records, automatic quality, offline play. The ponytail review waits for the owner's
    go-ahead.

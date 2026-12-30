@@ -73,6 +73,14 @@ export interface RavineZone {
   readonly to: number;
 }
 
+/** An oval of ice on the piste, which follows the bends of the course. See src/sim/ice.ts. */
+export interface IcePatch {
+  readonly d: number; // distance down the course to its middle
+  readonly u: number; // offset of its middle from the middle of the course
+  readonly halfLength: number;
+  readonly halfWidth: number;
+}
+
 /** A track is a pure function of its seed and `TrackLength`. */
 export interface Track {
   readonly seed: number;
@@ -82,6 +90,7 @@ export interface Track {
   readonly itemBoxes: readonly { x: number; z: number }[];
   readonly avalanches: readonly AvalancheZone[];
   readonly ravines: readonly RavineZone[];
+  readonly ice: readonly IcePatch[]; // in the order in which they come
   centerX(distance: number): number;
   halfWidth(distance: number): number;
   height(x: number, z: number): number;
@@ -144,15 +153,20 @@ export type Driver = (ctx: RaceContext, id: RacerId, dt: number) => Readonly<Raw
 /** How long it takes to come down: 2 minutes, 4, or 3 with a lot in the way. */
 export type TrackLength = 'quick' | 'normal' | 'hard';
 
-/** What the menu hands over to start a race. */
-export interface RaceSetup {
-  seed: number;
+/** What players choose for a race. */
+export interface RaceOptions {
   length?: TrackLength; // without one: about 90 seconds
   elastic?: boolean; // pushes those behind and holds the leader back
   avalanches?: boolean; // snowballs roll across parts of the track
   items?: readonly ItemId[]; // what boxes give; without any there are no boxes
   ravines?: boolean; // parts of the track are a narrow path between ravines
   twisty?: boolean; // the Twisty Mountain Special: many more sharp turns
+  wild?: boolean; // "wild mountain": ice patches, and some mountains are at night
+}
+
+/** What the menu hands over to start a race. */
+export interface RaceSetup extends RaceOptions {
+  seed: number;
   localId: RacerId;
   racers: { name: string; kind: RiderKind; hat: string; control: RacerView['control'] }[];
 }

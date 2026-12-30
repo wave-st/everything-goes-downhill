@@ -14,7 +14,7 @@ import { type Scenery, Strip, type Work } from './streaming';
 const PROP_CHUNK = 115;
 /** Trees further away than this are drawn with a simple shape. */
 const DETAIL = 40;
-const FLAG_CHUNK = 270;
+export const FLAG_CHUNK = 270;
 const FOREST_CHUNK = 270;
 const KICKER_CHUNK = 300;
 

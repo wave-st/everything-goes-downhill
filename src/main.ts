@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { GameEvent, RaceSetup, TrackLength } from './contracts';
+import type { GameEvent, RaceSetup } from './contracts';
 import { openDebugPanel } from './debugPanel';
 import { FrameWatch, log } from './diagnostics/log';
 import { startLogging } from './diagnostics/share';
@@ -9,6 +9,7 @@ import { Input } from './input';
 import { Race } from './race/race';
 import { makeBot, systems, viewParts } from './race/registry';
 import { RaceFlow } from './race/flow';
+import { isNightSeed } from './render/atmosphere';
 import { RaceView } from './render/raceView';
 import { botName, type BotLevel } from './sim/bots';
 import { Items, makeThreat } from './sim/items';
@@ -50,11 +51,8 @@ const mapMix = mapText === null ? undefined : readMix(mapText);
 
 let setup: RaceSetup;
 let view: RaceView | null = null;
-let builtLength: TrackLength | undefined;
-let builtAvalanches = false;
-let builtItems = false;
-let builtRavines = false;
-let builtTwisty = false;
+/** What the track of `view` was made from. */
+let built = '';
 let race: Race | null = null;
 let flow: RaceFlow | null = null;
 let rules: RaceRules = {};
@@ -80,29 +78,25 @@ function startRace(next: RaceSetup, nextRules: RaceRules = {}) {
   rules = nextRules;
   document.body.classList.toggle('managed', !!rules.managed);
   document.body.classList.toggle('no-restart', !!rules.noRestart);
+  const { seed, length, avalanches, ravines, twisty, wild } = setup;
   // Which items there are makes no difference to the track.
-  const hasItems = !!setup.items?.length;
-  const isSameTrack = view?.track.seed === setup.seed && builtLength === setup.length && builtAvalanches === !!setup.avalanches
-    && builtItems === hasItems && builtRavines === !!setup.ravines && builtTwisty === !!setup.twisty;
-  if (!view || !isSameTrack || view.characters.length !== setup.racers.length) {
+  const wanted = JSON.stringify([seed, length, avalanches, ravines, twisty, wild, !!setup.items?.length, setup.racers.length]);
+  if (!view || built !== wanted) {
     view?.dispose();
-    builtLength = setup.length;
-    builtAvalanches = !!setup.avalanches;
-    builtItems = hasItems;
-    builtRavines = !!setup.ravines;
-    builtTwisty = !!setup.twisty;
-    const mix = mapMix ?? (setup.length && modeMix(setup.length, setup.avalanches, hasItems, setup.ravines, setup.twisty));
-    view = new RaceView(createTrack(setup.seed, setup.length, mix), setup.racers.length, viewParts);
+    built = wanted;
+    const mix = mapMix ?? (length && modeMix(length, setup));
+    const isNight = params.has('night') || (!!wild && isNightSeed(seed));
+    view = new RaceView(createTrack(seed, length, mix), setup.racers.length, viewParts, isNight);
     resize();
   }
   restart();
-  const racers = setup.racers.map((r) => r.control).join(',');
-  log('race built', { seed: setup.seed, length: setup.length, avalanches: setup.avalanches, ravines: setup.ravines, twisty: setup.twisty, items: setup.items?.join(','), me: setup.localId, racers, tookMs: Math.round(performance.now() - began) });
+  const { racers, items, localId, ...options } = setup;
+  log('race built', { ...options, items: items?.join(','), me: localId, racers: racers.map((r) => r.control).join(','), tookMs: Math.round(performance.now() - began) });
 }
 
-/** The restart button and key. */
+/** The restart button and key. The pause screen has a button of its own. */
 function tryRestart() {
-  if (!rules.noRestart) restart();
+  if (!rules.noRestart && !paused) restart();
 }
 
 /** Starts the same race again, at once. */
@@ -252,14 +246,19 @@ function frame(now: number) {
   drawn?.();
 }
 
-/** One local skier. `?racers=6` adds bots, `?seed=7` and `?length=quick`, `normal` or `hard` pick another track, for testing. */
+/** One local skier. `?racers=6` adds bots, `?seed=7` and `?length=quick`, `normal` or `hard` pick another track, `?wild` and `?night` change the mountain, for testing. */
 function defaultSetup(): RaceSetup {
   const count = clamp(Math.floor(Number(params.get('racers'))) || 1, 1, 6);
-  const length = params.get('length');
+  const mode = params.get('length');
+  const length = isMode(mode) ? mode : undefined;
   const seed = Math.trunc(Number(params.get('seed'))) || FIRST_SLOPE_SEED;
   return {
     seed,
-    length: isMode(length) ? length : undefined,
+    length,
+    // Without a length it is a plain test track.
+    avalanches: !!length,
+    ravines: !!length,
+    wild: params.has('wild'),
     localId: 0,
     racers: Array.from({ length: count }, (_, i) => ({
       name: i === 0 ? 'You' : botName(seed, i), kind: 'ski', hat: 'none', control: i === 0 ? 'local' : 'bot',
@@ -280,7 +279,11 @@ const game: Game = {
   say: (text) => hud.say(text),
   get flow() { return flow; },
   get paused() { return paused; },
-  set paused(on) { paused = on; },
+  set paused(on) {
+    paused = on;
+    // A key pressed on the pause screen must not use the item afterwards.
+    input.state.item = false;
+  },
   onceDrawn: (then) => void (onDrawn = then),
 };
 // These addresses are for testing and start riding at once.

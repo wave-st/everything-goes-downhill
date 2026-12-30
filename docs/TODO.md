@@ -19,9 +19,11 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 | A4 Track generator | review | F1 | merged |
 | A4b Track lengths | review | A4 | merged |
 | A4c Ravines | review | A4 | `claude/funny-goldberg-6hrijw` |
+| A4d Wild mountain: ice and night | review | A4 | `claude/amazing-goldberg-gbiqv8` |
 | A5 Bots | review | F1 | merged |
-| A6 Items | doing: three of the items are live, two more on `claude/determined-bohr-28rx7e` | F1 | `claude/blissful-darwin-2is86e` |
+| A6 Items | doing: five of the items are live | F1 | `claude/blissful-darwin-2is86e` |
 | A7 Race flow and results | doing | F1 | first small version in M1 |
+| A8 Yeti | todo | A4d | |
 | B1 Menus and HUD | doing | F1 | first small version in M1 |
 | B2 Skiers, snowboarders and hats | todo | F1 | |
 | B3 Sound and vibration | todo | F1 | |
@@ -32,7 +34,7 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 | D2 Install and play offline | todo | S1 merged | |
 | M1 Multiplayer prototype | review | F1 | merged; needs a test on real phones |
 | Z1 Integration and balance | todo | all above | |
-| Z2 Ponytail review | blocked | owner's go-ahead | |
+| Z2 Ponytail review | review | owner's go-ahead | `claude/admiring-ritchie-a09xrb` |
 
 ## How to work on a task
 
@@ -272,6 +274,18 @@ Narrow ridges between two ravines, with a switch. Asked for by the owner.
 Notes: `src/contracts.ts` gained `RavineZone`, `Track.ravines`, `RaceSetup.ravines` and
 the crash cause `ravine`. The multiplayer protocol is now 14.
 
+### A4d Wild mountain
+
+Ice patches and night races behind one switch, off at first. Asked for by the owner.
+
+- [x] Ice in the generator, the skier's grip, bots, look, map builder slider
+- [x] Night: sky, light, torches, headlamp, lamps on rivals
+- [x] One switch in the menu and the lobby, sent by the host
+- [ ] Try on a real phone: is ice fun, can night be read outdoors, frame rate at night
+
+Notes: `src/contracts.ts` gained `IcePatch`, `Track.ice` and `RaceSetup.wild`. The multiplayer
+protocol is now 16. If the headlamp is too slow, replace the spotlight by a glow on the snow.
+
 ### A5 Bots
 **Owns:** `src/sim/bots.ts`, `tests/bots.test.ts`
 
@@ -300,7 +314,8 @@ the crash cause `ravine`. The multiplayer protocol is now 14.
   time, and how hard the levels feel to a person.
 
 ### A6 Items
-**Owns:** `src/sim/items.ts`, `src/render/itemView.ts`, `tests/items.test.ts`
+**Owns:** `src/sim/items.ts`, `src/sim/missile.ts`, `src/render/itemView.ts`, `src/render/missileView.ts`,
+`tests/items.test.ts`
 
 - [x] Boxes that give an item by race position and reappear after 4 seconds
 - [x] Banana, snowball and shield, with visuals and a switch for each
@@ -317,7 +332,7 @@ the crash cause `ravine`. The multiplayer protocol is now 14.
   call two players can get the same box; nobody has to wait for an answer.
 - The contracts got `shield`, `shieldFor`, `items` and three events.
 - Missile: a turn 1 s before it arrives gets away, 0.3 s before is too late. About 1 in 3 hits
-  its target among bots. Flight in `src/sim/missile.ts`; events `missile` and `blast`; protocol 16.
+  its target among bots. Flight in `src/sim/missile.ts`; events `missile` and `blast`; protocol 19.
 - Bots dodge late, so that about one snowball in three hits somebody or a shield.
 
 ### A7 Race flow and results
@@ -336,6 +351,16 @@ the crash cause `ravine`. The multiplayer protocol is now 14.
   tracks, 60 s on normal ones, and at most 10 s once the third is down. The rest are DNF and
   keep their order, by the distance each browser reports for its own racer.
   Still missing: the boost for good timing, and tests for ties and restarts.
+
+### A8 Yeti
+**Owns:** `src/sim/yeti.ts`, `src/render/yetiView.ts`, `tests/yeti.test.ts`
+
+- [ ] Part of the wild mountain: chases whoever is last, and can be outrun
+- [ ] Throws whoever it catches forward down the course, which helps them catch up
+- [ ] Every browser decides for its own racer only
+- [ ] Tests: never throws anybody off the track or into a ravine; leaves protected racers alone
+
+**Notes:**
 
 ---
 
@@ -513,10 +538,12 @@ Can be built entirely against a fake in-memory `Transport` with delay and loss.
 **Notes:**
 
 ### Z2 Ponytail review
-On hold: start only when the owner says so. Follow the `ponytail-review`
+Start again only when the owner says so. Follow the `ponytail-review`
 instructions from https://github.com/DietrichGebert/ponytail.
 
-- [ ] Review done and findings listed
-- [ ] "Must fix" findings resolved
+- [x] Review done and findings listed
+- [x] "Must fix" findings resolved
 
-**Notes:**
+**Notes:** All "must fix" and "should fix" findings are fixed. Still open: the connection test
+is a second multiplayer client without tests, the tuning panel is in everyone's download,
+short IPv6 addresses stay in logs, and `result()` and `forget()` are used only by tests.

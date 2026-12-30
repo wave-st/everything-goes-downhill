@@ -171,6 +171,7 @@ export class ChaseCamera {
     camera.up.set(-this.dirZ * pose.steer * 0.045, 1, this.dirX * pose.steer * 0.045);
     // Not camera.lookAt: that reckons with where the scene has been moved to.
     camera.quaternion.setFromRotationMatrix(this.turn.lookAt(camera.position, this.target, camera.up));
+    camera.rotateX((-T.camTilt * Math.PI) / 180);
     camera.fov = T.camFov + portrait * 24 + this.fast * T.camFovSpeed;
     camera.updateProjectionMatrix();
   }

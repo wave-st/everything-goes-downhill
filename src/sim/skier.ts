@@ -2,6 +2,7 @@ import type { EventBus, RacerId, Track } from '../contracts';
 import { TUNING as T } from '../tuning';
 import { Controls, type RawInput } from './controls';
 import { clamp, ease, lerp, smoothstep, wrapAngle } from './math';
+import { ICE, iceAt } from './ice';
 import { hitObstacle } from './obstacles';
 import { courseYaw, isOutOfBounds, type Vec3 } from './terrain';
 
@@ -82,6 +83,8 @@ export class SkierSim {
   private bumpCooldown = 0;
   /** How deep in the snow beside the track, 0..1. */
   private sunk = 0;
+  /** How much of the skis is on ice, 0..1. */
+  private icy = 0;
 
   constructor(
     readonly track: Track,
@@ -221,7 +224,7 @@ export class SkierSim {
     v.y = -(n.x * v.x + n.z * v.z) / n.y;
     this.controls.reset();
     this.grounded = true;
-    this.airtime = this.slip = this.sunk = 0;
+    this.airtime = this.slip = this.sunk = this.icy = 0;
     this.spinSpeed = this.flipSpeed = this.buffer = this.bumpCooldown = 0;
     this.outOfBounds = this.jumped = false;
     Object.assign(this.prev, p);
@@ -300,12 +303,15 @@ export class SkierSim {
       return;
     }
 
+    this.icy = clamp(this.icy + (iceAt(this.track, p.x, p.z) ? dt : -dt) / ICE.fade, 0, 1);
+    const { icy } = this;
+
     // --- Heading ---
     const course = courseYaw(this.track, -p.z);
     if (Math.abs(p.steer) > 0.001) {
       const away = wrapAngle(p.yaw - course) * Math.sign(p.steer);
       const room = 1 - smoothstep(T.maxTurn * 0.6, T.maxTurn, away);
-      p.yaw += (p.steer * T.carveRate * room * dt) / (1 + this.speed / 90);
+      p.yaw += (p.steer * T.carveRate * lerp(1, ICE.turn, icy) * room * dt) / (1 + this.speed / 90);
     }
     // The skis go where they are pointed. Only when nearly stopped do they swing
     // downhill by themselves, so that nobody gets stuck against a valley wall.
@@ -339,10 +345,11 @@ export class SkierSim {
     along -= T.gravity * fy * dt;
     if (this.elastic > 0 && fy < 0) along += HELP_PULL * this.elastic * (1 - smoothstep(HELP_FADE[0], HELP_FADE[1], this.speed)) * dt;
     if (this.boosting && fy < 0) along -= T.gravity * BOOST_PULL * fy * dt;
+    if (icy > 0 && fy < 0) along -= T.gravity * ICE.pull * icy * fy * dt;
     across -= T.gravity * sy * 0.5 * dt;
 
     const before = Math.hypot(along, across);
-    across *= Math.exp(-T.grip * dt);
+    across *= Math.exp(-T.grip * lerp(1, ICE.grip, icy) * dt);
     const regained = Math.sqrt(Math.max(0, before * before - across * across));
     if (along > 0) along = lerp(along, regained, T.slideKeep);
 
@@ -355,7 +362,7 @@ export class SkierSim {
 
     const drag = deep * lerp(T.drag, T.tuckDrag, p.tuck) * (1 + HOLD_DRAG * Math.max(0, -this.elastic)) * before * before;
     const brake = this.finished ? 9 : 0;
-    const slowdown = drag + T.snowFriction + T.carveFriction * Math.abs(Math.sin(this.slip)) + brake;
+    const slowdown = drag + (T.snowFriction + T.carveFriction * Math.abs(Math.sin(this.slip))) * (1 - icy) + brake;
     // Friction never stops the skier completely.
     along = Math.max(along - slowdown * dt, Math.min(along, 2));
 

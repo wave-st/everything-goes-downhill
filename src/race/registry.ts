@@ -2,7 +2,9 @@ import type { RaceSystem, RaceViewPart } from '../contracts';
 import { AvalancheView } from '../render/avalancheView';
 import { BoostEffects } from '../render/boostEffects';
 import { ItemView } from '../render/itemView';
+import { MissileView } from '../render/missileView';
 import { NameTags } from '../render/nameTags';
+import { NightView } from '../render/nightView';
 import { RagdollView } from '../render/ragdollView';
 import { RavineView } from '../render/ravineView';
 import type { Stage } from '../render/raceView';
@@ -31,7 +33,9 @@ export const viewParts: ((stage: Stage) => RaceViewPart)[] = [
   (stage) => new BoostEffects(stage),
   (stage) => new AvalancheView(stage),
   (stage) => new ItemView(stage),
+  (stage) => new MissileView(stage),
   (stage) => new RavineView(stage),
+  (stage) => new NightView(stage),
   (stage) => new NameTags(stage),
 ];
 

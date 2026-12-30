@@ -1,23 +1,23 @@
 import type { RaceSetup } from '../contracts';
 import { log } from '../diagnostics/log';
 import { COUNTDOWN } from '../race/flow';
+import { loadJson, save } from '../storage';
 import type { App } from '../ui/app';
 import { button, isShown, messageScreen, showScreen } from '../ui/dom';
-import { loadLength } from '../ui/lengthChoice';
-import { avalanches, chosenItems, elastic, ravines, twisty } from '../ui/switches';
+import { chosenOptions } from '../ui/switches';
 import { Lobby, joinScreen } from '../ui/lobby';
 import { Results, watchRace } from '../ui/raceScreen';
 import { relayCounts } from './connection';
 import { Mesh } from './mesh';
 import { MAX_PLAYERS, type RacePlan } from './messages';
 import { Room, type Closed } from './room';
+import { CODE_LENGTH, cleanCode, randomText } from './roomCode';
 import { RaceSync } from './sync';
 
-/** Without letters and digits that are easily confused. */
-const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const CODE_LENGTH = 6;
 /** Which room this tab created. Survives a reload, but is not shared with other tabs. */
 const HOST_STORAGE = 'downhill-host';
+/** How long a page that was reloaded may need to let go of its room. */
+const HANDOVER_MS = 1500;
 const TICK_MS = 200;
 const LOG_ROUTES_MS = 15_000;
 
@@ -30,7 +30,7 @@ const CLOSED: Record<Closed, [string, string]> = {
 /** All of multiplayer: joining, the lobby, races and results. Loaded only when needed. */
 export function openMultiplayer(app: App, linkCode: string | null) {
   const code = linkCode && cleanCode(linkCode);
-  if (!isSecureContext || !crypto.subtle || typeof RTCPeerConnection === 'undefined') {
+  if (!isSecureContext || !crypto.subtle || !navigator.locks || typeof RTCPeerConnection === 'undefined') {
     return showScreen(messageScreen('Multiplayer does not work here',
       isSecureContext ? 'This browser can\'t connect to others directly. Try Chrome.' : 'Open the game over https.',
       button('Menu', app.menu, 'primary')));
@@ -43,11 +43,8 @@ function choose(app: App) {
   const create = () => {
     const code = randomText(CODE_LENGTH);
     const key = randomText(16);
-    try {
-      sessionStorage.setItem(HOST_STORAGE, JSON.stringify({ code, key }));
-    } catch {
-      // Then reloading this page makes the host a guest.
-    }
+    // If this fails, reloading this page makes the host a guest.
+    save(HOST_STORAGE, JSON.stringify({ code, key }), 'sessionStorage');
     void enter(app, code, key);
   };
   const join = (text: string) => {
@@ -61,12 +58,11 @@ function choose(app: App) {
   }));
 }
 
-async function enter(app: App, code: string, hostKey: string | null) {
+async function enter(app: App, code: string, savedKey: string | null) {
   const { game } = app;
   const enteredAt = Date.now();
   let relays = -1;
   let routesAt = enteredAt;
-  log('net entering', { asHost: hostKey !== null });
   // The address leads back here after a reload. Test settings stay, everything else goes.
   const relay = new URLSearchParams(location.search).get('relay');
   const address = new URL(`${location.pathname}${relay ? `?relay=${encodeURIComponent(relay)}` : ''}#room=${code}`, location.href);
@@ -78,6 +74,8 @@ async function enter(app: App, code: string, hostKey: string | null) {
   let closedNote = '';
   let stopWatching = () => {};
   let timer = 0;
+  /** Lets another tab be the host of this room. */
+  let release: (() => void) | null = null;
 
   const lobby = new Lobby(code, address.href, {
     name: app.name,
@@ -86,11 +84,17 @@ async function enter(app: App, code: string, hostKey: string | null) {
       room?.rename(name);
       return name;
     },
-    start: () => room?.start({ length: loadLength(), elastic: elastic.isOn, avalanches: avalanches.isOn, ravines: ravines.isOn, twisty: twisty.isOn, items: chosenItems() }),
+    start: () => room?.start(chosenOptions()),
     leave,
   });
   showScreen(lobby.node);
   lobby.update({ rows: [], isHost: false, canStart: false, status: 'Connecting...' });
+
+  // A copy of the host's tab has the key too, but only one tab can be the host.
+  if (savedKey !== null) release = await hostAlone(code);
+  if (left) return release?.();
+  const hostKey = release && savedKey;
+  log('net entering', { asHost: hostKey !== null });
 
   const mesh = await Mesh.open(code).catch((error: unknown) => {
     log('net ERROR', { opening: String(error) });
@@ -99,6 +103,7 @@ async function enter(app: App, code: string, hostKey: string | null) {
   if (left) return mesh?.close();
   if (!mesh) {
     left = true;
+    release?.();
     return message('No connection', 'Something went wrong while connecting. Please try again.');
   }
 
@@ -181,16 +186,10 @@ async function enter(app: App, code: string, hostKey: string | null) {
 
   function race(plan: RacePlan) {
     const current = room!;
-    const { players } = plan;
+    const { id: raceId, at: _, players, ...options } = plan;
     const localId = players.findIndex((p) => p.id === mesh!.selfId);
     const setup: RaceSetup = {
-      seed: plan.seed,
-      length: plan.length,
-      elastic: plan.elastic,
-      avalanches: plan.avalanches,
-      ravines: plan.ravines,
-      twisty: plan.twisty,
-      items: plan.items,
+      ...options,
       localId,
       racers: players.map((p, i) => ({ name: p.name, kind: 'ski', hat: 'none', control: i === localId ? 'local' : 'remote' })),
     };
@@ -200,7 +199,7 @@ async function enter(app: App, code: string, hostKey: string | null) {
       managed: true,
       noRestart: true,
       remotes: (r) => (sync = new RaceSync({
-        race: r, raceId: plan.id, players,
+        race: r, raceId, players,
         sendFast: (data) => mesh!.sendFast(data),
         tell: (m, to) => current.tell(m, to),
         isHere: (id) => current.isHere(id),
@@ -248,6 +247,7 @@ async function enter(app: App, code: string, hostKey: string | null) {
 
   function stop() {
     left = true;
+    release?.();
     clearInterval(timer);
     document.removeEventListener('visibilitychange', noticeHiding);
     clearAddress();
@@ -268,11 +268,7 @@ async function enter(app: App, code: string, hostKey: string | null) {
     stop();
     stopWatching();
     room?.leave();
-    try {
-      sessionStorage.removeItem(HOST_STORAGE);
-    } catch {
-      // Nothing was stored then.
-    }
+    save(HOST_STORAGE, null, 'sessionStorage');
     app.menu();
   }
 
@@ -287,22 +283,18 @@ function clearAddress() {
   history.replaceState(null, '', location.pathname + location.search);
 }
 
-function randomText(length: number) {
-  const bytes = crypto.getRandomValues(new Uint8Array(length));
-  return Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join('');
-}
-
-function cleanCode(text: string) {
-  const code = text.toUpperCase().trim();
-  return code.length === CODE_LENGTH && [...code].every((c) => ALPHABET.includes(c)) ? code : null;
-}
-
 function hostKeyFor(code: string): string | null {
-  try {
-    const saved: unknown = JSON.parse(sessionStorage.getItem(HOST_STORAGE) ?? 'null');
-    if (typeof saved !== 'object' || saved === null || !('key' in saved) || !('code' in saved)) return null;
-    return saved.code === code && typeof saved.key === 'string' ? saved.key : null;
-  } catch {
-    return null;
-  }
+  const saved = loadJson(HOST_STORAGE, 'sessionStorage');
+  if (typeof saved !== 'object' || saved === null || !('key' in saved) || !('code' in saved)) return null;
+  return saved.code === code && typeof saved.key === 'string' ? saved.key : null;
+}
+
+/** Makes this the only tab that hosts the room, until it is closed or calls the result. Null if another tab does. */
+function hostAlone(code: string): Promise<(() => void) | null> {
+  return new Promise((resolve) => {
+    const waiting = new AbortController();
+    setTimeout(() => waiting.abort(), HANDOVER_MS);
+    navigator.locks.request(`downhill-host-${code}`, { signal: waiting.signal }, () => new Promise<void>((release) => resolve(release)))
+      .catch(() => resolve(null));
+  });
 }

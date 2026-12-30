@@ -1,5 +1,6 @@
 import type { Driver, RaceContext, RacerId, RacerView, RawInput, Track } from '../contracts';
 import { ballAt, laneAt, makeBall } from './avalanche';
+import { iceDepth } from './ice';
 import { type GameItem, Items, MOST_BANANAS, MOST_SNOWBALLS, SNOWBALL_SPEED, isGameItem, makeThreat, sideAt, snowballAt } from './items';
 import { TUNING as T } from '../tuning';
 import { clamp, lerp, makeRandom, wrapAngle } from './math';
@@ -75,33 +76,35 @@ interface Personality {
   goofs: number;
   /** Speed (m/s) that feels fast enough. Beyond it, the bot slows down with wide turns. */
   nerve: number;
+  /** Wish to stay off the ice; negative goes for the free speed. */
+  ice: number;
 }
 
 const PERSONALITIES: readonly Personality[] = [
   { // Careful: neat turns, goes around the kickers.
     names: ['Gentle Gerda', 'Prudent Pim', 'Slow Mo', 'Nervous Nils', 'Helmet Helga', 'Sensible Sven'],
     skill: 0.05, tuck: 0.12, kickers: -1.5, pop: 0, tricks: 0, overdo: 0, hops: 0,
-    weave: 0.34, wave: 125, apex: 0.1, goofs: 0.5, nerve: 12,
+    weave: 0.34, wave: 125, apex: 0.1, goofs: 0.5, nerve: 12, ice: 3,
   },
   { // Speedster: tucks everything, steers late.
     names: ['Rocket Rita', 'Full Send Fred', 'No Brakes Nora', 'Turbo Tuomas', 'Downhill Dirk', 'Zoom Zelda'],
     skill: 0, tuck: 1, kickers: 0.3, pop: 0.1, tricks: 0, overdo: 0, hops: 0,
-    weave: 0, wave: 100, apex: 0.55, goofs: 1, nerve: 21,
+    weave: 0, wave: 100, apex: 0.55, goofs: 1, nerve: 21, ice: -0.8,
   },
   { // Show-off: every kicker is a stage.
     names: ['Flip Flop Flo', 'Backflip Bo', 'Look At Me Lee', 'Spinderella', 'Stuntman Stan', 'Tricky Trixie'],
     skill: 0, tuck: 0.5, kickers: 2.5, pop: 0.95, tricks: 0.9, overdo: 0.07, hops: 5,
-    weave: 0.1, wave: 150, apex: 0.2, goofs: 0.5, nerve: 15,
+    weave: 0.1, wave: 150, apex: 0.2, goofs: 0.5, nerve: 15, ice: -0.3,
   },
   { // Beginner: all over the place.
     names: ['Wobbly Wim', 'Oopsie Olga', 'First Day Faye', 'Noodle Legs', 'Whoops Walter', 'Bambi On Ice'],
     skill: -0.15, tuck: 0.25, kickers: 0, pop: 0.25, tricks: 0.08, overdo: 0.3, hops: 1,
-    weave: 0.22, wave: 95, apex: 0, goofs: 6, nerve: 12,
+    weave: 0.22, wave: 95, apex: 0, goofs: 6, nerve: 12, ice: 0,
   },
   { // Carver: big sweeping turns from edge to edge.
     names: ['Swishy Sasha', 'Carvin Marvin', 'Zigzag Zoe', 'Slalom Sam', 'Swoosh McGee', 'Curvy Kurt'],
     skill: 0.05, tuck: 0.3, kickers: 0.4, pop: 0.6, tricks: 0.25, overdo: 0.1, hops: 0.5,
-    weave: 0.62, wave: 150, apex: 0.1, goofs: 0.7, nerve: 14,
+    weave: 0.62, wave: 150, apex: 0.1, goofs: 0.7, nerve: 14, ice: 2,
   },
 ];
 
@@ -407,6 +410,7 @@ class Bot {
       pressure += this.snowballs(ctx, d, u, slope, to, length, speed, horizon);
       if (items) pressure += this.thrown(ctx, items, me, u, slope, to, length, speed, horizon);
       cost += pressure * 6;
+      if (track.ice.length > 0) cost += this.iceOn(track, d, u, slope, to, length, horizon) * who.ice;
       if (box >= 0) cost -= this.boxes(ctx, box, d, u, slope, to, length);
       for (const o of ctx.racers) {
         const s = o.distance - d;
@@ -449,6 +453,20 @@ class Bot {
     }
     this.kickerAt = -1;
     this.lipIn = Infinity;
+  }
+
+  /** Share of the ice ahead that this path crosses: 1 for a whole patch, from end to end. */
+  private iceOn(track: Track, d: number, u: number, slope: number, to: number, length: number, horizon: number) {
+    let share = 0;
+    for (let i = 0; i < track.ice.length; i++) {
+      const patch = track.ice[i];
+      if (patch.d + patch.halfLength < d || patch.d - patch.halfLength > d + horizon) continue;
+      for (let k = -1; k <= 1; k++) {
+        const s = patch.d + k * patch.halfLength * 0.6 - d;
+        if (s > 0 && s < horizon && iceDepth(track, d + s, this.pathAt(u, slope, to, length, s)) > -0.5) share += 1 / 3;
+      }
+    }
+    return share;
   }
 
   /** How close this path comes to the snowballs, each at the moment when the bot gets there. */
@@ -727,17 +745,19 @@ class Bot {
     this.itemFor += dt;
     const quiet = me.grounded && this.pressure < 0.3 && this.lipIn > 1;
     if (isGameItem(me.item) && ctx.items.length > 0) {
-      if (!this.isWorthIt(ctx, me, me.item)) return;
+      if (!this.isWorthIt(ctx, me, me.item, quiet)) return;
     } else if (this.itemFor < this.itemDelay || (!quiet && this.itemFor < this.itemDelay + ITEM_PATIENCE)) return;
     this.input.item = true;
     this.itemFor = 0;
   }
 
-  private isWorthIt(ctx: RaceContext, me: RacerView, item: GameItem) {
+  private isWorthIt(ctx: RaceContext, me: RacerView, item: GameItem, quiet: boolean) {
     if (item === 'shield') {
       const isComing = !!ctx.system(Items)?.threat(ctx, me, this.threat);
       if (isComing && !this.threatened) this.alert = this.random() < lerp(0.3, 0.9, this.skill);
       this.threatened = isComing;
+      // Nobody can pick up anything else while they hold on to one.
+      if (!isComing && quiet && this.itemFor > AIM_PATIENCE) return true;
       return isComing && this.alert && this.threat.side === 0 && this.threat.in < 1.5;
     }
     if (this.itemFor < this.itemDelay || !me.grounded) return false;

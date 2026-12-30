@@ -20,7 +20,7 @@ describe('ravines', () => {
   it('are there when asked for: about 2 on quick tracks and 4 on the others', () => {
     for (const { mode, list } of tracks) {
       for (const track of list) expect(track.ravines.length, `${mode}, seed ${track.seed}`).toBe(mode === 'quick' ? 2 : 4);
-      expect(generateTrack(2, mode, modeMix(mode, true, false, false)).ravines).toEqual([]);
+      expect(generateTrack(2, mode, modeMix(mode, { ravines: false })).ravines).toEqual([]);
     }
     for (const seed of seeds.slice(0, 5)) {
       for (const track of [generateTrack(seed, 'quick', readMix('ravines:3')), generateTrack(seed, undefined, readMix('ravines:1'))]) {

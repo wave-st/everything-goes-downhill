@@ -32,8 +32,12 @@ const MAX_AHEAD = 3;
 const MARGIN = 150;
 /** Nobody gets down faster than this, in m/s on average. */
 const TOO_FAST = 90;
-/** One player's items don't follow each other faster than this. The boxes are 12 s apart. */
-const ITEM_EVERY_MS = 1000;
+/**
+ * One player's items: a few at any time, and one more for every so many seconds of the race.
+ * Two may follow each other at once: one used just before a box, the next right after it.
+ */
+const ITEMS_AT_ONCE = 3;
+const ITEM_EVERY = 5;
 /** Metres beside the piste, and seconds in the past, where items still count. */
 const ITEM_MARGIN = 30;
 const ITEM_OLD = 12;
@@ -202,7 +206,7 @@ export class RaceSync implements Remotes {
       if (remote.blasts.length < MOST_BLASTS && m.owner < racers.length) remote.blasts.push(m);
       return;
     }
-    if (!items.includes(m.t) || this.now() - remote.itemAt < ITEM_EVERY_MS) return;
+    if (!items.includes(m.t) || remote.itemCount + 1 > ITEMS_AT_ONCE + Math.max(0, this.race.time) / ITEM_EVERY) return;
     if (m.t === 'snowball') {
       const age = (this.options.raceTime() ?? this.race.time) - m.time;
       if (age < -MAX_AHEAD || age > ITEM_OLD) return;
@@ -213,7 +217,7 @@ export class RaceSync implements Remotes {
     } else {
       events.emit({ type: 'banana', racer, id: m.id, x: m.x, z: m.z });
     }
-    remote.itemAt = this.now();
+    remote.itemCount++;
   }
 
   /** After this browser stood still: give everyone else a moment to be heard again. */
@@ -262,7 +266,8 @@ function isPlausible(track: Track, { pose }: Snapshot) {
 /** One remote racer: the last packets, and what is shown of them. */
 class Remote {
   heardAt: number;
-  itemAt = -Infinity;
+  /** Items they used so far. */
+  itemCount = 0;
   cause: CrashCause = 'landing';
   style = 0;
   finishTime: number | null = null;
