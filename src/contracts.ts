@@ -38,8 +38,8 @@ export interface RacerView {
 export interface RacerActions {
   /** Velocity change in m/s. On the snow, dx and dz follow the slope and dy > 1 lifts off. */
   push(id: RacerId, dx: number, dy: number, dz: number): void;
-  /** Ignored while crashed or protected. The race puts the racer back on the track. */
-  crash(id: RacerId, cause: CrashCause): void;
+  /** `by` is whoever caused it, such as with an item. Ignored while crashed or protected. The race puts the racer back on the track. */
+  crash(id: RacerId, cause: CrashCause, by?: RacerId): void;
   /** Moves a crashed racer, for the ragdoll. Ignored at any other time. */
   place(id: RacerId, pose: Readonly<SkierPose>, vel: Readonly<Vec3>): void;
   boost(id: RacerId, seconds: number): void;
@@ -107,7 +107,7 @@ export type GameEvent =
   | { type: 'trick'; racer: RacerId; spins: number; flips: number; points: number }
   | { type: 'style'; racer: RacerId; points: number } // points banked by one landing, after landing quality
   | { type: 'nearMiss'; racer: RacerId }
-  | { type: 'crash'; racer: RacerId; cause: CrashCause }
+  | { type: 'crash'; racer: RacerId; cause: CrashCause; by?: RacerId } // by: whose item it was
   | { type: 'itemPickup' | 'itemUse'; racer: RacerId; item: ItemId }
   | { type: 'banana'; racer: RacerId; id: number; x: number; z: number } // dropped by the racer
   | { type: 'snowball'; racer: RacerId; id: number; distance: number; side: number; time: number } // where and when it set off
