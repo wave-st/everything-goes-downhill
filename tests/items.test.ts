@@ -98,7 +98,7 @@ describe('a banana', () => {
     spots[0].d = 250;
     spots[1].d = 197;
     step(0.1);
-    expect(crashes(events)).toEqual([{ type: 'crash', racer: 1, cause: 'banana' }]);
+    expect(crashes(events)).toEqual([{ type: 'crash', racer: 1, cause: 'banana', by: 0 }]);
     spots[2].d = 197;
     step(0.1);
     expect(crashes(events)).toHaveLength(1);
@@ -146,7 +146,7 @@ describe('a snowball', () => {
     step(0.02);
     race.events.emit({ type: 'itemUse', racer: 0, item: 'snowball' });
     step(5);
-    expect(crashes(events)).toEqual([1, 3].map((racer) => ({ type: 'crash', racer, cause: 'snowball' })));
+    expect(crashes(events)).toEqual([1, 3].map((racer) => ({ type: 'crash', racer, cause: 'snowball', by: 0 })));
   });
 
   it('is announced to everyone it comes up to, with the side on which it passes', () => {
@@ -189,7 +189,7 @@ describe('a missile', () => {
     expect(crashes(events)).toEqual([]);
     step(5);
     expect(blasts(events)).toHaveLength(1);
-    expect(crashes(events).map((e) => e.type === 'crash' && [e.racer, e.cause])).toEqual([[2, 'missile'], [3, 'missile']]);
+    expect(crashes(events).map((e) => e.type === 'crash' && [e.racer, e.cause, e.by])).toEqual([[2, 'missile', 0], [3, 'missile', 0]]);
   });
 
   it('spares whoever launched it, and warns only its target', () => {

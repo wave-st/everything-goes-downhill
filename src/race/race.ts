@@ -91,7 +91,7 @@ export class Race implements RaceContext {
 
   readonly actions: RacerActions = {
     push: (id, dx, dy, dz) => this.owned(id)?.sim.push(dx, dy, dz),
-    crash: (id, cause) => {
+    crash: (id, cause, by) => {
       const racer = this.owned(id);
       if (!racer || racer.crashed || racer.protectedFor > 0) return;
       if (racer.shieldFor > 0 && (cause === 'banana' || cause === 'snowball' || cause === 'missile')) return;
@@ -100,7 +100,7 @@ export class Race implements RaceContext {
       racer.tumbled = false;
       racer.boostFor = racer.shieldFor = 0;
       // Listeners still see the speed of the crash. After that the racer stands still, unless placed.
-      this.events.emit({ type: 'crash', racer: id, cause });
+      this.events.emit({ type: 'crash', racer: id, cause, by });
       racer.sim.stop();
     },
     place: (id, pose, vel) => {

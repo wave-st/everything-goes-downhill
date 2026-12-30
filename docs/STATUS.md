@@ -54,6 +54,8 @@ middle of the piste and grows from 0.8 to 3.5 m. Everybody it comes up to is war
 The missile flies over everybody to whoever was first at its launch, who is warned like for a
 snowball. Its explosion knocks over everybody within 4 m except for its owner. In the last
 second it can hardly steer, so a sudden turn or a big jump gets away. The boost lasts 3 s.
+Whoever is knocked over by an item reads by whom, whoever did it reads whom they got, and
+everybody sees both names with the item in a small list (`Hud.showWreck`).
 A main switch and one for each item are in the menu and in the host's lobby (all on at first).
 With items on, tracks have all of their quiet stretches, because that is where the boxes are:
 a row about every 12 s. Rules and numbers are in `src/sim/items.ts`. With six bots, items cause

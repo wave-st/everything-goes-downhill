@@ -95,7 +95,7 @@ export class RaceSync implements Remotes {
     if (!('racer' in e) || e.racer !== this.race.localId) return;
     const race = this.options.raceId;
     if (e.type === 'crash') {
-      this.options.tell({ t: 'crash', race, cause: e.cause });
+      this.options.tell({ t: 'crash', race, cause: e.cause, by: e.by ?? null });
     } else if (e.type === 'style') {
       // Tricks after the finish or the end don't count.
       if (this.last) return;
@@ -173,6 +173,7 @@ export class RaceSync implements Remotes {
     if (!remote || m.race !== this.options.raceId || remote.finishTime !== null) return;
     if (m.t === 'crash') {
       remote.cause = m.cause;
+      remote.by = m.by !== null && m.by < this.race.racers.length && m.by !== remote.id ? m.by : undefined;
       return;
     }
     if (m.t === 'out') {
@@ -268,7 +269,9 @@ class Remote {
   heardAt: number;
   /** Items they used so far. */
   itemCount = 0;
+  /** Of the crash that comes next. */
   cause: CrashCause = 'landing';
+  by: RacerId | undefined;
   style = 0;
   finishTime: number | null = null;
   finalDistance: number | null = null;
@@ -343,7 +346,11 @@ class Remote {
   before(isGone: boolean) {
     const { race, shown } = this;
     this.move(race.time + TICK, isGone);
-    if (shown.crashed && !this.wasCrashed) race.events.emit({ type: 'crash', racer: this.id, cause: this.cause });
+    if (shown.crashed && !this.wasCrashed) {
+      race.events.emit({ type: 'crash', racer: this.id, cause: this.cause, by: this.by });
+      // Nobody gets the blame for a later crash.
+      this.by = undefined;
+    }
     // Shown as late as the racer, so that both are in the same place.
     while (this.blasts.length > 0 && race.time - (this.transit ?? 0) - BUFFER >= this.blasts[0].time) {
       const { owner, id, x, z } = this.blasts.shift()!;

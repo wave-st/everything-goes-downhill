@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { GameEvent, RaceSetup } from './contracts';
+import type { CrashCause, GameEvent, RacerId, RaceSetup } from './contracts';
 import { openDebugPanel } from './debugPanel';
 import { FrameWatch, log } from './diagnostics/log';
 import { startLogging } from './diagnostics/share';
@@ -12,7 +12,7 @@ import { RaceFlow } from './race/flow';
 import { isNightSeed } from './render/atmosphere';
 import { RaceView } from './render/raceView';
 import { botName, type BotLevel } from './sim/bots';
-import { Items, makeThreat } from './sim/items';
+import { Items, isGameItem, makeThreat } from './sim/items';
 import { clamp } from './sim/math';
 import { FIRST_SLOPE_SEED, createTrack } from './sim/track';
 import { isMode, modeMix, readMix } from './sim/trackMix';
@@ -116,6 +116,7 @@ function restart() {
   offTrack = paused = false;
   stillFrames = 0;
   hud.hush();
+  hud.clearWrecks();
 }
 
 function resize() {
@@ -141,6 +142,7 @@ function writeDown(e: GameEvent) {
 
 function announce(e: GameEvent) {
   if (e.type === 'countdown') hud.say(e.left > 0 ? String(e.left) : 'GO!');
+  if (e.type === 'crash' && e.by !== undefined) announceWreck(e.racer, e.by, e.cause);
   if (!('racer' in e) || e.racer !== setup.localId) return;
   if (e.type === 'land') {
     // A bad landing is a crash, which has its own message.
@@ -156,7 +158,8 @@ function announce(e: GameEvent) {
     const words = e.cause === 'obstacle' ? TREE_WORDS : e.cause === 'avalanche' || e.cause === 'snowball' ? SNOWBALL_WORDS
       : e.cause === 'banana' ? BANANA_WORDS : e.cause === 'missile' ? MISSILE_WORDS : e.cause === 'ravine' ? RAVINE_WORDS : CRASH_WORDS;
     const word = words[Math.floor(Math.random() * words.length)];
-    hud.say(word, false, race?.system(Tricks)?.atStake(e.racer) ? 'No boost' : '');
+    const by = e.by === undefined ? '' : `by ${race!.racers[e.by].name}`;
+    hud.say(word, false, by || (race?.system(Tricks)?.atStake(e.racer) ? 'No boost' : ''));
   } else if (e.type === 'itemGone') {
     // Without a shield a crash follows, which has its own message.
     if (race && race.local.shieldFor > 0) hud.say('BLOCKED!');
@@ -166,6 +169,16 @@ function announce(e: GameEvent) {
   } else if (e.type === 'respawn') {
     hud.hush();
   }
+}
+
+/** Everybody reads who wrecked whom; whoever did it gets a message of their own. */
+function announceWreck(victim: RacerId, by: RacerId, cause: CrashCause) {
+  if (!race || !isGameItem(cause)) return;
+  const { racers, local } = race;
+  const name = (id: RacerId) => (id === local.id ? 'You' : racers[id].name);
+  hud.showWreck(name(by), cause, name(victim), victim === local.id || by === local.id);
+  // Not in place of one's own crash or finish time.
+  if (by === local.id && !local.crashed && local.finishTime === null) hud.say('GOTCHA!', false, `You wrecked ${racers[victim].name}`);
 }
 
 const TIMES = ['', '', 'Double ', 'Triple '];

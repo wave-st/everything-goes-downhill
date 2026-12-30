@@ -5,7 +5,7 @@ import { isMode } from '../sim/trackMix';
 import { cleanName } from '../ui/playerName';
 
 /** Raise this whenever messages, tracks or rules change. Different versions don't race each other. */
-export const PROTOCOL = 20;
+export const PROTOCOL = 21;
 export const MAX_PLAYERS = 12;
 /** Far more than anybody can score in one run. */
 export const MAX_STYLE = 100_000;
@@ -45,7 +45,8 @@ export type Message =
   | { t: 'away'; away: boolean }
   | { t: 'ping'; at: number }
   | { t: 'pong'; at: number; now: number }
-  | { t: 'crash'; race: number; cause: CrashCause }
+  /** `by` is the slot of whoever caused it. */
+  | { t: 'crash'; race: number; cause: CrashCause; by: number | null }
   /** The sender's total style points so far. */
   | { t: 'style'; race: number; total: number }
   /** The sender dropped a banana, or sent a snowball or a missile. They count their items: that is the id. */
@@ -123,7 +124,8 @@ export function readMessage(m: unknown): Message | null {
       return isNumber(m.at) && isNumber(m.now) ? { t: 'pong', at: m.at, now: m.now } : null;
     case 'crash':
       return isInt(m.race, 0xffffffff) && typeof m.cause === 'string' && CAUSES.includes(m.cause)
-        ? { t: 'crash', race: m.race, cause: m.cause as CrashCause } : null;
+        && (m.by === null || isInt(m.by, MAX_PLAYERS - 1))
+        ? { t: 'crash', race: m.race, cause: m.cause as CrashCause, by: m.by } : null;
     case 'banana':
       return isInt(m.race, 0xffffffff) && isInt(m.id, MAX_ITEMS) && isPlace(m.x) && isPlace(m.z)
         ? { t: 'banana', race: m.race, id: m.id, x: m.x, z: m.z } : null;

@@ -137,7 +137,7 @@ describe('messages', () => {
       { t: 'out', race: 1, distance: 'far' }, { t: 'out', race: 1, distance: 1e9 },
       { t: 'room', members: [player], race: { ...plan, players: [{ id: 'a' }] } },
       { t: 'ready', race: 'x' }, { t: 'away', away: 1 }, { t: 'ping', at: NaN }, { t: 'pong', at: 1, now: Infinity },
-      { t: 'crash', race: 1, cause: 'boredom' }, { t: 'crash', race: 1 },
+      { t: 'crash', race: 1, cause: 'boredom', by: null }, { t: 'crash', race: 1, cause: 'banana', by: 12 }, { t: 'crash', race: 1, cause: 'banana' }, { t: 'crash', race: 1 },
       { t: 'style', race: 1, total: -1 }, { t: 'style', race: 1, total: 1.5 }, { t: 'style', race: 1, total: MAX_STYLE + 1 },
       { t: 'room', members: [player], race: { ...plan, items: undefined } }, { t: 'room', members: [player], race: { ...plan, items: ['goat'] } },
       { t: 'room', members: [player], race: { ...plan, items: ['shield', 'shield'] } }, { t: 'room', members: [player], race: { ...plan, items: 'shield' } },
@@ -513,7 +513,7 @@ describe('items', () => {
     play(net, players, 1);
     for (const p of racers) {
       expect(p.events.filter((e) => e.type === 'banana' && e.id === 900)).toHaveLength(1);
-      expect(p.events).toContainEqual({ type: 'crash', racer: 1, cause: 'banana' });
+      expect(p.events).toContainEqual({ type: 'crash', racer: 1, cause: 'banana', by: 0 });
       expect(p.events).toContainEqual({ type: 'itemGone', racer: 1, owner: 0, item: 'banana', id: 900 });
       expect(p.flow!.race.system(Items)!.bananas.some((b) => b.live && b.id === 900)).toBe(false);
     }
@@ -558,7 +558,7 @@ describe('items', () => {
     for (const p of racers) {
       expect(p.events.filter((e) => e.type === 'missile' && e.id === 902)).toHaveLength(1);
       expect(p.events.filter((e) => e.type === 'blast' && e.racer === 1 && e.owner === 0 && e.id === 902)).toHaveLength(1);
-      expect(p.events).toContainEqual({ type: 'crash', racer: 1, cause: 'missile' });
+      expect(p.events).toContainEqual({ type: 'crash', racer: 1, cause: 'missile', by: 0 });
       const missile = p.flow!.race.system(Items)!.missiles.find((m) => m.id === 902)!;
       expect(missile.live).toBe(false);
       expect(missile.z).toBeCloseTo(-500, 0);

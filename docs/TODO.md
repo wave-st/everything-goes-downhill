@@ -334,7 +334,7 @@ protocol is now 16. If the headlamp is too slow, replace the spotlight by a glow
   call two players can get the same box; nobody has to wait for an answer.
 - The contracts got `shield`, `shieldFor`, `items` and three events.
 - Missile: a turn 1 s before it arrives gets away, 0.3 s before is too late. About 1 in 3 hits
-  its target among bots. Flight in `src/sim/missile.ts`; events `missile` and `blast`; protocol 19.
+  its target among bots. Flight in `src/sim/missile.ts`; events `missile` and `blast`.
 - Bots dodge late, so that about one snowball in three hits somebody or a shield.
 
 ### A7 Race flow and results

@@ -11,6 +11,9 @@ const ICONS: Partial<Record<ItemId, [name: string, shapes: string]>> = {
   boost: ['Boost', '<path fill="#ffd21f" stroke="#fff" stroke-width="2" stroke-linejoin="round" d="M19 2L6 18h8l-3 12 15-18h-9z"/>'],
 };
 
+/** Lines about wrecked racers at once. */
+const MOST_WRECKS = 3;
+
 const get = (id: string) => document.getElementById(id)!;
 
 /** The few numbers on screen. Text is only touched when it changes. */
@@ -19,6 +22,7 @@ export class Hud {
   private readonly air = get('air');
   private readonly fps = get('fps');
   private readonly toast = get('toast');
+  private readonly wrecks = get('wrecks');
   private readonly hint = get('hint');
   private readonly item = get('item');
   private readonly boost = get('boost');
@@ -96,6 +100,25 @@ export class Hud {
     this.hush();
     void this.toast.offsetWidth; // restart the animation
     this.toast.classList.add(stay ? 'stay' : 'pop');
+  }
+
+  /** Tells who wrecked whom, with what. `mine` if this player is one of them. */
+  showWreck(by: string, item: ItemId, victim: string, mine: boolean) {
+    const line = document.createElement('div');
+    line.classList.toggle('mine', mine);
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    icon.setAttribute('viewBox', '0 0 32 32');
+    icon.innerHTML = ICONS[item]?.[1] ?? '';
+    // Names come from other players: only ever as text.
+    const names = [by, victim].map((name) => Object.assign(document.createElement('span'), { textContent: name }));
+    line.append(names[0], icon, names[1]);
+    line.addEventListener('animationend', () => line.remove());
+    this.wrecks.append(line);
+    if (this.wrecks.childElementCount > MOST_WRECKS) this.wrecks.firstElementChild!.remove();
+  }
+
+  clearWrecks() {
+    this.wrecks.replaceChildren();
   }
 
   hush() {

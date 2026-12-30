@@ -283,7 +283,7 @@ export class Items implements RaceSystem {
       }
       const away = 6 / Math.max(1, Math.hypot(dx, dz));
       ctx.actions.push(racer.id, dx * away, 8, dz * away);
-      ctx.actions.crash(racer.id, 'missile');
+      ctx.actions.crash(racer.id, 'missile', owner);
     }
   }
 
@@ -315,7 +315,7 @@ export class Items implements RaceSystem {
       ctx.events.emit({ type: 'itemGone', racer: racer.id, owner, item: 'banana', id: b.id });
       if (racer.shieldFor > 0) continue;
       ctx.actions.push(racer.id, 0, 4, 0);
-      ctx.actions.crash(racer.id, 'banana');
+      ctx.actions.crash(racer.id, 'banana', owner);
       return;
     }
   }
@@ -331,7 +331,7 @@ export class Items implements RaceSystem {
         continue;
       }
       ctx.actions.push(racer.id, ball.vx * 0.2, 5, ball.vz * 0.2);
-      ctx.actions.crash(racer.id, 'snowball');
+      ctx.actions.crash(racer.id, 'snowball', owner);
       return;
     }
   }
