@@ -1,4 +1,4 @@
-import type { TrackLength } from '../contracts';
+import type { RaceOptions, TrackLength } from '../contracts';
 
 /** How much of everything a generated track gets. The standard values add and remove nothing. */
 export interface TrackMix {
@@ -60,15 +60,13 @@ export const isMode = (value: unknown): value is TrackLength => MODES.some((mode
 const WILD_ICE: Readonly<Record<TrackLength, number>> = { quick: 1, normal: 1, hard: 1.5 };
 
 /** Items need all of the quiet stretches: that is where their boxes are. */
-export function modeMix(
-  mode: TrackLength, hasAvalanches = true, hasItems = false, hasRavines = true, isTwisty = false, isWild = false,
-): TrackMix {
+export function modeMix(mode: TrackLength, { avalanches = true, ravines = true, items, twisty, wild }: RaceOptions = {}): TrackMix {
   const mix = { ...standardMix(), ...MODE_MIX[mode] };
-  if (!hasAvalanches) mix.avalanches = 0;
-  if (hasItems) mix.quiet = 1;
-  if (!hasRavines) mix.ravines = 0;
-  if (isTwisty) mix.twisty = 1;
-  if (isWild) mix.ice = WILD_ICE[mode];
+  if (!avalanches) mix.avalanches = 0;
+  if (items?.length) mix.quiet = 1;
+  if (!ravines) mix.ravines = 0;
+  if (twisty) mix.twisty = 1;
+  if (wild) mix.ice = WILD_ICE[mode];
   return mix;
 }
 

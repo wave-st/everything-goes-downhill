@@ -739,17 +739,19 @@ class Bot {
     this.itemFor += dt;
     const quiet = me.grounded && this.pressure < 0.3 && this.lipIn > 1;
     if (isGameItem(me.item) && ctx.items.length > 0) {
-      if (!this.isWorthIt(ctx, me, me.item)) return;
+      if (!this.isWorthIt(ctx, me, me.item, quiet)) return;
     } else if (this.itemFor < this.itemDelay || (!quiet && this.itemFor < this.itemDelay + ITEM_PATIENCE)) return;
     this.input.item = true;
     this.itemFor = 0;
   }
 
-  private isWorthIt(ctx: RaceContext, me: RacerView, item: GameItem) {
+  private isWorthIt(ctx: RaceContext, me: RacerView, item: GameItem, quiet: boolean) {
     if (item === 'shield') {
       const isComing = !!ctx.system(Items)?.threat(ctx, me, this.threat);
       if (isComing && !this.threatened) this.alert = this.random() < lerp(0.3, 0.9, this.skill);
       this.threatened = isComing;
+      // Nobody can pick up anything else while they hold on to one.
+      if (!isComing && quiet && this.itemFor > AIM_PATIENCE) return true;
       return isComing && this.alert && this.threat.side === 0 && this.threat.in < 1.5;
     }
     if (this.itemFor < this.itemDelay || !me.grounded) return false;

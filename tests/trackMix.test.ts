@@ -27,10 +27,10 @@ describe('the settings of a map', () => {
   it('bring rows of item boxes to every kind of race with items, and change nothing without', () => {
     for (const mode of MODES) {
       const usual = modeMix(mode);
-      expect(modeMix(mode, true, false)).toEqual(usual);
-      expect(modeMix(mode, true, true)).toEqual({ ...usual, quiet: 1 });
+      expect(modeMix(mode, { items: [] })).toEqual(usual);
+      expect(modeMix(mode, { items: ['banana'] })).toEqual({ ...usual, quiet: 1 });
       for (const seed of [2, 3, 4]) {
-        const t = generateTrack(seed, mode, modeMix(mode, true, true));
+        const t = generateTrack(seed, mode, modeMix(mode, { items: ['banana'] }));
         const rows = [0, ...new Set(t.itemBoxes.map((b) => -b.z)), t.length];
         for (let i = 1; i < rows.length; i++) expect(rows[i] - rows[i - 1], `${mode} ${seed}`).toBeLessThan(720);
       }

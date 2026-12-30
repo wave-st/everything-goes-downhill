@@ -2,7 +2,7 @@
 
 A lightweight 3D downhill game for the browser, made for Chrome on Android. Slide, carve, launch off kickers, flip, repeat.
 
-Race against bots, or against up to five friends: one creates a room, the others open its link or type its code, and the host starts the race. There is no game server.
+Race against bots, or against up to eleven friends: one creates a room, the others open its link or type its code, and the host starts the race. There is no game server.
 
 ## Run it
 
@@ -72,13 +72,13 @@ src/sim/               physics and tracks; no DOM or rendering, runs in tests
   track.ts             turns a seed into a track; seed 1 is the hand-made firstSlope.ts
   terrain.ts           helpers for any track: direction, bounds, kickers
   obstacles.ts         trees and rocks
-src/race/              a race of 1 to 6 racers, without drawing
+src/race/              a race of 1 to 12 racers, without drawing
   race.ts              ticks, actions, crashes, respawns, finish
   registry.ts          where features plug in
   flow.ts              countdown, places and results
 src/render/            Three.js: raceView.ts draws a race with world, characters,
                        camera and effects
-src/input.ts hud.ts fullscreen.ts debugPanel.ts main.ts
+src/input.ts hud.ts fullscreen.ts storage.ts debugPanel.ts main.ts
 src/ui/                menus, lobby, results and progress bar
 src/net/               multiplayer and the connection test, loaded only when opened
 tests/                 headless tests

@@ -1,3 +1,5 @@
+import { load, save } from '../storage';
+
 /** The player's name: remembered on this device, and shown to others in a race. */
 const STORAGE = 'downhill-name';
 export const MAX_NAME = 16;
@@ -14,21 +16,11 @@ export function cleanName(text: string): string {
 }
 
 export function loadName(): string {
-  try {
-    const saved = localStorage.getItem(STORAGE);
-    if (saved) return cleanName(saved);
-  } catch {
-    // Storage is blocked: a new name every time.
-  }
+  const saved = load(STORAGE);
+  if (saved) return cleanName(saved);
   const name = cleanName(`${pick(FIRST)} ${pick(LAST)}`);
   saveName(name);
   return name;
 }
 
-export function saveName(name: string) {
-  try {
-    localStorage.setItem(STORAGE, name);
-  } catch {
-    // Then it lasts for this visit only.
-  }
-}
+export const saveName = (name: string) => save(STORAGE, name);

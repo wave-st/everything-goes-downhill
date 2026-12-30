@@ -34,7 +34,7 @@ Status: `todo`, `doing`, `review`, `done`, `blocked`
 | D2 Install and play offline | todo | S1 merged | |
 | M1 Multiplayer prototype | review | F1 | merged; needs a test on real phones |
 | Z1 Integration and balance | todo | all above | |
-| Z2 Ponytail review | blocked | owner's go-ahead | |
+| Z2 Ponytail review | review | owner's go-ahead | `claude/admiring-ritchie-a09xrb` |
 
 ## How to work on a task
 
@@ -534,10 +534,12 @@ Can be built entirely against a fake in-memory `Transport` with delay and loss.
 **Notes:**
 
 ### Z2 Ponytail review
-On hold: start only when the owner says so. Follow the `ponytail-review`
+Start again only when the owner says so. Follow the `ponytail-review`
 instructions from https://github.com/DietrichGebert/ponytail.
 
-- [ ] Review done and findings listed
-- [ ] "Must fix" findings resolved
+- [x] Review done and findings listed
+- [x] "Must fix" findings resolved
 
-**Notes:**
+**Notes:** All "must fix" and "should fix" findings are fixed. Still open: the connection test
+is a second multiplayer client without tests, the tuning panel is in everyone's download,
+short IPv6 addresses stay in logs, and `result()` and `forget()` are used only by tests.

@@ -9,6 +9,9 @@ export const wrapAngle = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.P
 /** Frame-rate independent blend factor for exponential smoothing. */
 export const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 
+/** Seeds are whole numbers from 1 to this. */
+export const MAX_SEED = 0x7fffffff;
+
 /** Small seeded random generator (mulberry32). */
 export function makeRandom(seed: number): () => number {
   let a = seed | 0;

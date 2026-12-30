@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Driver, GameEvent, RaceSetup, RacerView, Track } from '../src/contracts';
 import { Race } from '../src/race/race';
+import { systems } from '../src/race/registry';
 import { botName, makeBot, type BotLevel } from '../src/sim/bots';
 import { firstSlope } from '../src/sim/firstSlope';
 import { makeRandom, smoothstep } from '../src/sim/math';
@@ -209,6 +210,15 @@ describe('bots', () => {
     expect(Math.min(...waits)).toBeGreaterThan(0.8);
     expect(Math.max(...waits)).toBeLessThan(12);
     expect(Math.max(...waits) - Math.min(...waits)).toBeGreaterThan(2);
+  });
+
+  it('do not hold on to a shield that they never need', () => {
+    const race = new Race({ ...setupOf(2, ['bot', 'bot']), items: ['shield'] }, { track: TRACKS['tight bends'], localDriver: nobody, makeBot, systems });
+    for (const r of race.racers) race.actions.giveItem(r.id, 'shield');
+    let used = 0;
+    race.events.on((e) => void (used += Number(e.type === 'itemUse')));
+    while (race.time < 40) race.tick();
+    expect(used).toBeGreaterThanOrEqual(2);
   });
 
   it('get different names, the same ones for the same seed', () => {

@@ -1,12 +1,13 @@
 import type { TrackLength } from '../contracts';
+import { MAX_SEED } from '../sim/math';
 import { type GeneratedTrack, type SectionKind, generateTrack } from '../sim/trackGenerator';
 import { MIX_KEYS, MIX_RANGES, type TrackMix, isMode, modeMix, readMix, standardMix, writeMix } from '../sim/trackMix';
+import { loadJson, save } from '../storage';
 import { LENGTHS } from '../ui/lengthChoice';
 
 /** The page for trying out how full a map should be. The settings stay on the device and go into the address of the ride. */
 
 const STORAGE = 'downhill-map-2';
-const MAX_SEED = 0x7fffffff;
 const CHOICES: [TrackLength | '', string, string][] = [['', 'Test', '1.5 min'], ...LENGTHS];
 /** What the game uses for this kind of race. */
 const usualMix = (kind: TrackLength | '') => (kind ? modeMix(kind) : standardMix());
@@ -36,7 +37,7 @@ const note = get('note');
 let length: TrackLength | '' = 'quick';
 let mix = usualMix(length);
 let seed = randomSeed();
-load();
+loadMap();
 
 const refreshers: (() => void)[] = [];
 let track: GeneratedTrack;
@@ -110,7 +111,7 @@ function averageWidth() {
 
 /** At most one new map per frame, however fast a slider moves. */
 function changed() {
-  save();
+  saveMap();
   if (!due) due = requestAnimationFrame(update);
 }
 
@@ -241,23 +242,13 @@ function randomSeed() {
   return 2 + Math.floor(Math.random() * 99_998);
 }
 
-function save() {
-  try {
-    localStorage.setItem(STORAGE, JSON.stringify({ mix: writeMix(mix), length, seed }));
-  } catch {
-    // Then they last until the page is closed.
-  }
-}
+const saveMap = () => save(STORAGE, JSON.stringify({ mix: writeMix(mix), length, seed }));
 
-function load() {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(STORAGE) ?? 'null');
-    if (typeof saved !== 'object' || saved === null) return;
-    const { mix: m, length: l, seed: s } = saved as Record<string, unknown>;
-    if (typeof m === 'string') mix = readMix(m);
-    if (l === '' || isMode(l)) length = l;
-    if (Number.isInteger(s) && (s as number) >= 2 && (s as number) <= MAX_SEED) seed = s as number;
-  } catch {
-    // Start with the standard.
-  }
+function loadMap() {
+  const saved = loadJson(STORAGE);
+  if (typeof saved !== 'object' || saved === null) return;
+  const { mix: m, length: l, seed: s } = saved as Record<string, unknown>;
+  if (typeof m === 'string') mix = readMix(m);
+  if (l === '' || isMode(l)) length = l;
+  if (Number.isInteger(s) && (s as number) >= 2 && (s as number) <= MAX_SEED) seed = s as number;
 }

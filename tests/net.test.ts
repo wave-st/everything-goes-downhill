@@ -123,8 +123,8 @@ describe('messages', () => {
     const plan = { id: 1, seed: 2, length: 'normal', elastic: true, avalanches: true, ravines: true, twisty: true, wild: true, items: ['shield'], players: [player], at: null };
     const bad: unknown[] = [
       null, undefined, 5, 'hello', [], {}, { t: 'nope' }, { t: '__proto__' },
-      { t: 'hello' }, { t: 'hello', v: PROTOCOL, name: 5, host: null, since: 1 },
-      { t: 'hello', v: PROTOCOL, name: 'x', host: 'k'.repeat(65), since: 1 },
+      { t: 'hello' }, { t: 'hello', v: PROTOCOL, name: 5, host: null },
+      { t: 'hello', v: PROTOCOL, name: 'x', host: 'k'.repeat(65) },
       { t: 'room', members: [], race: null }, { t: 'room', members: 'abc', race: null },
       { t: 'room', members: [player, player], race: null },
       { t: 'room', members: Array.from({ length: 13 }, (_, i) => ({ id: `${i}`, name: 'x' })), race: null },
@@ -151,7 +151,7 @@ describe('messages', () => {
   });
 
   it('make names short and plain', () => {
-    const nameOf = (name: string) => (readMessage({ t: 'hello', v: PROTOCOL, name, host: null, since: 1 }) as { name: string }).name;
+    const nameOf = (name: string) => (readMessage({ t: 'hello', v: PROTOCOL, name, host: null }) as { name: string }).name;
     expect(nameOf('  Al\n\tBob\u202e ')).toBe('Al Bob');
     expect(nameOf('x'.repeat(5000))).toHaveLength(MAX_NAME);
     expect(nameOf('\u200b')).toBe('Mystery Skier');
@@ -243,13 +243,16 @@ describe('a room', () => {
     expect(players[0].room.members.length).toBe(12);
   });
 
-  it('stays with its host when they reload the page or copy the tab, and a guest never takes over', () => {
+  it('stays with its host when they reload the page, and a guest never takes over', () => {
     const { net, players, host } = makeRoom(GOOD, 1);
     const guest = players[1];
-    const copy = new Player(net, 'copy', 'key');
-    play(net, [...players, copy], 2);
-    expect([host.room.isHost, copy.room.isHost, guest.room.host]).toEqual([true, false, 'host']);
-    copy.transport.close();
+    // Everybody has heard the key, so a modified game can send it back.
+    const copycat = net.join('copycat');
+    play(net, players, 1);
+    copycat.sendReliable({ t: 'hello', v: PROTOCOL, name: 'copycat', host: 'key', since: 0 });
+    play(net, players, 2);
+    expect([host.room.isHost, guest.room.host]).toEqual([true, 'host']);
+    copycat.close();
 
     // A reload: the page goes without a word, and comes back as somebody new.
     host.transport.close();

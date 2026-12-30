@@ -269,7 +269,7 @@ it('tracks wind down the mountain: sharp turns, long ones, and little that is st
 });
 
 describe('the Twisty Mountain Special', () => {
-  const make = (mode: (typeof LENGTHS)[number]) => Array.from({ length: 12 }, (_, i) => generateTrack(i + 1, mode, modeMix(mode, true, false, true, true)));
+  const make = (mode: (typeof LENGTHS)[number]) => Array.from({ length: 12 }, (_, i) => generateTrack(i + 1, mode, modeMix(mode, { twisty: true })));
   const sharp = (list: GeneratedTrack[]) => list.reduce((sum, t) => sum + t.sections.filter((s) => s.kind === 'sharp').length, 0);
 
   it.each(LENGTHS)('has many more sharp turns, and stays fair: %s', (mode) => {

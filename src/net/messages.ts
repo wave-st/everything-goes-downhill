@@ -1,13 +1,12 @@
-import type { CrashCause, ItemId, SkierPose, TrackLength, Vec3 } from '../contracts';
+import type { CrashCause, ItemId, RaceOptions, SkierPose, Vec3 } from '../contracts';
 import { isGameItem } from '../sim/items';
+import { MAX_SEED } from '../sim/math';
 import { isMode } from '../sim/trackMix';
 import { cleanName } from '../ui/playerName';
 
 /** Raise this whenever messages, tracks or rules change. Different versions don't race each other. */
-export const PROTOCOL = 17;
+export const PROTOCOL = 18;
 export const MAX_PLAYERS = 12;
-/** Seeds are whole numbers from 1 to this. */
-export const MAX_SEED = 0x7fffffff;
 /** Far more than anybody can score in one run. */
 export const MAX_STYLE = 100_000;
 const MAX_SPEED = 120;
@@ -25,17 +24,9 @@ export interface Player {
 }
 
 /** A race as the host decided it. Slots are in the order of `players`. */
-export interface RacePlan {
+export interface RacePlan extends Required<RaceOptions> {
   id: number;
   seed: number;
-  length: TrackLength;
-  elastic: boolean;
-  avalanches: boolean;
-  ravines: boolean;
-  twisty: boolean;
-  wild: boolean;
-  /** What the boxes give; none in a race without items. */
-  items: ItemId[];
   players: Player[];
   /** The moment of "go" on the host's clock; null until everyone has built the track. */
   at: number | null;
@@ -44,7 +35,7 @@ export interface RacePlan {
 /** Reliable messages, sent as JSON. */
 export type Message =
   /** First thing said to everybody. `host` is the room's key, only sent by who created it. */
-  | { t: 'hello'; v: number; name: string; host: string | null; since: number }
+  | { t: 'hello'; v: number; name: string; host: string | null }
   /** The host's word on who is in and what goes on. Sent on every change, and now and then. */
   | { t: 'room'; members: Player[]; race: RacePlan | null }
   | { t: 'full' }
@@ -106,9 +97,9 @@ export function readMessage(m: unknown): Message | null {
     case 'hello': {
       if (!isInt(m.v, 1e6)) return null;
       // All that is certain about another version's hello is its number.
-      if (m.v !== PROTOCOL) return { t: 'hello', v: m.v, name: '', host: isText(m.host, 64) ? m.host : null, since: 0 };
-      if (typeof m.name !== 'string' || !isNumber(m.since) || !(m.host === null || isText(m.host, 64))) return null;
-      return { t: 'hello', v: m.v, name: cleanName(m.name), host: m.host, since: m.since };
+      if (m.v !== PROTOCOL) return { t: 'hello', v: m.v, name: '', host: isText(m.host, 64) ? m.host : null };
+      if (typeof m.name !== 'string' || !(m.host === null || isText(m.host, 64))) return null;
+      return { t: 'hello', v: m.v, name: cleanName(m.name), host: m.host };
     }
     case 'room': {
       const members = readPlayers(m.members);

@@ -1,9 +1,11 @@
+import type { RaceOptions } from '../contracts';
 import { COUNTDOWN } from '../race/flow';
 import { log } from '../diagnostics/log';
+import { MAX_SEED } from '../sim/math';
 import { HostClock } from './clock';
 import { tag } from './mesh';
 import {
-  MAX_PLAYERS, MAX_SEED, PROTOCOL, readMessage, type Message, type Player, type RaceMessage, type RacePlan,
+  MAX_PLAYERS, PROTOCOL, readMessage, type Message, type Player, type RaceMessage, type RacePlan,
 } from './messages';
 import type { Transport } from './transport';
 
@@ -21,8 +23,6 @@ const HOST_GRACE_MS = 15_000;
 
 /** No race takes longer than this. */
 const LONG_AGO_MS = 1_000_000;
-/** Only a page younger than this can turn out to be a copy of the host's. */
-const NEW_PAGE_MS = 60_000;
 
 const START_DELAY_MS = COUNTDOWN * 1000 + LEAD_MS;
 
@@ -41,10 +41,14 @@ export interface RoomEvents {
   onClosed(reason: Closed): void;
 }
 
+/** A race for which nothing was chosen. */
+const PLAIN: Required<RaceOptions> = {
+  length: 'quick', elastic: false, avalanches: false, ravines: false, twisty: false, wild: false, items: [],
+};
+
 interface Peer {
   name: string;
   host: string | null;
-  since: number;
   /** Null until their hello. */
   sameVersion: boolean | null;
   away: boolean;
@@ -76,7 +80,6 @@ export class Room {
 
   private readonly peers = new Map<string, Peer>();
   private readonly clock: HostClock;
-  private readonly since: number;
   private readonly now: () => number;
   private readonly random: () => number;
   private name: string;
@@ -100,7 +103,6 @@ export class Room {
     this.random = options.random ?? randomFraction;
     this.name = options.name;
     this.key = options.hostKey;
-    this.since = this.now();
     this.clock = new HostClock(this.now);
     transport.onReliable((from, data) => this.receive(from, data));
     transport.onPeers((peers) => this.follow(peers));
@@ -157,18 +159,13 @@ export class Room {
   }
 
   /** Only the host can. Everyone who is in takes part. */
-  start({ length = 'quick', elastic = false, avalanches = false, ravines = false, twisty = false, wild = false, items = [] }: Partial<Pick<RacePlan, 'length' | 'elastic' | 'avalanches' | 'ravines' | 'twisty' | 'wild' | 'items'>> = {}) {
+  start(options: RaceOptions = {}) {
     if (this.closed || !this.isHost || this.race) return;
     this.race = {
+      ...PLAIN,
+      ...options,
       id: Math.floor(this.random() * 0xffffffff),
       seed: 1 + Math.floor(this.random() * MAX_SEED),
-      length,
-      elastic,
-      avalanches,
-      ravines,
-      twisty,
-      wild,
-      items,
       players: this.members.map((m) => ({ ...m })),
       at: null,
     };
@@ -228,7 +225,7 @@ export class Room {
     for (const id of this.peers.keys()) if (!ids.includes(id)) this.peers.delete(id);
     for (const id of ids) {
       if (this.peers.has(id)) continue;
-      this.peers.set(id, { name: '', host: null, since: 0, sameVersion: null, away: false });
+      this.peers.set(id, { name: '', host: null, sameVersion: null, away: false });
       this.hello(id);
       if (this.selfAway) this.send({ t: 'away', away: true }, id);
       this.options.events.onArrival(id);
@@ -239,13 +236,17 @@ export class Room {
   }
 
   private hello(to?: string) {
-    this.send({ t: 'hello', v: PROTOCOL, name: this.name, host: this.options.hostKey, since: this.since }, to);
+    this.send({ t: 'hello', v: PROTOCOL, name: this.name, host: this.options.hostKey }, to);
   }
 
   /**
    * The host is whoever claims to be with the room's key. A guest learns the key from
    * the first host they meet, and keeps that host for as long as they are here. So
-   * nobody else becomes host by accident, and a reloaded page is host again.
+   * nobody else becomes host by accident, and a reloaded page is host again. The host
+   * itself never makes way, because anybody here could send them the key.
+   *
+   * shortcut: every guest knows the key, so a modified game can still pose as a host who
+   * is gone. When strangers share rooms, let the host sign with a key pair instead.
    */
   private updateHost() {
     const { selfId } = this.transport;
@@ -257,10 +258,6 @@ export class Room {
     if (host !== selfId && !claims(host)) {
       host = this.options.hostKey ? selfId : null;
       for (const id of this.peers.keys()) if (host === null && claims(id)) host = id;
-    }
-    // A copy of the host's tab has the key too. It makes way for the original.
-    if (host === selfId && this.now() - this.since < NEW_PAGE_MS) {
-      for (const [id, peer] of this.peers) if (claims(id) && peer.since < this.since) host = id;
     }
     if (host === this.hostId) return;
     const had = this.hostId !== null;
@@ -297,7 +294,8 @@ export class Room {
   // ---------------------------------------------------------------- starting a race
 
   private plan(plan: RacePlan) {
-    log('race planned', { race: plan.id, seed: plan.seed, length: plan.length, elastic: plan.elastic, avalanches: plan.avalanches, ravines: plan.ravines, twisty: plan.twisty, wild: plan.wild, items: plan.items.join(','), players: plan.players.map((p) => tag(p.id)).join(',') });
+    const { id, players, at: _, items, ...options } = plan;
+    log('race planned', { race: id, ...options, items: items.join(','), players: players.map((p) => tag(p.id)).join(',') });
     this.planned = plan;
     this.goAt = null;
     this.options.events.onRace(plan);
@@ -387,7 +385,6 @@ export class Room {
     peer.sameVersion = true;
     peer.name = m.name;
     peer.host = m.host;
-    peer.since = m.since;
     if (m.host) this.key ??= m.host;
     this.updateHost();
     this.updateMembers();

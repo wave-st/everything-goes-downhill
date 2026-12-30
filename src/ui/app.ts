@@ -2,16 +2,15 @@ import type { RaceSetup } from '../contracts';
 import { log } from '../diagnostics/log';
 import { COUNTDOWN } from '../race/flow';
 import { botName } from '../sim/bots';
+import { MAX_SEED } from '../sim/math';
 import { button, el, isShown, logsButton, messageScreen, nameField, showScreen } from './dom';
 import type { Game } from './game';
-import { loadLength } from './lengthChoice';
 import { cleanName, loadName, saveName } from './playerName';
-import { avalanches, chosenItems, ravines, twisty, wild } from './switches';
 import { raceOptions } from './raceOptions';
 import { Results, watchRace } from './raceScreen';
+import { chosenOptions } from './switches';
 
 const BOTS = 5;
-const MAX_SEED = 0x7fffffff;
 
 /** What the multiplayer screens need from the menu. */
 export interface App {
@@ -71,16 +70,14 @@ export function openApp(game: Game) {
     }, 50);
   }
 
+  /** Only rooms offer to keep the race close. */
+  const soloOptions = () => ({ ...chosenOptions(), elastic: false });
+
   const newSetup = (): RaceSetup => {
     const seed = 1 + Math.floor(Math.random() * MAX_SEED);
     return {
       seed,
-      length: loadLength(),
-      avalanches: avalanches.isOn,
-      ravines: ravines.isOn,
-      twisty: twisty.isOn,
-      wild: wild.isOn,
-      items: chosenItems(),
+      ...soloOptions(),
       localId: 0,
       racers: Array.from({ length: BOTS + 1 }, (_, i) => ({
         name: i === 0 ? app.name : botName(seed, i), kind: 'ski', hat: 'none', control: i === 0 ? 'local' : 'bot',
@@ -95,13 +92,8 @@ export function openApp(game: Game) {
     button('Continue', resume, 'primary'), button('Restart', again), button('Menu', menu));
 
   function solo() {
+    setup = { ...setup, ...soloOptions() };
     setup.racers[0].name = app.name;
-    setup.length = loadLength();
-    setup.avalanches = avalanches.isOn;
-    setup.ravines = ravines.isOn;
-    setup.twisty = twisty.isOn;
-    setup.wild = wild.isOn;
-    setup.items = chosenItems();
     isSolo = true;
     stopWatching();
     app.onPause = pause;

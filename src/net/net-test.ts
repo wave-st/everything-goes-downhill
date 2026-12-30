@@ -1,11 +1,9 @@
 import type { RoomError } from 'trystero';
 import { Connection, relayCounts } from './connection';
 import { LinkStats } from './linkStats';
+import { CODE_LENGTH, cleanCode, randomText } from './roomCode';
 
 const SEND_HZ = 15;
-/** Without letters and digits that are easily confused. */
-const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const CODE_LENGTH = 6;
 
 const get = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const show = (id: string, visible: boolean) => (get(id).hidden = !visible);
@@ -22,23 +20,13 @@ function setStatus(state: State, headline: string, detail: string) {
   get('detail').textContent = detail;
 }
 
-function makeCode() {
-  const bytes = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
-  return Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join('');
-}
-
-function cleanCode(text: string) {
-  const code = text.toUpperCase().trim();
-  return code.length === CODE_LENGTH && [...code].every((c) => ALPHABET.includes(c)) ? code : null;
-}
-
 const codeFromHash = () => cleanCode(new URLSearchParams(location.hash.slice(1)).get('room') ?? '');
 
 // ---------------------------------------------------------------- lobby
 
 function openLobby() {
   show('lobby', true);
-  get('create').addEventListener('click', () => (location.hash = `room=${makeCode()}`));
+  get('create').addEventListener('click', () => (location.hash = `room=${randomText(CODE_LENGTH)}`));
   get<HTMLFormElement>('join').addEventListener('submit', (e) => {
     e.preventDefault();
     const code = cleanCode(get<HTMLInputElement>('code').value);

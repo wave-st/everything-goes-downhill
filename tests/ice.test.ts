@@ -8,7 +8,7 @@ import { generateTrack } from '../src/sim/trackGenerator';
 import { MODES, modeMix } from '../src/sim/trackMix';
 
 const trackOf = (seed: number, mode: (typeof MODES)[number], isWild = true, isTwisty = false) =>
-  generateTrack(seed, mode, modeMix(mode, true, true, true, isTwisty, isWild));
+  generateTrack(seed, mode, modeMix(mode, { items: ['banana'], twisty: isTwisty, wild: isWild }));
 const seeds = Array.from({ length: 25 }, (_, i) => i + 2);
 const none = { left: false, right: false, cancel: false };
 

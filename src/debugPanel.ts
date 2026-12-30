@@ -1,3 +1,4 @@
+import { loadJson, save } from './storage';
 import { TUNING, TUNING_RANGES, type TuningKey } from './tuning';
 
 const STORAGE = 'downhill-tuning';
@@ -5,7 +6,7 @@ const defaults = { ...TUNING };
 
 /** Sliders for the tuning constants. Loaded only with `?debug`; changes are kept on the device. */
 export function openDebugPanel() {
-  load();
+  loadChanges();
   const panel = document.createElement('details');
   panel.id = 'debug';
   const summary = document.createElement('summary');
@@ -36,7 +37,7 @@ export function openDebugPanel() {
     slider.addEventListener('input', () => {
       TUNING[key] = Number(slider.value);
       showValue();
-      save();
+      saveChanges();
     });
     refreshers.push(refresh);
     refresh();
@@ -53,7 +54,7 @@ export function openDebugPanel() {
   };
   button('Reset all', () => {
     Object.assign(TUNING, defaults);
-    save();
+    saveChanges();
     refreshers.forEach((refresh) => refresh());
   });
   const copy = button('Copy changes', () => {
@@ -78,21 +79,10 @@ function changes() {
   return out;
 }
 
-function save() {
-  try {
-    localStorage.setItem(STORAGE, JSON.stringify(changes()));
-  } catch {
-    // Private mode: the sliders still work for this visit.
-  }
-}
+const saveChanges = () => save(STORAGE, JSON.stringify(changes()));
 
-function load() {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(STORAGE) ?? '{}');
-    for (const [key, value] of Object.entries(saved as object)) {
-      if (key in TUNING && Number.isFinite(value)) TUNING[key as TuningKey] = value;
-    }
-  } catch {
-    // Unreadable settings: keep the defaults.
+function loadChanges() {
+  for (const [key, value] of Object.entries(loadJson(STORAGE) ?? {})) {
+    if (key in TUNING && Number.isFinite(value)) TUNING[key as TuningKey] = value;
   }
 }

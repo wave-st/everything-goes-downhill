@@ -1,3 +1,5 @@
+import { load, save } from '../storage';
+
 /**
  * A diary of what happened, kept on the device. It leaves the phone only when the
  * player presses the button and picks where to send it. No names, room codes or
@@ -49,22 +51,10 @@ export function forget() {
 }
 
 /** Leaves the latest entries for the next visit. */
-export function keepForNextVisit() {
-  try {
-    localStorage.setItem(STORAGE, lines.slice(-KEEP_PREVIOUS).join('\n'));
-  } catch {
-    // No storage: only this visit can be sent.
-  }
-}
+export const keepForNextVisit = () => save(STORAGE, lines.slice(-KEEP_PREVIOUS).join('\n'));
 
 /** What the last visit left behind. Read it once, before anything is saved again. */
-export function previousVisit(): string {
-  try {
-    return localStorage.getItem(STORAGE) ?? '';
-  } catch {
-    return '';
-  }
-}
+export const previousVisit = () => load(STORAGE) ?? '';
 
 /** Sums up frames, so that slow moments show without an entry for every frame. */
 export class FrameWatch {

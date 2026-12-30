@@ -1,18 +1,13 @@
 import type { TrackLength } from '../contracts';
 import { isMode } from '../sim/trackMix';
+import { load, save } from '../storage';
 import { button, el } from './dom';
 
 const STORAGE = 'downhill-length';
 export const LENGTHS: [TrackLength, string, string][] = [['quick', 'Quick', '2 min'], ['normal', 'Normal', '4 min'], ['hard', 'Hard', '3 min']];
 
-/** For when storage is blocked: remembered for this visit only. */
-let chosen: TrackLength = 'quick';
-try {
-  const saved = localStorage.getItem(STORAGE);
-  if (isMode(saved)) chosen = saved;
-} catch {
-  // Quick, then.
-}
+const saved = load(STORAGE);
+let chosen: TrackLength = isMode(saved) ? saved : 'quick';
 
 export const loadLength = () => chosen;
 
@@ -21,11 +16,7 @@ export function lengthChoice() {
   const buttons = LENGTHS.map(([length, name, time]) => {
     const node = button('', () => {
       chosen = length;
-      try {
-        localStorage.setItem(STORAGE, length);
-      } catch {
-        // It still counts for this visit.
-      }
+      save(STORAGE, length);
       show();
     }, 'choice');
     node.append(name, el('small', {}, time));
