@@ -8,7 +8,7 @@ import { Bus } from './eventBus';
 import { Racer, type RemoteState } from './racer';
 
 /** A crashed racer tumbles until they lie still, and then stays down for this long. */
-const REST_TIME = 1;
+const REST_TIME = 0.5;
 const CRASH_TIME = TUMBLE_TIME + REST_TIME;
 /** A fall into a ravine costs less: the climb back is not shown. */
 const FALL_TIME = 2.5;

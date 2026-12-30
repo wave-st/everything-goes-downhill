@@ -57,7 +57,7 @@ function watchCrash(race: Race, cause: CrashCause) {
     expect(Math.hypot(body.vel.x, body.vel.y, body.vel.z)).toBeLessThan(Math.max(speed, 8) + 20);
     expect(race.local.pose.y).toBeGreaterThanOrEqual(track.height(race.local.pose.x, race.local.pose.z) - 1e-9);
   }
-  expect(time).toBeLessThan(4.5);
+  expect(time).toBeLessThan(3.1);
   const { sim } = race.local;
   expect(Math.abs(sim.pose.x - track.centerX(sim.distance))).toBeLessThan(track.halfWidth(sim.distance));
   expect(sim.vel.z).toBeLessThan(-10);
@@ -113,7 +113,7 @@ describe('a tumbling body', () => {
     race.actions.push(0, 8, 3, 0);
     race.tick();
     expect(sim.vel.x).toBeGreaterThan(before + 5);
-    seconds(race, 4.15);
+    seconds(race, 2.75);
     expect(race.local.crashed).toBe(false);
     expect(crashes(events)).toEqual(['landing']);
   });
@@ -130,7 +130,7 @@ describe('a tumbling body', () => {
   });
 });
 
-it('a crash ends in a second of lying still, however fast it was', () => {
+it('a crash ends in half a second of lying still, however fast it was', () => {
   for (const [speed, cause] of [[12, 'landing'], [25, 'obstacle'], [40, 'landing'], [40, 'avalanche']] as const) {
     for (const d of [300, 700, 1500]) {
       const { race, sim } = makeRace();
@@ -142,8 +142,8 @@ it('a crash ends in a second of lying still, however fast it was', () => {
         race.tick();
         if (race.local.crashed && sim.pose.x === x && sim.pose.z === z) still += TICK;
       }
-      expect(still).toBeGreaterThan(0.7);
-      expect(still).toBeLessThan(1.1);
+      expect(still).toBeGreaterThan(0.4);
+      expect(still).toBeLessThan(0.6);
       expect(sim.speed).toBeLessThan(15);
     }
   }
