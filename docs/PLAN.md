@@ -14,8 +14,8 @@ than 4 seconds.
 
 **Modes**
 - Single player against bots, a daily track, and your own ghost.
-- Realtime multiplayer for 2 to 6 people in private rooms joined by link or QR
-  code. Bots fill empty places. No game server.
+- Realtime multiplayer for up to 12 people in private rooms joined by link or QR
+  code, without bots. No game server.
 
 **Not in the first version:** accounts, global leaderboards, matchmaking with
 strangers, voice chat, tilt steering, ads, payments.
@@ -120,153 +120,10 @@ tests/        Headless tests.
 
 ### Shared contracts
 
-These types live in `src/contracts.ts`. Features depend on this file, not on one
-another. **It is frozen.** If a task needs a change, make it a separate small
-commit, update the copy below and say so in the task's notes.
-
-It also passes on `RawInput`, `SkierPose`, `Landing`, `Vec3`, `Obstacle` and
-`Kicker` from `src/sim`.
-
-```ts
-export type RacerId = number; // 0..11, a slot in the race
-export type RiderKind = 'ski' | 'board';
-export type ItemId = 'rocket' | 'snowball' | 'banana' | 'spring' | 'megaball' | 'goat' | 'shield';
-export type CrashCause = 'landing' | 'obstacle' | 'racer' | 'avalanche' | 'ravine' | ItemId;
-
-/** Where a racer is and what state they are in, as every system sees it. */
-export interface RacerView {
-  readonly id: RacerId;
-  readonly name: string;
-  readonly kind: RiderKind;
-  readonly hat: string; // cosmetic id, 'none' by default
-  readonly control: 'local' | 'bot' | 'remote';
-  readonly pose: Readonly<SkierPose>; // in RaceViewPart.frame: smoothed between two ticks
-  readonly vel: Readonly<Vec3>;
-  readonly grounded: boolean;
-  readonly distance: number; // metres down the course
-  readonly crashed: boolean;
-  readonly protectedFor: number; // seconds left
-  readonly shieldFor: number; // seconds left; stops bananas and item snowballs
-  readonly boostFor: number; // seconds left
-  readonly boostMeter: number; // 0..1
-  readonly item: ItemId | null;
-  readonly finishTime: number | null;
-}
-
-/** Requests to change a racer. Only the browser that owns the racer obeys them. */
-export interface RacerActions {
-  /** Velocity change in m/s. On the snow, dx and dz follow the slope and dy > 1 lifts off. */
-  push(id: RacerId, dx: number, dy: number, dz: number): void;
-  /** Ignored while crashed or protected. The race puts the racer back on the track. */
-  crash(id: RacerId, cause: CrashCause): void;
-  /** Moves a crashed racer, for the ragdoll. Ignored at any other time. */
-  place(id: RacerId, pose: Readonly<SkierPose>, vel: Readonly<Vec3>): void;
-  boost(id: RacerId, seconds: number): void;
-  setBoostMeter(id: RacerId, amount: number): void; // 0..1
-  giveItem(id: RacerId, item: ItemId | null): void;
-  shield(id: RacerId, seconds: number): void;
-}
-
-/** Where the course is a narrow path with a ravine on both sides. See src/sim/ravine.ts. */
-export interface RavineZone {
-  readonly from: number; // distance down the course
-  readonly to: number;
-}
-
-/** An oval of ice on the piste, which follows the bends of the course. See src/sim/ice.ts. */
-export interface IcePatch {
-  readonly d: number; // distance down the course to its middle
-  readonly u: number; // offset of its middle from the middle of the course
-  readonly halfLength: number;
-  readonly halfWidth: number;
-}
-
-/** A track is a pure function of its seed and `TrackLength`. */
-export interface Track {
-  readonly seed: number;
-  readonly length: number; // finish line distance
-  readonly obstacles: readonly Obstacle[];
-  readonly kickers: readonly Kicker[];
-  readonly itemBoxes: readonly { x: number; z: number }[];
-  readonly ravines: readonly RavineZone[];
-  readonly ice: readonly IcePatch[]; // in the order in which they come
-  centerX(distance: number): number;
-  halfWidth(distance: number): number;
-  height(x: number, z: number): number;
-  /** Height without the kickers, which have a finer mesh of their own. */
-  baseHeight(x: number, z: number): number;
-  normalAt(x: number, z: number, out: Vec3): Vec3;
-}
-
-/** Things that happened. Sound, HUD, effects and unlocks listen to these. */
-export type GameEvent =
-  | { type: 'jump' | 'boost' | 'respawn'; racer: RacerId }
-  | { type: 'land'; racer: RacerId; quality: Landing; airtime: number; impact: number }
-  | { type: 'bump'; racer: RacerId; impact: number } // touched a tree or rock; m/s into it
-  | { type: 'trick'; racer: RacerId; spins: number; flips: number; points: number }
-  | { type: 'style'; racer: RacerId; points: number } // points banked by one landing, after landing quality
-  | { type: 'nearMiss'; racer: RacerId }
-  | { type: 'crash'; racer: RacerId; cause: CrashCause }
-  | { type: 'itemPickup' | 'itemUse'; racer: RacerId; item: ItemId }
-  | { type: 'banana'; racer: RacerId; id: number; x: number; z: number } // dropped by the racer
-  | { type: 'snowball'; racer: RacerId; id: number; distance: number; side: number; time: number } // where and when it set off
-  | { type: 'itemGone'; racer: RacerId; owner: RacerId; item: ItemId; id: number } // the racer destroyed the owner's item
-  | { type: 'countdown'; left: number } // 3, 2, 1, then 0 for go
-  | { type: 'finish'; racer: RacerId; place: number; time: number };
-
-export interface EventBus {
-  emit(event: GameEvent): void;
-  on(listener: (event: GameEvent) => void): () => void; // returns "stop listening"
-}
-
-export interface RaceContext {
-  readonly track: Track;
-  readonly racers: readonly RacerView[];
-  readonly localId: RacerId;
-  readonly time: number; // seconds since go; negative in countdown
-  readonly items: readonly ItemId[]; // what boxes may give; empty in a race without items
-  readonly actions: RacerActions;
-  readonly events: EventBus;
-  /** The race's own instance of a system, so that views and sync can read its state. */
-  system<T extends RaceSystem>(type: new () => T): T | null;
-}
-
-/** Gameplay that runs every tick: tricks, collisions, items. A new one is made for every race. */
-export interface RaceSystem {
-  start(ctx: RaceContext): void;
-  tick(ctx: RaceContext, dt: number): void;
-}
-
-/** Drawing or sound that runs every frame. A restart calls `start` again with a new context. */
-export interface RaceViewPart {
-  start(ctx: RaceContext): void;
-  frame(ctx: RaceContext, dt: number): void;
-  dispose(): void;
-}
-
-/** Supplies input for a racer: fingers, a bot, or nothing. Also asked during the countdown. */
-export type Driver = (ctx: RaceContext, id: RacerId, dt: number) => Readonly<RawInput>;
-
-/** How long it takes to come down: 2 minutes, 4, or 3 with a lot in the way. */
-export type TrackLength = 'quick' | 'normal' | 'hard';
-
-/** What the menu hands over to start a race. */
-export interface RaceSetup {
-  seed: number;
-  length?: TrackLength; // without one: about 90 seconds
-  items?: readonly ItemId[]; // what boxes give; without any there are no boxes
-  ravines?: boolean; // parts of the track are a narrow path between ravines
-  twisty?: boolean; // the Twisty Mountain Special: many more sharp turns
-  wild?: boolean; // "wild mountain": ice patches, and some mountains are at night
-  localId: RacerId;
-  racers: { name: string; kind: RiderKind; hat: string; control: RacerView['control'] }[];
-}
-
-export interface RaceResult {
-  seed: number;
-  order: { id: RacerId; name: string; time: number | null; style: number }[]; // null: did not finish
-}
-```
+All shared types live in [`src/contracts.ts`](../src/contracts.ts): racers, tracks, events,
+systems, view parts and race setups. Read it before building a feature. Features depend
+on that file, not on one another. **It is frozen.** If a task needs a change, make it a
+separate small commit and say so in the task's notes.
 
 `src/race/registry.ts` holds the lists of systems and view parts, and the driver
 for bots. Adding a feature means one import and one line there. That is meant to
@@ -296,8 +153,8 @@ be the only shared file most tasks touch.
 - **Joining:** a room code in the link. Public relays introduce the browsers,
   then data goes directly between them. Each player connects to every other.
 - **Ownership:** each browser simulates only its own racer, so controls never
-  lag. The host also simulates the bots.
-- **Host:** whoever created the room. The host decides the seed, slots and start
+  lag. Rooms have no bots.
+- **Host:** whoever created the room, in one browser tab at a time. The host decides the seed, slots and start
   time. Each browser decides which boxes its own racer takes, and each browser works out the results from the
   finish messages. If the host leaves, the room closes; takeover comes later.
 - **Positions:** sent 15 times a second on an unordered channel that drops lost
@@ -306,7 +163,7 @@ be the only shared file most tasks touch.
   repeat is ignored.
 - **Being hit:** the browser that owns the victim decides, and tells the others when that
   uses up a banana or a snowball.
-- **Same track:** only the seed and the track length are sent. Tiny height differences between
+- **Same track:** only the seed and the chosen options are sent. Tiny height differences between
   browsers do no harm, because positions come from each racer's owner.
 - **Untrusted data:** other browsers can send anything. Check type, length and
   range of every message, and show names as text, never as HTML.
