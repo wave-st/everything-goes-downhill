@@ -273,6 +273,8 @@ Narrow ridges between two ravines, with a switch. Asked for by the owner.
 
 Notes: `src/contracts.ts` gained `RavineZone`, `Track.ravines`, `RaceSetup.ravines` and
 the crash cause `ravine`. The multiplayer protocol is now 14.
+The pits were later made 25% wider and deeper (52.5 m and 112.5 m), as the owner asked; the path
+stayed 8 m wide. Protocol 20.
 
 ### A4d Wild mountain
 

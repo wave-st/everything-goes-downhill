@@ -50,7 +50,7 @@ describe('ravines', () => {
         for (const side of [-1, 1]) {
           const at = (u: number) => track.baseHeight(track.centerX(d) + side * u, -d) - middle;
           expect(Math.abs(at(half)), name).toBeLessThan(1.1);
-          for (let u = half + 14; u < half + 24; u += 3) expect(at(u), name).toBeLessThan(-80);
+          for (let u = half + 17.5; u < half + 30; u += 3) expect(at(u), name).toBeLessThan(-100);
           expect(at(half + RAVINE_WIDTH), name).toBeGreaterThan(10);
         }
       }
@@ -80,7 +80,7 @@ describe('ravines', () => {
       const isNear = (d: number) => d > zone.from - 40 && d < zone.to;
       for (const o of track.obstacles) {
         if (isNear(-o.z)) expect(Math.abs(o.x - track.centerX(-o.z)), name).toBeGreaterThan(track.halfWidth(-o.z));
-        expect(isOffPath(track, o.x, o.z) && Math.abs(o.x - track.centerX(-o.z)) < 46, name).toBe(false);
+        expect(isOffPath(track, o.x, o.z) && Math.abs(o.x - track.centerX(-o.z)) < RAVINE_WIDTH + 4, name).toBe(false);
       }
       for (const box of track.itemBoxes) expect(isNear(-box.z), name).toBe(false);
       for (const drop of track.drops) expect(zone.from - drop > 110 || drop > zone.to, name).toBe(true);

@@ -9,14 +9,14 @@ import { smoothstep } from './math';
 /** Everywhere the same (m), whatever the width of the piste. */
 export const RIDGE_HALF_WIDTH = 4;
 /** From the edge of the path to the top of the far side. */
-export const RAVINE_WIDTH = 42;
+export const RAVINE_WIDTH = 52.5;
 /** So deep that nobody reaches the bottom before they are put back. It is drawn as darkness: see snow.ts. */
-const DEPTH = 90;
+const DEPTH = 112.5;
 /** The first metres down are a round edge; below it the side is much steeper. */
 const EDGE = { depth: 30, width: 9 };
-const NEAR_SIDE = { from: 3, to: 14 };
+const NEAR_SIDE = { from: 3, to: 17.5 };
 /** The far side starts here. */
-const FAR_SIDE = 24;
+const FAR_SIDE = 30;
 /** This far below the path there is no way back. */
 const TOO_LOW = 5;
 

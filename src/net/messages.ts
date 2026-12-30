@@ -5,7 +5,7 @@ import { isMode } from '../sim/trackMix';
 import { cleanName } from '../ui/playerName';
 
 /** Raise this whenever messages, tracks or rules change. Different versions don't race each other. */
-export const PROTOCOL = 19;
+export const PROTOCOL = 20;
 export const MAX_PLAYERS = 12;
 /** Far more than anybody can score in one run. */
 export const MAX_STYLE = 100_000;

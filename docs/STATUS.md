@@ -63,7 +63,7 @@ about 0.3 to 0.5 more crashes for each racer, and hardly change finish times and
 
 A switch in the menu and in the host's lobby (on at first), and a slider in the map
 builder. Quick tracks get 2 ridges, normal and hard ones 4: 7 to 9 seconds each, with four
-sharp turns on a path 8 m wide between two pits that seem to have no bottom. The piste
+sharp turns on a path 8 m wide between two pits, each 52.5 m wide, that seem to have no bottom. The piste
 narrows and signs warn before it.
 Whoever falls in is back in the middle of the path after 2.5 seconds, where they left it.
 Nothing stands or rolls on a ridge, and nobody lands on one. Because ridges take up
