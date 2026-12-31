@@ -23,10 +23,10 @@ const SOFT_HIT = 1.5;
 const SNOW_GRIP = 0.3;
 const AIR_KEEP = 0.9985;
 /** Seconds after which the snow slows the body down, more and more, and when it lies still at the earliest. */
-const DIG_IN = 1.6;
-export const TUMBLE_TIME = 3.4;
+const DIG_IN = 1.2;
+export const TUMBLE_TIME = 2.5;
 /** How fast the braking grows (1/s for every second), and a speed that is as good as none (m/s). */
-const DIG = 3;
+const DIG = 5.7;
 const STILL = 1.5;
 /** No part moves faster than this compared with the whole body (m/s). */
 const MAX_FLAIL = 15;

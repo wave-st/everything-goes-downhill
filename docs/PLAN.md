@@ -56,7 +56,7 @@ These are first guesses to tune by playing, not fixed requirements.
 
 **Crashes**
 - Bad landings, hard obstacle hits and item hits turn the racer into a ragdoll.
-- After a tumble of 3.4 s and 1 s of lying still, back in control at starting speed, on the track, with 1.5 s of protection.
+- After a tumble of 2.5 s and 0.5 s of lying still, back in control at starting speed, on the track, with 1.5 s of protection.
 
 **Racer types**
 - Skier: about 4% higher top speed.
